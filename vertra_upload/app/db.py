@@ -1,0 +1,180 @@
+import json
+import os
+import sqlite3
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA_DIR = os.path.join(BASE_DIR, "data")
+MUTES_FILE = os.path.join(DATA_DIR, "mutes.json")
+COUNTERS_FILE = os.path.join(DATA_DIR, "counters.json")
+DB_PATH = os.path.join(DATA_DIR, "bot.db")
+
+_db_conn = None
+
+
+def _load_json(path, default):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return default
+
+
+def _get_db():
+    global _db_conn
+    if _db_conn is None:
+        _db_conn = sqlite3.connect(DB_PATH, timeout=30, isolation_level=None)
+        _db_conn.execute("PRAGMA journal_mode=WAL")
+        _db_conn.execute("PRAGMA synchronous=NORMAL")
+    return _db_conn
+
+
+def _db_execute(query: str, params: tuple = ()):
+    conn = _get_db()
+    conn.execute(query, params)
+
+
+def _db_fetchone(query: str, params: tuple = ()):
+    conn = _get_db()
+    cur = conn.execute(query, params)
+    return cur.fetchone()
+
+
+def _db_fetchall(query: str, params: tuple = ()):
+    conn = _get_db()
+    cur = conn.execute(query, params)
+    return cur.fetchall()
+
+
+def _table_has_rows(table: str) -> bool:
+    row = _db_fetchone(f"SELECT 1 FROM {table} LIMIT 1")
+    return row is not None
+
+
+def _migrate_json_data():
+    if os.path.exists(MUTES_FILE) and not _table_has_rows("mutes"):
+        data = _load_json(MUTES_FILE, {})
+        for guild_id, users in data.items():
+            for user_id, info in users.items():
+                _db_execute(
+                    """
+                    INSERT OR REPLACE INTO mutes (guild_id, user_id, role, expires_at, reason)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (
+                        int(guild_id),
+                        int(user_id),
+                        info.get("role") or "castigo",
+                        info.get("expires_at"),
+                        info.get("reason") or "Sem motivo",
+                    ),
+                )
+
+    if os.path.exists(COUNTERS_FILE) and not _table_has_rows("counters"):
+        data = _load_json(COUNTERS_FILE, {})
+        for guild_id, users in data.items():
+            for user_id, info in users.items():
+                _db_execute(
+                    """
+                    INSERT OR REPLACE INTO counters (guild_id, user_id, total_joins, total_leaves, fakes)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (
+                        int(guild_id),
+                        int(user_id),
+                        int(info.get("total_joins", 0)),
+                        int(info.get("total_leaves", 0)),
+                        int(info.get("fakes", 0)),
+                    ),
+                )
+
+
+def init_db():
+    os.makedirs(DATA_DIR, exist_ok=True)
+    _db_execute(
+        """
+        CREATE TABLE IF NOT EXISTS mutes (
+            guild_id INTEGER NOT NULL,
+            user_id INTEGER NOT NULL,
+            role TEXT NOT NULL,
+            expires_at REAL,
+            reason TEXT,
+            PRIMARY KEY (guild_id, user_id)
+        )
+        """
+    )
+    _db_execute(
+        """
+        CREATE TABLE IF NOT EXISTS counters (
+            guild_id INTEGER NOT NULL,
+            user_id INTEGER NOT NULL,
+            total_joins INTEGER NOT NULL DEFAULT 0,
+            total_leaves INTEGER NOT NULL DEFAULT 0,
+            fakes INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (guild_id, user_id)
+        )
+        """
+    )
+    _migrate_json_data()
+
+
+def increment_counters(guild_id: int, user_id: int, joins=0, leaves=0, fakes=0):
+    _db_execute(
+        """
+        INSERT INTO counters (guild_id, user_id, total_joins, total_leaves, fakes)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(guild_id, user_id) DO UPDATE SET
+            total_joins = total_joins + excluded.total_joins,
+            total_leaves = total_leaves + excluded.total_leaves,
+            fakes = fakes + excluded.fakes
+        """,
+        (guild_id, user_id, joins, leaves, fakes),
+    )
+
+
+def get_counter_values(guild_id: int, user_id: int):
+    row = _db_fetchone(
+        "SELECT total_joins, total_leaves, fakes FROM counters WHERE guild_id = ? AND user_id = ?",
+        (guild_id, user_id),
+    )
+    if not row:
+        return {"total_joins": 0, "total_leaves": 0, "fakes": 0}
+    return {"total_joins": row[0], "total_leaves": row[1], "fakes": row[2]}
+
+
+def get_mute(guild_id: int, user_id: int):
+    row = _db_fetchone(
+        "SELECT role, expires_at, reason FROM mutes WHERE guild_id = ? AND user_id = ?",
+        (guild_id, user_id),
+    )
+    if not row:
+        return None
+    return {"role": row[0], "expires_at": row[1], "reason": row[2]}
+
+
+def upsert_mute(guild_id: int, user_id: int, role: str, expires_at, reason: str):
+    _db_execute(
+        """
+        INSERT INTO mutes (guild_id, user_id, role, expires_at, reason)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(guild_id, user_id) DO UPDATE SET
+            role = excluded.role,
+            expires_at = excluded.expires_at,
+            reason = excluded.reason
+        """,
+        (guild_id, user_id, role, expires_at, reason),
+    )
+
+
+def delete_mute(guild_id: int, user_id: int):
+    _db_execute("DELETE FROM mutes WHERE guild_id = ? AND user_id = ?", (guild_id, user_id))
+
+
+def get_expired_mutes(now_ts: float):
+    return _db_fetchall(
+        """
+        SELECT guild_id, user_id, role
+        FROM mutes
+        WHERE expires_at IS NOT NULL AND expires_at <= ?
+        """,
+        (now_ts,),
+    )

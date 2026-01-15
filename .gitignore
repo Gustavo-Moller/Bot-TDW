@@ -1,0 +1,37 @@
+# Local secrets
+token_local.txt
+
+# Bot runtime data
+/data/
+
+# Python artifacts
+__pycache__/
+*.pyc
+
+# Secrets
+.env
+.env.*
+!.env.example
+config_local.py
+secrets.*
+
+# Keys/certs
+*.pem
+*.key
+*.p12
+*.pfx
+*.kdbx
+
+# Local DBs
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+*.sqlite-wal
+*.sqlite-shm
+
+# Logs/dumps
+*.log
+*.zip
+*.tar.gz
