@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="260" viewBox="0 0 1200 260" role="img" aria-label="TDW banner">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#041413"/>
+      <stop offset="55%" stop-color="#0c2b2a"/>
+      <stop offset="100%" stop-color="#030707"/>
+    </linearGradient>
+    <radialGradient id="mist" cx="0.2" cy="0.8" r="0.9">
+      <stop offset="0%" stop-color="#0f4a3f" stop-opacity="0.7"/>
+      <stop offset="60%" stop-color="#062623" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#020808" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="textFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#d8ffe6"/>
+      <stop offset="50%" stop-color="#7dff5b"/>
+      <stop offset="100%" stop-color="#1bdc5b"/>
+    </linearGradient>
+    <linearGradient id="dripFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6cff66"/>
+      <stop offset="100%" stop-color="#18a84f"/>
+    </linearGradient>
+    <filter id="neon" x="-50%" y="-50%" width="200%" height="200%">
+      <feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="#7dff5b" flood-opacity="0.9"/>
+      <feDropShadow dx="0" dy="0" stdDeviation="18" flood-color="#29c96f" flood-opacity="0.6"/>
+    </filter>
+    <filter id="bolt" x="-50%" y="-50%" width="200%" height="200%">
+      <feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="#eaffff" flood-opacity="0.9"/>
+      <feGaussianBlur stdDeviation="0.6"/>
+    </filter>
+    <filter id="noise">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="7"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="260" fill="url(#bg)"/>
+  <rect width="1200" height="260" fill="url(#mist)">
+    <animate attributeName="opacity" values="0.55;0.75;0.55" dur="8s" repeatCount="indefinite"/>
+  </rect>
+  <rect width="1200" height="260" filter="url(#noise)" opacity="0.12"/>
+
+  <path d="M615 10 L575 90 L635 90 L565 195 L645 125 L605 125 L665 45" stroke="#eaffff" stroke-width="2" fill="none" filter="url(#bolt)">
+    <animate attributeName="opacity" values="0;1;0;0.8;0" dur="6s" repeatCount="indefinite"/>
+  </path>
+  <path d="M940 20 L910 80 L955 80 L905 165 L965 110 L935 110 L980 50" stroke="#ccfff7" stroke-width="1.6" fill="none" filter="url(#bolt)">
+    <animate attributeName="opacity" values="0;0.7;0;0.6;0" dur="7s" repeatCount="indefinite"/>
+  </path>
+
+  <circle cx="260" cy="210" r="120" fill="#1bbf63" opacity="0.18" filter="url(#neon)"/>
+  <circle cx="1040" cy="80" r="90" fill="#29c96f" opacity="0.14" filter="url(#neon)"/>
+
+  <g id="title">
+    <text x="80" y="90" fill="#a2ffd1" font-size="24" font-family="Impact, 'Haettenschweiler', 'Franklin Gothic Heavy', sans-serif" letter-spacing="6">
+      BOT
+    </text>
+    <text x="80" y="155" fill="none" stroke="#0b2a18" stroke-width="10" font-size="120"
+      font-family="Impact, 'Haettenschweiler', 'Franklin Gothic Heavy', sans-serif" letter-spacing="10" filter="url(#neon)">
+      TDW
+    </text>
+    <text x="80" y="155" fill="url(#textFill)" font-size="120"
+      font-family="Impact, 'Haettenschweiler', 'Franklin Gothic Heavy', sans-serif" letter-spacing="10" filter="url(#neon)">
+      TDW
+    </text>
+    <g id="drips" fill="url(#dripFill)" filter="url(#neon)">
+      <rect x="140" y="170" width="14" height="42" rx="7"/>
+      <rect x="220" y="175" width="12" height="34" rx="6"/>
+      <rect x="300" y="165" width="10" height="48" rx="5"/>
+      <rect x="360" y="180" width="14" height="26" rx="7"/>
+    </g>
+    <text x="84" y="210" fill="#92eab6" font-size="20" font-family="Franklin Gothic Medium, 'Trebuchet MS', sans-serif">
+      Moderacao, logs e automacoes para Discord
+    </text>
+  </g>
+
+  <g id="beast" opacity="0.92">
+    <path d="M820 220 L880 120 L950 85 L1030 70 L1115 95 L1180 155 L1140 230 L1045 245 L925 235 Z" fill="#02100f"/>
+    <polygon points="930,90 952,50 972,96" fill="#041b18"/>
+    <polygon points="990,82 1010,45 1030,90" fill="#041b18"/>
+    <polygon points="1050,90 1075,55 1095,100" fill="#041b18"/>
+    <circle cx="1038" cy="125" r="9" fill="#7dff5b" filter="url(#neon)"/>
+    <path d="M960 150 L1010 225 L990 245 L935 180 Z" fill="#2aff6a" opacity="0.7" filter="url(#neon)"/>
+  </g>
+</svg>
