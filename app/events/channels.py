@@ -8,6 +8,7 @@ from app.bot_instance import bot
 from app.discord_helpers import LOGS_CANAIS, ensure_log_channel, inviter_text
 
 _recent_channel_creates: dict[int, float] = {}
+_channel_audit_cache: dict[tuple[int, int, int], tuple[discord.User, float]] = {}
 
 
 def _mark_channel_created(channel_id: int) -> None:
@@ -24,6 +25,32 @@ def _is_recent_create(channel_id: int, window_seconds: int = 20) -> bool:
     _recent_channel_creates.pop(channel_id, None)
     return False
 
+
+def _get_channel_audit_cache(key: tuple[int, int, int]):
+    ttl = max(0, int(config.CHANNEL_AUDIT_CACHE_SECONDS))
+    if ttl == 0:
+        return None
+    cached = _channel_audit_cache.get(key)
+    if not cached:
+        return None
+    user, ts = cached
+    if time.time() - ts <= ttl:
+        return user
+    _channel_audit_cache.pop(key, None)
+    return None
+
+
+def _set_channel_audit_cache(key: tuple[int, int, int], user: discord.User):
+    ttl = max(0, int(config.CHANNEL_AUDIT_CACHE_SECONDS))
+    if ttl == 0:
+        return
+    _channel_audit_cache[key] = (user, time.time())
+    if len(_channel_audit_cache) > 200:
+        cutoff = time.time() - ttl
+        for cache_key, (_, ts) in list(_channel_audit_cache.items()):
+            if ts < cutoff:
+                _channel_audit_cache.pop(cache_key, None)
+
 def _can_view_audit_log(guild: discord.Guild) -> bool:
     me = guild.me or guild.get_member(bot.user.id) if bot.user else None
     return bool(me and me.guild_permissions.view_audit_log)
@@ -32,12 +59,17 @@ def _can_view_audit_log(guild: discord.Guild) -> bool:
 async def _find_channel_moderator(guild: discord.Guild, channel_id: int, action: discord.AuditLogAction):
     if not _can_view_audit_log(guild):
         return None
+    cache_key = (guild.id, channel_id, int(action))
+    cached = _get_channel_audit_cache(cache_key)
+    if cached:
+        return cached
     for _ in range(3):
         try:
             async for entry in guild.audit_logs(limit=10, action=action):
                 if entry.target and entry.target.id == channel_id:
                     age = (discord.utils.utcnow() - entry.created_at).total_seconds()
                     if age <= 30:
+                        _set_channel_audit_cache(cache_key, entry.user)
                         return entry.user
         except discord.Forbidden:
             return None

@@ -55,6 +55,7 @@ def _configure_logging():
 
 if __name__ == "__main__":
     lock_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "bot.lock")
+    lock_hint = os.path.join("data", "bot.lock")
     try:
         os.makedirs(os.path.dirname(lock_path), exist_ok=True)
         if os.path.exists(lock_path):
@@ -67,16 +68,16 @@ if __name__ == "__main__":
             except OSError:
                 existing_pid = None
             if existing_pid and _is_process_running(existing_pid):
-                print("Bot ja esta em execucao. Se tiver certeza, apague Bot/data/bot.lock e tente de novo.")
+                print(f"Bot ja esta em execucao. Se tiver certeza, apague {lock_hint} e tente de novo.")
                 sys.exit(1)
             try:
                 os.remove(lock_path)
             except OSError:
-                print("Nao foi possivel limpar o lock antigo. Apague Bot/data/bot.lock e tente de novo.")
+                print(f"Nao foi possivel limpar o lock antigo. Apague {lock_hint} e tente de novo.")
                 sys.exit(1)
         lock_fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
     except FileExistsError:
-        print("Bot ja esta em execucao. Se tiver certeza, apague Bot/data/bot.lock e tente de novo.")
+        print(f"Bot ja esta em execucao. Se tiver certeza, apague {lock_hint} e tente de novo.")
         sys.exit(1)
 
     with os.fdopen(lock_fd, "w", encoding="utf-8") as f:

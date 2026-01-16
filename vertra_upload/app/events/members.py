@@ -1,4 +1,5 @@
 import asyncio
+import time
 
 import discord
 
@@ -19,6 +20,7 @@ from app.events.member_topic import update_member_topic
 from app.utils import account_age_days, format_roles, get_welcome_channel
 
 invites_cache = {}
+_invites_last_fetch = {}
 
 EXCLUDED_ROLE_IDS = {
     rid
@@ -37,6 +39,19 @@ def _can_view_audit_log(guild: discord.Guild) -> bool:
     return bool(me and me.guild_permissions.view_audit_log)
 
 
+def _can_fetch_invites(guild_id: int) -> bool:
+    cooldown = max(0, int(config.INVITES_FETCH_COOLDOWN_SECONDS))
+    if cooldown == 0:
+        return True
+    now = time.time()
+    last = _invites_last_fetch.get(guild_id, 0.0)
+    return now - last >= cooldown
+
+
+def _mark_invites_fetch(guild_id: int) -> None:
+    _invites_last_fetch[guild_id] = time.time()
+
+
 async def warm_invites_cache(guilds: list[discord.Guild]):
     for guild in guilds:
         if guild.me and guild.me.guild_permissions.manage_guild:
@@ -45,6 +60,7 @@ async def warm_invites_cache(guilds: list[discord.Guild]):
                 invites_cache[guild.id] = {invite.code: invite.uses for invite in invites}
             except discord.Forbidden:
                 invites_cache[guild.id] = {}
+            _mark_invites_fetch(guild.id)
         else:
             invites_cache[guild.id] = {}
 
@@ -62,7 +78,11 @@ async def on_member_join(member: discord.Member):
             pass
 
     inviter = None
-    if member.guild.me and member.guild.me.guild_permissions.manage_guild:
+    if (
+        member.guild.me
+        and member.guild.me.guild_permissions.manage_guild
+        and _can_fetch_invites(member.guild.id)
+    ):
         try:
             invites = await member.guild.invites()
             cached = invites_cache.get(member.guild.id, {})
@@ -74,6 +94,8 @@ async def on_member_join(member: discord.Member):
             invites_cache[member.guild.id] = new_cache
         except discord.Forbidden:
             inviter = None
+            invites_cache[member.guild.id] = {}
+        _mark_invites_fetch(member.guild.id)
 
     joins = 1
     fakes = 1 if account_age_days(member) < 7 else 0

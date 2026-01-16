@@ -1,3 +1,5 @@
+import time
+
 import discord
 
 import config
@@ -17,6 +19,33 @@ LOGS_CANAIS = "logs-canais"
 
 log_channel_cache = {}
 punishment_role_cache = {}
+_audit_log_cache = {}
+
+
+def _get_audit_log_cache(key: tuple):
+    ttl = max(0, int(config.AUDIT_LOG_CACHE_SECONDS))
+    if ttl == 0:
+        return None
+    cached = _audit_log_cache.get(key)
+    if not cached:
+        return None
+    user, ts = cached
+    if time.time() - ts <= ttl:
+        return user
+    _audit_log_cache.pop(key, None)
+    return None
+
+
+def _set_audit_log_cache(key: tuple, user: discord.User):
+    ttl = max(0, int(config.AUDIT_LOG_CACHE_SECONDS))
+    if ttl == 0:
+        return
+    _audit_log_cache[key] = (user, time.time())
+    if len(_audit_log_cache) > 500:
+        cutoff = time.time() - ttl
+        for cache_key, (_, ts) in list(_audit_log_cache.items()):
+            if ts < cutoff:
+                _audit_log_cache.pop(cache_key, None)
 
 
 async def apply_punishment_overwrites(channel: discord.abc.GuildChannel, role: discord.Role, mode: str):
@@ -146,9 +175,14 @@ async def log_punishment(guild: discord.Guild, title: str, color: int, descripti
 
 
 async def find_role_moderator(guild: discord.Guild, target_id: int):
+    cache_key = (guild.id, "member_role_update", target_id)
+    cached = _get_audit_log_cache(cache_key)
+    if cached:
+        return cached
     try:
         async for entry in guild.audit_logs(limit=5, action=discord.AuditLogAction.member_role_update):
             if entry.target and entry.target.id == target_id:
+                _set_audit_log_cache(cache_key, entry.user)
                 return entry.user
     except discord.Forbidden:
         return None
@@ -163,6 +197,10 @@ async def find_voice_moderator(
     expected_channel_id: int | None = None,
     strict: bool = False,
 ):
+    cache_key = (guild.id, int(action), target_id, expected_channel_id, strict)
+    cached = _get_audit_log_cache(cache_key)
+    if cached:
+        return cached
     try:
         async for entry in guild.audit_logs(limit=5, action=action):
             if entry.target and entry.target.id == target_id:
@@ -171,6 +209,7 @@ async def find_voice_moderator(
                     age = (now - entry.created_at).total_seconds()
                     if age > max_age_seconds:
                         return None
+                _set_audit_log_cache(cache_key, entry.user)
                 return entry.user
             if strict:
                 continue
@@ -184,6 +223,7 @@ async def find_voice_moderator(
                     age = (now - entry.created_at).total_seconds()
                     if age > max_age_seconds:
                         continue
+                _set_audit_log_cache(cache_key, entry.user)
                 return entry.user
     except discord.Forbidden:
         return None

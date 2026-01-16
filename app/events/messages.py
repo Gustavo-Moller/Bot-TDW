@@ -1,4 +1,6 @@
+import asyncio
 import re
+import time
 
 import discord
 
@@ -24,6 +26,8 @@ MEDIA_EXTENSIONS = (
     ".avi",
     ".m4v",
 )
+_INSTA_REACTION_ATTEMPTS: dict[int, float] = {}
+_INSTA_REACTION_UNAVAILABLE: set[int] = set()
 
 
 def _truncate(text: str, limit: int = 1000) -> str:
@@ -65,6 +69,22 @@ def _has_reaction(message: discord.Message, emoji_id: int) -> bool:
     return False
 
 
+def _should_attempt_insta_reactions(message_id: int) -> bool:
+    now = time.time()
+    min_interval = max(0, int(config.INSTA_REACTION_MIN_INTERVAL_SECONDS))
+    last = _INSTA_REACTION_ATTEMPTS.get(message_id)
+    if last and now - last < min_interval:
+        return False
+    _INSTA_REACTION_ATTEMPTS[message_id] = now
+    cache_max = max(100, int(config.INSTA_REACTION_CACHE_MAX))
+    if len(_INSTA_REACTION_ATTEMPTS) > cache_max:
+        cutoff = now - max(min_interval * 3, 30)
+        for key, ts in list(_INSTA_REACTION_ATTEMPTS.items()):
+            if ts < cutoff:
+                _INSTA_REACTION_ATTEMPTS.pop(key, None)
+    return True
+
+
 async def _maybe_add_insta_reactions(message: discord.Message) -> None:
     channel_ids = {config.INSTA_BOYS_CHANNEL_ID, config.INSTA_GIRLS_CHANNEL_ID}
     channel_ids.discard(0)
@@ -72,17 +92,28 @@ async def _maybe_add_insta_reactions(message: discord.Message) -> None:
         return
     if not _has_media(message):
         return
+    if not _should_attempt_insta_reactions(message.id):
+        return
+    delay_seconds = max(0.0, float(config.INSTA_REACTION_DELAY_SECONDS))
+    attempts = 0
     for emoji_id in config.INSTA_REACTION_EMOJI_IDS:
         emoji_id_int = int(emoji_id)
+        if emoji_id_int in _INSTA_REACTION_UNAVAILABLE:
+            continue
         if _has_reaction(message, emoji_id_int):
             continue
+        if attempts and delay_seconds:
+            await asyncio.sleep(delay_seconds)
+        attempts += 1
         emoji = message.guild.get_emoji(emoji_id_int) or bot.get_emoji(emoji_id_int)
         reaction = emoji or discord.PartialEmoji(name=f"emoji_{emoji_id_int}", id=emoji_id_int)
         try:
             await message.add_reaction(reaction)
         except discord.Forbidden:
             continue
-        except discord.HTTPException:
+        except discord.HTTPException as exc:
+            if getattr(exc, "code", None) == 10014:
+                _INSTA_REACTION_UNAVAILABLE.add(emoji_id_int)
             continue
 
 
