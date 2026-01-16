@@ -22,6 +22,19 @@ punishment_role_cache = {}
 _audit_log_cache = {}
 
 
+def _audit_action_key(action) -> int | str:
+    value = getattr(action, "value", None)
+    if value is not None:
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return str(value)
+    try:
+        return int(action)
+    except (TypeError, ValueError):
+        return str(action)
+
+
 def _get_audit_log_cache(key: tuple):
     ttl = max(0, int(config.AUDIT_LOG_CACHE_SECONDS))
     if ttl == 0:
@@ -197,7 +210,7 @@ async def find_voice_moderator(
     expected_channel_id: int | None = None,
     strict: bool = False,
 ):
-    cache_key = (guild.id, int(action), target_id, expected_channel_id, strict)
+    cache_key = (guild.id, _audit_action_key(action), target_id, expected_channel_id, strict)
     cached = _get_audit_log_cache(cache_key)
     if cached:
         return cached

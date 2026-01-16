@@ -26,6 +26,19 @@ def _is_recent_create(channel_id: int, window_seconds: int = 20) -> bool:
     return False
 
 
+def _audit_action_key(action) -> int | str:
+    value = getattr(action, "value", None)
+    if value is not None:
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return str(value)
+    try:
+        return int(action)
+    except (TypeError, ValueError):
+        return str(action)
+
+
 def _get_channel_audit_cache(key: tuple[int, int, int]):
     ttl = max(0, int(config.CHANNEL_AUDIT_CACHE_SECONDS))
     if ttl == 0:
@@ -59,7 +72,7 @@ def _can_view_audit_log(guild: discord.Guild) -> bool:
 async def _find_channel_moderator(guild: discord.Guild, channel_id: int, action: discord.AuditLogAction):
     if not _can_view_audit_log(guild):
         return None
-    cache_key = (guild.id, channel_id, int(action))
+    cache_key = (guild.id, channel_id, _audit_action_key(action))
     cached = _get_channel_audit_cache(cache_key)
     if cached:
         return cached
