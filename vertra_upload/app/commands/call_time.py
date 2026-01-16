@@ -68,3 +68,4 @@ async def top_call(interaction: discord.Interaction):
         await msg.delete()
     except (discord.Forbidden, discord.NotFound):
         pass
+

@@ -49,15 +49,26 @@ async def _ensure_ban_access(interaction: discord.Interaction, target: discord.M
     return True
 
 
+async def _ensure_unban_access(interaction: discord.Interaction) -> bool:
+    if not can_use_ban_command(interaction.user):
+        await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
+        return False
+    return True
+
+
 @bot.tree.command(name="castigo", description="Castigo: nao escrever e nao falar")
 @app_commands.describe(usuario="Usuario a ser castigado", tempo="Ex: 10m, 2h, 1d", motivo="Motivo")
 @command_logger("castigo")
 async def castigo(
-    interaction: discord.Interaction, usuario: discord.Member, tempo: str | None = None, motivo: str | None = None
+    interaction: discord.Interaction, usuario: discord.Member, tempo: str | None = None, motivo: str = ""
 ):
     if not await ensure_command_channel(interaction):
         return
     if not await _ensure_mod_access(interaction, usuario):
+        return
+    reason = motivo.strip()
+    if not reason:
+        await _send_ephemeral(interaction, "Motivo obrigatorio.")
         return
     await safe_defer(interaction)
 
@@ -78,7 +89,7 @@ async def castigo(
         await interaction.followup.send("Tempo invalido. Use 10m, 2h, 1d.", ephemeral=True)
         return
 
-    reason = motivo or "Sem motivo"
+    reason = motivo.strip()
     await usuario.add_roles(role, reason=reason)
     if usuario.voice and usuario.voice.channel:
         await set_voice_mute(usuario, True)
@@ -112,11 +123,15 @@ async def castigo(
 @app_commands.describe(usuario="Usuario a ser mutado", tempo="Ex: 10m, 2h, 1d", motivo="Motivo")
 @command_logger("mutar")
 async def mutar(
-    interaction: discord.Interaction, usuario: discord.Member, tempo: str | None = None, motivo: str | None = None
+    interaction: discord.Interaction, usuario: discord.Member, tempo: str | None = None, motivo: str = ""
 ):
     if not await ensure_command_channel(interaction):
         return
     if not await _ensure_mod_access(interaction, usuario):
+        return
+    reason = motivo.strip()
+    if not reason:
+        await _send_ephemeral(interaction, "Motivo obrigatorio.")
         return
     await safe_defer(interaction)
 
@@ -124,7 +139,7 @@ async def mutar(
         interaction.guild, config.MUTADO_ROLE_NAME, config.MUTADO_ROLE_ID, "mutado"
     )
     if role not in usuario.roles:
-        reason = motivo or "Sem motivo"
+        reason = motivo.strip()
         duration_seconds = parse_duration_to_seconds(tempo)
         if tempo and duration_seconds is None:
             await interaction.followup.send("Tempo invalido. Use 10m, 2h, 1d.", ephemeral=True)
@@ -224,16 +239,19 @@ async def unmute(interaction: discord.Interaction, usuario: discord.Member, moti
 async def ban(
     interaction: discord.Interaction,
     usuario: discord.Member,
-    motivo: str | None = None,
+    motivo: str = "",
     apagar_mensagens: app_commands.Range[int, 0, 7] = 0,
 ):
     if not await ensure_command_channel(interaction):
         return
     if not await _ensure_ban_access(interaction, usuario):
         return
+    reason = motivo.strip()
+    if not reason:
+        await _send_ephemeral(interaction, "Motivo obrigatorio.")
+        return
     await safe_defer(interaction)
 
-    reason = motivo or "Sem motivo"
     await interaction.guild.ban(usuario, reason=reason, delete_message_days=apagar_mensagens)
 
     embed = discord.Embed(
@@ -252,6 +270,66 @@ async def ban(
         "Ban aplicado",
         discord.Color.red(),
         f"{usuario.mention} banido por {interaction.user.mention}\nMotivo: {reason}",
+    )
+
+
+@bot.tree.command(name="unban", description="Desbanir um usuario")
+@app_commands.describe(usuario_id="ID do usuario banido", motivo="Motivo")
+@command_logger("unban")
+async def unban(
+    interaction: discord.Interaction,
+    usuario_id: str,
+    motivo: str = "",
+):
+    if not await ensure_command_channel(interaction):
+        return
+    if not await _ensure_unban_access(interaction):
+        return
+    reason = motivo.strip()
+    if not reason:
+        await _send_ephemeral(interaction, "Motivo obrigatorio.")
+        return
+    await safe_defer(interaction)
+    raw_id = usuario_id.strip().lstrip("<@!").rstrip(">")
+    if not raw_id.isdigit():
+        await interaction.followup.send("ID invalido. Use apenas numeros.", ephemeral=True)
+        return
+    user_obj = discord.Object(id=int(raw_id))
+    try:
+        ban_entry = await interaction.guild.fetch_ban(user_obj)
+    except discord.NotFound:
+        await interaction.followup.send("Usuario nao esta banido.", ephemeral=True)
+        return
+    except discord.Forbidden:
+        await interaction.followup.send("Sem permissao para desbanir usuarios.", ephemeral=True)
+        return
+    except discord.HTTPException:
+        await interaction.followup.send("Falha ao buscar banimento. Tente de novo.", ephemeral=True)
+        return
+
+    try:
+        await interaction.guild.unban(ban_entry.user, reason=reason)
+    except discord.Forbidden:
+        await interaction.followup.send("Sem permissao para desbanir usuarios.", ephemeral=True)
+        return
+    except discord.HTTPException:
+        await interaction.followup.send("Falha ao desbanir usuario. Tente de novo.", ephemeral=True)
+        return
+
+    embed = discord.Embed(
+        title="Usuario desbanido",
+        color=discord.Color.green(),
+        timestamp=discord.utils.utcnow(),
+    )
+    embed.add_field(name="Usuario", value=f"{ban_entry.user.mention} ({ban_entry.user.id})", inline=False)
+    embed.add_field(name="Motivo", value=reason, inline=False)
+    await interaction.followup.send(embed=embed)
+
+    await log_punishment(
+        interaction.guild,
+        "Unban aplicado",
+        discord.Color.green(),
+        f"{ban_entry.user.mention} desbanido por {interaction.user.mention}\nMotivo: {reason}",
     )
 
 
@@ -285,3 +363,29 @@ async def limpar(interaction: discord.Interaction, quantidade: app_commands.Rang
         await interaction.followup.send("Algumas mensagens ja foram apagadas.", ephemeral=True)
         return
     await interaction.followup.send(f"Apagadas {total_deleted} mensagens.", ephemeral=True)
+
+
+@bot.tree.command(name="limparall", description="Limpar todas as mensagens do canal")
+@command_logger("limparall")
+async def limparall(interaction: discord.Interaction):
+    if not interaction.response.is_done():
+        try:
+            await interaction.response.defer(ephemeral=True)
+        except (discord.NotFound, discord.HTTPException):
+            pass
+    perms = interaction.user.guild_permissions
+    if not (perms.administrator or perms.manage_messages):
+        await interaction.followup.send("Sem permissao para limpar mensagens.", ephemeral=True)
+        return
+    try:
+        deleted = await interaction.channel.purge(limit=None, bulk=False)
+    except discord.Forbidden:
+        await interaction.followup.send("Sem permissao para apagar mensagens neste canal.", ephemeral=True)
+        return
+    except discord.NotFound:
+        await interaction.followup.send("Algumas mensagens ja foram apagadas.", ephemeral=True)
+        return
+    except discord.HTTPException:
+        await interaction.followup.send("Falha ao apagar mensagens.", ephemeral=True)
+        return
+    await interaction.followup.send(f"Apagadas {len(deleted)} mensagens.", ephemeral=True)
