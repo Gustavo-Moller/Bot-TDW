@@ -1,4 +1,5 @@
 import time
+import asyncio
 from datetime import datetime, timezone
 from functools import wraps
 
@@ -139,3 +140,86 @@ def _log_command(interaction: discord.Interaction, command_name: str, elapsed_ms
     guild = str(interaction.guild.id) if interaction.guild else "DM"
     status = "ok" if exc is None else f"error={type(exc).__name__}"
     print(f"[{ts}] CMD {command_name} {status} user={user} guild={guild} ms={elapsed_ms:.1f}")
+    if interaction.guild:
+        asyncio.create_task(_log_command_channel(interaction, command_name, exc))
+
+
+def _format_command_value(interaction: discord.Interaction, option: dict) -> str:
+    value = option.get("value")
+    opt_type = option.get("type")
+    if value is None:
+        return "None"
+    try:
+        type_enum = discord.AppCommandOptionType(opt_type)
+    except ValueError:
+        type_enum = None
+    if interaction.guild and type_enum:
+        if type_enum == discord.AppCommandOptionType.user:
+            member = interaction.guild.get_member(int(value))
+            if member:
+                return member.mention
+        if type_enum == discord.AppCommandOptionType.role:
+            role = interaction.guild.get_role(int(value))
+            if role:
+                return role.mention
+        if type_enum == discord.AppCommandOptionType.channel:
+            channel = interaction.guild.get_channel(int(value))
+            if channel:
+                return channel.mention
+        if type_enum == discord.AppCommandOptionType.mentionable:
+            member = interaction.guild.get_member(int(value))
+            if member:
+                return member.mention
+            role = interaction.guild.get_role(int(value))
+            if role:
+                return role.mention
+    if type_enum == discord.AppCommandOptionType.boolean:
+        return "true" if value else "false"
+    return str(value)
+
+
+def _format_command_text(interaction: discord.Interaction, command_name: str) -> str:
+    base_name = f"/{command_name}"
+    data = interaction.data or {}
+    options = data.get("options", [])
+    parts = [base_name]
+
+    def walk(opts):
+        for opt in opts:
+            opt_type = opt.get("type")
+            if opt_type in (1, 2):  # subcommand or subcommand_group
+                parts.append(opt.get("name", ""))
+                walk(opt.get("options", []))
+            else:
+                name = opt.get("name", "arg")
+                value = _format_command_value(interaction, opt)
+                parts.append(f"{name}:{value}")
+
+    walk(options)
+    return " ".join(filter(None, parts))
+
+
+async def _log_command_channel(
+    interaction: discord.Interaction, command_name: str, exc: Exception | None
+) -> None:
+    from app.discord_helpers import LOGS_COMANDOS, ensure_log_channel
+
+    if interaction.guild is None:
+        return
+    channel = await ensure_log_channel(interaction.guild, LOGS_COMANDOS)
+    if channel is None:
+        return
+    user = interaction.user.mention if interaction.user else "unknown"
+    channel_text = interaction.channel.mention if interaction.channel else "DM"
+    command_text = _format_command_text(interaction, command_name)
+    status = "OK" if exc is None else f"Erro: {type(exc).__name__}"
+    embed = discord.Embed(
+        title="<:cmd:1414310312546406531> Comando utilizado",
+        color=discord.Color.blue(),
+        timestamp=discord.utils.utcnow(),
+    )
+    embed.add_field(name="Membro:", value=user, inline=False)
+    embed.add_field(name="Canal:", value=channel_text, inline=False)
+    embed.add_field(name="Comando:", value=command_text, inline=False)
+    embed.add_field(name="Status:", value=status, inline=False)
+    await channel.send(embed=embed)

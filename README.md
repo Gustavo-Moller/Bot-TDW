@@ -11,9 +11,11 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
 
 ## Recursos principais
 - Slash commands de moderacao: castigo, mutar, unmute, ban e limpar.
+- Slash commands de tempo em call: tempo-call e top-call.
 - Health check com latencia do bot e do SQLite.
-- Logs de entrada/saida, cargos e boosts.
-- Logs de mensagens editadas e apagadas.
+- Logs de entrada/saida, cargos, boosts e canais.
+- Logs de mensagens editadas/apagadas e URLs detectadas.
+- Logs de comandos e tempo em call.
 - Logs de voz (entrar/sair/mover/desconectar) com auditoria.
 - Contador de membros atualizado no topico do canal.
 
@@ -32,6 +34,8 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
 | `/unmute` | Remove castigo ou mute. |
 | `/ban` | Banir com motivo e apagar mensagens. |
 | `/limpar` | Limpa mensagens do canal. |
+| `/tempo-call` | Mostra o tempo acumulado em call. |
+| `/top-call` | Mostra o top 5 de tempo em call. |
 
 ## Estrutura de configuracao
 - `config.py`: configuracao geral do servidor.

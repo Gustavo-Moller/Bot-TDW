@@ -55,9 +55,14 @@ VOICE_AUDIT_DELAY_SECONDS = 6
 VOICE_AUDIT_MAX_AGE_SECONDS = 20
 VOICE_AUDIT_STRICT = False
 VOICE_AUDIT_ALLOW_MULTI_DISCONNECT = True
+VOICE_CALL_MIN_SECONDS = 300
 CLEAR_PURGE_LIMIT = 300
 CLEAR_PURGE_BATCH_SIZE = 30
 CLEAR_PURGE_BATCH_DELAY_SECONDS = 2
+# Tempo em segundos antes de apagar o top call da pessoa que saiu do canal.
+CALL_TIME_DELETE_SECONDS = 5
+# Tempo em segundos antes de apagar o top 5 call em canais.
+TOP_CALL_DELETE_SECONDS = 240
 
 # Cargos de castigo (sem escrever nem falar) e de mute (apenas sem falar).
 # Se o ID estiver errado, o bot tenta encontrar pelo nome.
