@@ -116,7 +116,7 @@ def _channel_changes(before: discord.abc.GuildChannel, after: discord.abc.GuildC
     return changes
 
 
-@bot.event
+@bot.listen("on_guild_channel_create")
 async def on_guild_channel_create(channel: discord.abc.GuildChannel):
     _mark_channel_created(channel.id)
     channel_logs = await ensure_log_channel(channel.guild, LOGS_CANAIS)
@@ -136,7 +136,7 @@ async def on_guild_channel_create(channel: discord.abc.GuildChannel):
     await channel_logs.send(embed=embed)
 
 
-@bot.event
+@bot.listen("on_guild_channel_delete")
 async def on_guild_channel_delete(channel: discord.abc.GuildChannel):
     channel_logs = await ensure_log_channel(channel.guild, LOGS_CANAIS)
     if channel_logs is None:
@@ -155,7 +155,7 @@ async def on_guild_channel_delete(channel: discord.abc.GuildChannel):
     await channel_logs.send(embed=embed)
 
 
-@bot.event
+@bot.listen("on_guild_channel_update")
 async def on_guild_channel_update(before: discord.abc.GuildChannel, after: discord.abc.GuildChannel):
     changes = _channel_changes(before, after)
     if not changes:

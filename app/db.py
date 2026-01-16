@@ -124,6 +124,16 @@ def init_db():
         )
         """
     )
+    _db_execute(
+        """
+        CREATE TABLE IF NOT EXISTS voice_sessions (
+            guild_id INTEGER NOT NULL,
+            user_id INTEGER NOT NULL,
+            started_at REAL NOT NULL,
+            PRIMARY KEY (guild_id, user_id)
+        )
+        """
+    )
     _migrate_json_data()
 
 
@@ -220,4 +230,39 @@ def get_top_voice_time(guild_id: int, limit: int = 5):
         LIMIT ?
         """,
         (guild_id, int(limit)),
+    )
+
+
+def upsert_voice_session(guild_id: int, user_id: int, started_at: float):
+    _db_execute(
+        """
+        INSERT INTO voice_sessions (guild_id, user_id, started_at)
+        VALUES (?, ?, ?)
+        ON CONFLICT(guild_id, user_id) DO UPDATE SET
+            started_at = excluded.started_at
+        """,
+        (guild_id, user_id, float(started_at)),
+    )
+
+
+def get_voice_session(guild_id: int, user_id: int):
+    row = _db_fetchone(
+        "SELECT started_at FROM voice_sessions WHERE guild_id = ? AND user_id = ?",
+        (guild_id, user_id),
+    )
+    return float(row[0]) if row else None
+
+
+def get_voice_sessions(guild_id: int):
+    rows = _db_fetchall(
+        "SELECT user_id, started_at FROM voice_sessions WHERE guild_id = ?",
+        (guild_id,),
+    )
+    return {int(user_id): float(started_at) for user_id, started_at in rows}
+
+
+def delete_voice_session(guild_id: int, user_id: int):
+    _db_execute(
+        "DELETE FROM voice_sessions WHERE guild_id = ? AND user_id = ?",
+        (guild_id, user_id),
     )

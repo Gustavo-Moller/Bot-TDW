@@ -8,6 +8,7 @@ from app import db
 from app.bot_instance import bot
 from app.discord_helpers import ensure_punishment_role
 from app.events.member_topic import update_member_topic
+from app.voice.time import seed_voice_sessions
 from app.events.members import warm_invites_cache
 from app.utils import set_voice_mute
 
@@ -72,6 +73,7 @@ async def on_ready():
                 print(f"Comandos registrados ({scope}): {', '.join(command_names) or 'nenhum'}")
     for guild in bot.guilds:
         await update_member_topic(guild)
+    await seed_voice_sessions(list(bot.guilds))
     if not _mute_task_started:
         bot.loop.create_task(_mute_watcher())
         _mute_task_started = True

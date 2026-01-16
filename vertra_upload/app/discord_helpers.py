@@ -10,6 +10,10 @@ LOGS_CARGOS = "logs-cargos"
 LOGS_MENSAGENS = "logs-mensagens"
 LOGS_BOOST = "logs-boost"
 LOGS_VOZ = "logs-voz"
+LOGS_COMANDOS = "logs-comandos"
+LOGS_TEMPO_CALL = "logs-tempo-call"
+LOGS_URL = "log-de-url"
+LOGS_CANAIS = "logs-canais"
 
 log_channel_cache = {}
 punishment_role_cache = {}

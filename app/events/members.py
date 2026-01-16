@@ -16,7 +16,7 @@ from app.discord_helpers import (
     member_tag,
 )
 from app.events.member_topic import update_member_topic
-from app.utils import account_age_days, format_roles, get_welcome_channel, user_tag
+from app.utils import account_age_days, format_roles, get_welcome_channel
 
 invites_cache = {}
 

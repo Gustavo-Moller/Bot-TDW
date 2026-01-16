@@ -25,11 +25,18 @@ def format_duration(total_seconds: int) -> str:
 async def seed_voice_sessions(guilds: list[discord.Guild]) -> None:
     now = time.time()
     for guild in guilds:
+        existing = db.get_voice_sessions(guild.id)
+        active_ids = set()
         for channel in list(guild.voice_channels) + list(guild.stage_channels):
             for member in channel.members:
                 if member.bot:
                     continue
-                _voice_sessions.setdefault((guild.id, member.id), now)
+                start = existing.get(member.id, now)
+                _voice_sessions[(guild.id, member.id)] = start
+                db.upsert_voice_session(guild.id, member.id, start)
+                active_ids.add(member.id)
+        for user_id in set(existing.keys()) - active_ids:
+            db.delete_voice_session(guild.id, user_id)
 
 
 async def handle_voice_time_update(member: discord.Member, before: discord.VoiceState, after: discord.VoiceState):
@@ -43,15 +50,20 @@ async def handle_voice_time_update(member: discord.Member, before: discord.Voice
 
     if after.channel and not before.channel:
         _voice_sessions[key] = now
+        db.upsert_voice_session(member.guild.id, member.id, now)
         return
 
     if before.channel and after.channel:
         if key not in _voice_sessions:
             _voice_sessions[key] = now
+            db.upsert_voice_session(member.guild.id, member.id, now)
         return
 
     if before.channel and not after.channel:
         start = _voice_sessions.pop(key, None)
+        if start is None:
+            start = db.get_voice_session(member.guild.id, member.id)
+        db.delete_voice_session(member.guild.id, member.id)
         if start is None:
             return
         duration = int(now - start)

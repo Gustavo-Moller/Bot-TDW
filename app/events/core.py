@@ -8,7 +8,7 @@ from app import db
 from app.bot_instance import bot
 from app.discord_helpers import ensure_punishment_role
 from app.events.member_topic import update_member_topic
-from app.voice_time import seed_voice_sessions
+from app.voice.time import seed_voice_sessions
 from app.events.members import warm_invites_cache
 from app.utils import set_voice_mute
 

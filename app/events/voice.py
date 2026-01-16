@@ -3,8 +3,8 @@ import discord
 from app.bot_instance import bot
 from app.discord_helpers import apply_punishment_overwrites, get_cached_punishment_role
 from app.utils import set_voice_mute
-from app.voice_logs import log_voice_update
-from app.voice_time import handle_voice_time_update
+from app.voice.logs import log_voice_update
+from app.voice.time import handle_voice_time_update
 
 
 @bot.event

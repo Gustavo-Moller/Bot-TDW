@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from functools import wraps
 
 import discord
+from discord import app_commands
 
 import config
 
@@ -125,6 +126,8 @@ def command_logger(command_name: str):
                 _log_command(interaction, command_name, elapsed_ms, None)
                 return result
             except Exception as exc:
+                if isinstance(exc, app_commands.CheckFailure):
+                    raise
                 elapsed_ms = (time.perf_counter() - start) * 1000
                 _log_command(interaction, command_name, elapsed_ms, exc)
                 raise

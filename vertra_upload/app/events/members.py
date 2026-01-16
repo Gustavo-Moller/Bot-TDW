@@ -16,9 +16,20 @@ from app.discord_helpers import (
     member_tag,
 )
 from app.events.member_topic import update_member_topic
-from app.utils import account_age_days, format_roles, get_welcome_channel, user_tag
+from app.utils import account_age_days, format_roles, get_welcome_channel
 
 invites_cache = {}
+
+EXCLUDED_ROLE_IDS = {
+    rid
+    for rid in (
+        config.MUTADO_ROLE_ID,
+        config.CASTIGO_ROLE_ID,
+        1428512295775895622,
+        1460778864308392030,
+    )
+    if rid
+}
 
 
 def _can_view_audit_log(guild: discord.Guild) -> bool:
@@ -115,8 +126,16 @@ async def on_member_remove(member: discord.Member):
 async def on_member_update(before: discord.Member, after: discord.Member):
     if before.roles == after.roles:
         return
-    added = [role for role in after.roles if role not in before.roles and not role.is_default()]
-    removed = [role for role in before.roles if role not in after.roles and not role.is_default()]
+    added = [
+        role
+        for role in after.roles
+        if role not in before.roles and not role.is_default() and role.id not in EXCLUDED_ROLE_IDS
+    ]
+    removed = [
+        role
+        for role in before.roles
+        if role not in after.roles and not role.is_default() and role.id not in EXCLUDED_ROLE_IDS
+    ]
     if not added and not removed:
         return
 

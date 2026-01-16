@@ -114,6 +114,26 @@ def init_db():
         )
         """
     )
+    _db_execute(
+        """
+        CREATE TABLE IF NOT EXISTS voice_time (
+            guild_id INTEGER NOT NULL,
+            user_id INTEGER NOT NULL,
+            total_seconds INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (guild_id, user_id)
+        )
+        """
+    )
+    _db_execute(
+        """
+        CREATE TABLE IF NOT EXISTS voice_sessions (
+            guild_id INTEGER NOT NULL,
+            user_id INTEGER NOT NULL,
+            started_at REAL NOT NULL,
+            PRIMARY KEY (guild_id, user_id)
+        )
+        """
+    )
     _migrate_json_data()
 
 
@@ -177,4 +197,72 @@ def get_expired_mutes(now_ts: float):
         WHERE expires_at IS NOT NULL AND expires_at <= ?
         """,
         (now_ts,),
+    )
+
+
+def add_voice_time(guild_id: int, user_id: int, seconds: int):
+    _db_execute(
+        """
+        INSERT INTO voice_time (guild_id, user_id, total_seconds)
+        VALUES (?, ?, ?)
+        ON CONFLICT(guild_id, user_id) DO UPDATE SET
+            total_seconds = total_seconds + excluded.total_seconds
+        """,
+        (guild_id, user_id, int(seconds)),
+    )
+
+
+def get_voice_time_total(guild_id: int, user_id: int) -> int:
+    row = _db_fetchone(
+        "SELECT total_seconds FROM voice_time WHERE guild_id = ? AND user_id = ?",
+        (guild_id, user_id),
+    )
+    return int(row[0]) if row else 0
+
+
+def get_top_voice_time(guild_id: int, limit: int = 5):
+    return _db_fetchall(
+        """
+        SELECT user_id, total_seconds
+        FROM voice_time
+        WHERE guild_id = ?
+        ORDER BY total_seconds DESC
+        LIMIT ?
+        """,
+        (guild_id, int(limit)),
+    )
+
+
+def upsert_voice_session(guild_id: int, user_id: int, started_at: float):
+    _db_execute(
+        """
+        INSERT INTO voice_sessions (guild_id, user_id, started_at)
+        VALUES (?, ?, ?)
+        ON CONFLICT(guild_id, user_id) DO UPDATE SET
+            started_at = excluded.started_at
+        """,
+        (guild_id, user_id, float(started_at)),
+    )
+
+
+def get_voice_session(guild_id: int, user_id: int):
+    row = _db_fetchone(
+        "SELECT started_at FROM voice_sessions WHERE guild_id = ? AND user_id = ?",
+        (guild_id, user_id),
+    )
+    return float(row[0]) if row else None
+
+
+def get_voice_sessions(guild_id: int):
+    rows = _db_fetchall(
+        "SELECT user_id, started_at FROM voice_sessions WHERE guild_id = ?",
+        (guild_id,),
+    )
+    return {int(user_id): float(started_at) for user_id, started_at in rows}
+
+
+def delete_voice_session(guild_id: int, user_id: int):
+    _db_execute(
+        "DELETE FROM voice_sessions WHERE guild_id = ? AND user_id = ?",
+        (guild_id, user_id),
     )

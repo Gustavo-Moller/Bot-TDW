@@ -6,7 +6,7 @@ import config
 from app import db
 from app.bot_instance import bot
 from app.utils import command_logger, safe_defer
-from app.voice_time import format_duration
+from app.voice.time import format_duration
 
 
 @bot.tree.command(name="tempo-call", description="Ver seu tempo acumulado em call")
