@@ -1,5 +1,4 @@
 import discord
-from discord import app_commands
 
 from app.bot_instance import bot
 from app.utils import command_logger

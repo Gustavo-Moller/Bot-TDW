@@ -82,7 +82,7 @@ async def _maybe_add_insta_reactions(message: discord.Message) -> None:
             await message.add_reaction(reaction)
         except discord.Forbidden:
             continue
-        except discord.HTTPException as exc:
+        except discord.HTTPException:
             continue
 
 
