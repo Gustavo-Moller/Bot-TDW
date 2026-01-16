@@ -127,7 +127,8 @@ async def ensure_log_channel(guild: discord.Guild, name: str):
 
 async def ensure_command_channel(interaction: discord.Interaction):
     if interaction.channel_id != config.COMMANDS_CHANNEL_ID:
-        content = "Use este comando no canal ????comandos."
+        channel_ref = f"<#{config.COMMANDS_CHANNEL_ID}>" if config.COMMANDS_CHANNEL_ID else "#comandos"
+        content = f"Use este comando no canal {channel_ref}."
         if interaction.response.is_done():
             await interaction.followup.send(content, ephemeral=True)
         else:
