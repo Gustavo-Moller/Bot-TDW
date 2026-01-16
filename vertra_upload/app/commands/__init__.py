@@ -1,3 +1,4 @@
 from . import health  # noqa: F401
 from . import moderation  # noqa: F401
 from . import call_time  # noqa: F401
+from . import help  # noqa: F401

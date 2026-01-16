@@ -26,6 +26,11 @@ COMMANDS_CHANNEL_ID = 1407381361278582865
 # O bot precisa de permissao para criar canais dentro dessa categoria.
 LOG_CATEGORY_ID = 1421516677929242818
 
+# Canais de feed do Instagram (reacoes automaticas em fotos).
+INSTA_BOYS_CHANNEL_ID = 1418321388749721680
+INSTA_GIRLS_CHANNEL_ID = 1418321446111019059
+INSTA_REACTION_EMOJI_IDS = (1419103087183790190, 1424419233961607248)
+
 # Canal cujo assunto mostra o total de membros.
 # Use o ID de um canal de texto; se for 0, essa funcionalidade fica desativada.
 MEMBER_TOPIC_CHANNEL_ID = 1407381191535100027

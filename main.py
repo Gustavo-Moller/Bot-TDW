@@ -2,6 +2,7 @@
 import os
 import sys
 import ctypes
+import logging
 
 import config
 from app import db
@@ -26,6 +27,30 @@ def _is_process_running(pid: int) -> bool:
         return False
     ctypes.windll.kernel32.CloseHandle(handle)
     return True
+
+
+def _configure_logging():
+    logger = logging.getLogger("discord.http")
+    logger.setLevel(logging.WARNING)
+    logger.propagate = False
+    log_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+    try:
+        os.makedirs(log_dir, exist_ok=True)
+    except OSError:
+        logger.setLevel(logging.ERROR)
+        return
+    log_path = os.path.join(log_dir, "discord_http.log")
+    formatter = logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+
+    logger.handlers.clear()
+    file_handler = logging.FileHandler(log_path, encoding="utf-8")
+    file_handler.setLevel(logging.WARNING)
+    file_handler.setFormatter(formatter)
+    error_handler = logging.StreamHandler()
+    error_handler.setLevel(logging.ERROR)
+    error_handler.setFormatter(formatter)
+    logger.addHandler(file_handler)
+    logger.addHandler(error_handler)
 
 
 if __name__ == "__main__":
@@ -65,6 +90,7 @@ if __name__ == "__main__":
 
     atexit.register(_release_lock)
     db.init_db()
+    _configure_logging()
     if not config.TOKEN:
         raise RuntimeError("DISCORD_TOKEN not set")
     if config.DEBUG:

@@ -79,6 +79,16 @@ def can_use_ban_command(member: discord.Member) -> bool:
     return perms.administrator or perms.ban_members
 
 
+def can_use_kick_command(member: discord.Member) -> bool:
+    perms = member.guild_permissions
+    return perms.administrator or perms.kick_members
+
+
+def can_manage_channels(member: discord.Member) -> bool:
+    perms = member.guild_permissions
+    return perms.administrator or perms.manage_channels
+
+
 def hierarchy_blocked(actor: discord.Member, target: discord.Member, bot_member: discord.Member):
     if target.guild_permissions.administrator:
         return True
@@ -115,6 +125,12 @@ def format_roles(roles: list[discord.Role]) -> str:
     return " ".join(visible) if visible else "Nenhum"
 
 
+class CommandLogError(Exception):
+    def __init__(self, message: str):
+        super().__init__(message)
+        self.log_message = message
+
+
 def command_logger(command_name: str):
     def decorator(func):
         @wraps(func)
@@ -130,6 +146,8 @@ def command_logger(command_name: str):
                     raise
                 elapsed_ms = (time.perf_counter() - start) * 1000
                 _log_command(interaction, command_name, elapsed_ms, exc)
+                if isinstance(exc, CommandLogError):
+                    return None
                 raise
 
         return wrapper
@@ -141,7 +159,11 @@ def _log_command(interaction: discord.Interaction, command_name: str, elapsed_ms
     ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     user = f"{interaction.user} ({interaction.user.id})" if interaction.user else "unknown"
     guild = str(interaction.guild.id) if interaction.guild else "DM"
-    status = "ok" if exc is None else f"error={type(exc).__name__}"
+    if exc is None:
+        status = "ok"
+    else:
+        log_message = getattr(exc, "log_message", "")
+        status = f"error={log_message}" if log_message else f"error={type(exc).__name__}"
     print(f"[{ts}] CMD {command_name} {status} user={user} guild={guild} ms={elapsed_ms:.1f}")
     if interaction.guild:
         asyncio.create_task(_log_command_channel(interaction, command_name, exc))
@@ -215,10 +237,16 @@ async def _log_command_channel(
     user = interaction.user.mention if interaction.user else "unknown"
     channel_text = interaction.channel.mention if interaction.channel else "DM"
     command_text = _format_command_text(interaction, command_name)
-    status = "OK" if exc is None else f"Erro: {type(exc).__name__}"
+    if exc is None:
+        status = "OK"
+        color = discord.Color.blue()
+    else:
+        log_message = getattr(exc, "log_message", "")
+        status = f"Erro: {log_message}" if log_message else f"Erro: {type(exc).__name__}"
+        color = discord.Color.red()
     embed = discord.Embed(
         title="<:cmd:1414310312546406531> Comando utilizado",
-        color=discord.Color.blue(),
+        color=color,
         timestamp=discord.utils.utcnow(),
     )
     embed.add_field(name="Membro:", value=user, inline=False)

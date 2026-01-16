@@ -7,10 +7,13 @@ from discord import app_commands
 import config
 from app import db
 from app.bot_instance import bot
-from app.discord_helpers import ensure_command_channel, ensure_punishment_role, log_punishment
+from app.discord_helpers import LOGS_CANAIS, ensure_command_channel, ensure_log_channel, ensure_punishment_role, log_punishment
 from app.utils import (
     can_use_ban_command,
+    can_use_kick_command,
+    can_manage_channels,
     can_use_mod_commands,
+    CommandLogError,
     command_logger,
     hierarchy_blocked,
     parse_duration_to_seconds,
@@ -25,6 +28,13 @@ async def _send_ephemeral(interaction: discord.Interaction, content: str) -> Non
         await interaction.followup.send(content, ephemeral=True)
     else:
         await interaction.response.send_message(content, ephemeral=True)
+
+
+async def _send_ephemeral_embed(interaction: discord.Interaction, embed: discord.Embed) -> None:
+    if interaction.response.is_done():
+        await interaction.followup.send(embed=embed, ephemeral=True)
+    else:
+        await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
 async def _ensure_mod_access(interaction: discord.Interaction, target: discord.Member) -> bool:
@@ -49,11 +59,41 @@ async def _ensure_ban_access(interaction: discord.Interaction, target: discord.M
     return True
 
 
+async def _ensure_kick_access(interaction: discord.Interaction, target: discord.Member) -> bool:
+    if not can_use_kick_command(interaction.user):
+        await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
+        return False
+    bot_member = interaction.guild.me
+    if hierarchy_blocked(interaction.user, target, bot_member):
+        await _send_ephemeral(interaction, "Nao posso expulsar este usuario.")
+        return False
+    return True
+
+
 async def _ensure_unban_access(interaction: discord.Interaction) -> bool:
     if not can_use_ban_command(interaction.user):
         await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
         return False
     return True
+
+
+async def _ensure_lock_access(interaction: discord.Interaction) -> bool:
+    if not can_manage_channels(interaction.user):
+        await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
+        return False
+    return True
+
+
+def _get_voice_channel(
+    interaction: discord.Interaction, canal: discord.VoiceChannel | discord.StageChannel | None
+):
+    if canal is not None:
+        return canal
+    member = interaction.user
+    if isinstance(member, discord.Member) and member.voice and member.voice.channel:
+        if isinstance(member.voice.channel, (discord.VoiceChannel, discord.StageChannel)):
+            return member.voice.channel
+    return None
 
 
 @bot.tree.command(name="castigo", description="Castigo: nao escrever e nao falar")
@@ -69,7 +109,7 @@ async def castigo(
     reason = motivo.strip()
     if not reason:
         await _send_ephemeral(interaction, "Motivo obrigatorio.")
-        return
+        raise CommandLogError("Motivo obrigatorio.")
     await safe_defer(interaction)
 
     role = await ensure_punishment_role(
@@ -132,7 +172,7 @@ async def mutar(
     reason = motivo.strip()
     if not reason:
         await _send_ephemeral(interaction, "Motivo obrigatorio.")
-        return
+        raise CommandLogError("Motivo obrigatorio.")
     await safe_defer(interaction)
 
     role = await ensure_punishment_role(
@@ -233,6 +273,142 @@ async def unmute(interaction: discord.Interaction, usuario: discord.Member, moti
     )
 
 
+@bot.tree.command(name="kick", description="Expulsar um usuario")
+@app_commands.describe(usuario="Usuario a ser expulso", motivo="Motivo")
+@command_logger("kick")
+async def kick(interaction: discord.Interaction, usuario: discord.Member, motivo: str = ""):
+    if not await ensure_command_channel(interaction):
+        return
+    if not await _ensure_kick_access(interaction, usuario):
+        return
+    reason = motivo.strip()
+    if not reason:
+        await _send_ephemeral(interaction, "Motivo obrigatorio.")
+        raise CommandLogError("Motivo obrigatorio.")
+    await safe_defer(interaction)
+
+    try:
+        await interaction.guild.kick(usuario, reason=reason)
+    except discord.Forbidden:
+        await interaction.followup.send("Sem permissao para expulsar usuarios.", ephemeral=True)
+        return
+    except discord.HTTPException:
+        await interaction.followup.send("Falha ao expulsar usuario. Tente de novo.", ephemeral=True)
+        return
+
+    embed = discord.Embed(
+        title="Usuario expulso",
+        color=discord.Color.orange(),
+        timestamp=discord.utils.utcnow(),
+    )
+    embed.add_field(name="Usuario", value=f"{usuario.mention} ({user_tag(usuario)})", inline=False)
+    embed.add_field(name="Motivo", value=reason, inline=False)
+    await interaction.followup.send(embed=embed)
+
+    await log_punishment(
+        interaction.guild,
+        "Kick aplicado",
+        discord.Color.orange(),
+        f"{usuario.mention} expulso por {interaction.user.mention}\nMotivo: {reason}",
+    )
+
+
+@bot.tree.command(name="lock", description="Bloquear canal de voz")
+@app_commands.describe(canal="Canal de voz (opcional)")
+@command_logger("lock")
+async def lock(
+    interaction: discord.Interaction,
+    canal: discord.VoiceChannel | discord.StageChannel | None = None,
+):
+    if not await ensure_command_channel(interaction):
+        return
+    if not await _ensure_lock_access(interaction):
+        return
+    channel = _get_voice_channel(interaction, canal)
+    if channel is None:
+        await _send_ephemeral(interaction, "Entre em uma call ou informe o canal de voz.")
+        return
+    bot_member = interaction.guild.me if interaction.guild else None
+    if not bot_member or not channel.permissions_for(bot_member).manage_channels:
+        await _send_ephemeral(interaction, "Sem permissao para gerenciar este canal.")
+        return
+
+    overwrite = channel.overwrites_for(channel.guild.default_role)
+    if overwrite.connect is False:
+        await _send_ephemeral(interaction, "Canal ja esta bloqueado.")
+        return
+    overwrite.connect = False
+    try:
+        await channel.set_permissions(channel.guild.default_role, overwrite=overwrite, reason="Lock canal de voz")
+    except discord.Forbidden:
+        await _send_ephemeral(interaction, "Sem permissao para bloquear este canal.")
+        return
+    except discord.HTTPException:
+        await _send_ephemeral(interaction, "Falha ao bloquear o canal.")
+        return
+
+    embed = discord.Embed(
+        title="Canal bloqueado",
+        color=discord.Color.red(),
+        timestamp=discord.utils.utcnow(),
+    )
+    embed.add_field(name="Canal", value=channel.mention, inline=False)
+    embed.add_field(name="Moderador", value=interaction.user.mention, inline=False)
+    await _send_ephemeral_embed(interaction, embed)
+
+    log_channel = await ensure_log_channel(interaction.guild, LOGS_CANAIS)
+    if log_channel:
+        await log_channel.send(embed=embed)
+
+
+@bot.tree.command(name="unlok", description="Desbloquear canal de voz")
+@app_commands.describe(canal="Canal de voz (opcional)")
+@command_logger("unlok")
+async def unlok(
+    interaction: discord.Interaction,
+    canal: discord.VoiceChannel | discord.StageChannel | None = None,
+):
+    if not await ensure_command_channel(interaction):
+        return
+    if not await _ensure_lock_access(interaction):
+        return
+    channel = _get_voice_channel(interaction, canal)
+    if channel is None:
+        await _send_ephemeral(interaction, "Entre em uma call ou informe o canal de voz.")
+        return
+    bot_member = interaction.guild.me if interaction.guild else None
+    if not bot_member or not channel.permissions_for(bot_member).manage_channels:
+        await _send_ephemeral(interaction, "Sem permissao para gerenciar este canal.")
+        return
+
+    overwrite = channel.overwrites_for(channel.guild.default_role)
+    if overwrite.connect is True:
+        await _send_ephemeral(interaction, "Canal ja esta desbloqueado.")
+        return
+    overwrite.connect = True
+    try:
+        await channel.set_permissions(channel.guild.default_role, overwrite=overwrite, reason="Unlock canal de voz")
+    except discord.Forbidden:
+        await _send_ephemeral(interaction, "Sem permissao para desbloquear este canal.")
+        return
+    except discord.HTTPException:
+        await _send_ephemeral(interaction, "Falha ao desbloquear o canal.")
+        return
+
+    embed = discord.Embed(
+        title="Canal desbloqueado",
+        color=discord.Color.green(),
+        timestamp=discord.utils.utcnow(),
+    )
+    embed.add_field(name="Canal", value=channel.mention, inline=False)
+    embed.add_field(name="Moderador", value=interaction.user.mention, inline=False)
+    await _send_ephemeral_embed(interaction, embed)
+
+    log_channel = await ensure_log_channel(interaction.guild, LOGS_CANAIS)
+    if log_channel:
+        await log_channel.send(embed=embed)
+
+
 @bot.tree.command(name="ban", description="Banir um usuario")
 @app_commands.describe(usuario="Usuario a ser banido", motivo="Motivo", apagar_mensagens="Dias para apagar mensagens (0-7)")
 @command_logger("ban")
@@ -249,7 +425,7 @@ async def ban(
     reason = motivo.strip()
     if not reason:
         await _send_ephemeral(interaction, "Motivo obrigatorio.")
-        return
+        raise CommandLogError("Motivo obrigatorio.")
     await safe_defer(interaction)
 
     await interaction.guild.ban(usuario, reason=reason, delete_message_days=apagar_mensagens)
@@ -288,7 +464,7 @@ async def unban(
     reason = motivo.strip()
     if not reason:
         await _send_ephemeral(interaction, "Motivo obrigatorio.")
-        return
+        raise CommandLogError("Motivo obrigatorio.")
     await safe_defer(interaction)
     raw_id = usuario_id.strip().lstrip("<@!").rstrip(">")
     if not raw_id.isdigit():
@@ -377,8 +553,18 @@ async def limparall(interaction: discord.Interaction):
     if not (perms.administrator or perms.manage_messages):
         await interaction.followup.send("Sem permissao para limpar mensagens.", ephemeral=True)
         return
+    batch_size = config.CLEAR_PURGE_BATCH_SIZE
+    delay_seconds = max(1, int(config.CLEAR_PURGE_BATCH_DELAY_SECONDS))
+    total_deleted = 0
     try:
-        deleted = await interaction.channel.purge(limit=None, bulk=False)
+        while True:
+            deleted = await interaction.channel.purge(limit=batch_size)
+            if not deleted:
+                break
+            total_deleted += len(deleted)
+            if len(deleted) < batch_size:
+                break
+            await asyncio.sleep(delay_seconds)
     except discord.Forbidden:
         await interaction.followup.send("Sem permissao para apagar mensagens neste canal.", ephemeral=True)
         return
@@ -388,4 +574,4 @@ async def limparall(interaction: discord.Interaction):
     except discord.HTTPException:
         await interaction.followup.send("Falha ao apagar mensagens.", ephemeral=True)
         return
-    await interaction.followup.send(f"Apagadas {len(deleted)} mensagens.", ephemeral=True)
+    await interaction.followup.send(f"Apagadas {total_deleted} mensagens.", ephemeral=True)
