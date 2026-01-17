@@ -793,6 +793,93 @@ async def limparall(interaction: discord.Interaction):
     await interaction.followup.send(f"Apagadas {total_deleted} mensagens.", ephemeral=True)
 
 
+@bot.tree.command(name="purge", description="Apagar suas mensagens no canal")
+@app_commands.describe(quantidade="Quantidade de mensagens (opcional)")
+@command_logger("purge")
+async def purge(interaction: discord.Interaction, quantidade: app_commands.Range[int, 1, 10000] | None = None):
+    perms = interaction.user.guild_permissions
+    if not (perms.administrator or perms.manage_messages):
+        await _send_ephemeral(interaction, "Sem permissao para limpar mensagens.")
+        return
+    if not isinstance(interaction.channel, (discord.TextChannel, discord.Thread)):
+        await _send_ephemeral(interaction, "Comando disponivel apenas em canais de texto.")
+        return
+    bot_member = interaction.guild.me if interaction.guild else None
+    if bot_member:
+        bot_perms = interaction.channel.permissions_for(bot_member)
+        if not bot_perms.read_message_history:
+            await _send_ephemeral(interaction, "Bot sem permissao para ler historico de mensagens.")
+            return
+        if not bot_perms.manage_messages:
+            await _send_ephemeral(interaction, "Bot sem permissao para apagar mensagens.")
+            return
+    if not interaction.response.is_done():
+        try:
+            await interaction.response.defer(ephemeral=True)
+        except (discord.NotFound, discord.HTTPException):
+            pass
+    now = discord.utils.utcnow()
+    max_age_seconds = 14 * 24 * 60 * 60
+    deleted_total = 0
+    bulk: list[discord.Message] = []
+    max_to_delete = quantidade
+    can_bulk = hasattr(interaction.channel, "delete_messages")
+
+    try:
+        async for msg in interaction.channel.history(limit=None, before=interaction.created_at):
+            if max_to_delete is not None and deleted_total >= max_to_delete:
+                break
+            if msg.author.id != interaction.user.id:
+                continue
+            age_seconds = (now - msg.created_at).total_seconds()
+            if age_seconds >= max_age_seconds or not can_bulk:
+                if max_to_delete is not None and deleted_total >= max_to_delete:
+                    break
+                try:
+                    await msg.delete()
+                    deleted_total += 1
+                except discord.Forbidden:
+                    await interaction.followup.send(
+                        "Sem permissao para apagar mensagens neste canal.", ephemeral=True
+                    )
+                    return
+                except discord.HTTPException:
+                    await interaction.followup.send("Falha ao apagar mensagens.", ephemeral=True)
+                    return
+                continue
+            bulk.append(msg)
+            if max_to_delete is not None and deleted_total + len(bulk) >= max_to_delete:
+                remaining = max_to_delete - deleted_total
+                to_delete = bulk[:remaining]
+                await interaction.channel.delete_messages(to_delete)
+                deleted_total += len(to_delete)
+                bulk.clear()
+                break
+            if len(bulk) >= 100:
+                await interaction.channel.delete_messages(bulk)
+                deleted_total += len(bulk)
+                bulk.clear()
+        if bulk:
+            if max_to_delete is not None:
+                remaining = max_to_delete - deleted_total
+                bulk = bulk[:remaining]
+            if bulk:
+                await interaction.channel.delete_messages(bulk)
+                deleted_total += len(bulk)
+                bulk.clear()
+    except discord.Forbidden:
+        await interaction.followup.send("Sem permissao para apagar mensagens neste canal.", ephemeral=True)
+        return
+    except discord.HTTPException:
+        await interaction.followup.send("Falha ao apagar mensagens.", ephemeral=True)
+        return
+
+    if deleted_total == 0:
+        await _send_ephemeral(interaction, "Nenhuma mensagem sua encontrada.")
+        return
+    await interaction.followup.send(f"Apagadas {deleted_total} mensagens suas.", ephemeral=True)
+
+
 @bot.tree.command(name="nuke", description="Recriar o canal e apagar todas as mensagens")
 @app_commands.describe(motivo="Motivo opcional")
 @command_logger("nuke")
