@@ -1,5 +1,6 @@
 import time
 import asyncio
+from datetime import timedelta
 
 import discord
 from discord import app_commands
@@ -244,7 +245,7 @@ async def castigo(
         await interaction.followup.send("Este usuario ja esta em castigo.", ephemeral=True)
         return
 
-    existing = db.get_mute(interaction.guild.id, usuario.id)
+    existing = await db.get_mute(interaction.guild.id, usuario.id)
     if existing and existing.get("role") == "castigo":
         await interaction.followup.send("Este usuario ja esta em castigo.", ephemeral=True)
         return
@@ -260,7 +261,7 @@ async def castigo(
         await set_voice_mute(usuario, True)
 
     expires_at = time.time() + duration_seconds if duration_seconds else None
-    db.upsert_mute(interaction.guild.id, usuario.id, "castigo", expires_at, reason)
+    await db.upsert_mute(interaction.guild.id, usuario.id, "castigo", expires_at, reason)
 
     tempo_text = tempo if duration_seconds else "Permanente"
     embed = _build_embed(
@@ -309,7 +310,7 @@ async def mutar(
             await interaction.followup.send("Tempo invalido. Use 10m, 2h, 1d.", ephemeral=True)
             return
 
-        existing = db.get_mute(interaction.guild.id, usuario.id)
+        existing = await db.get_mute(interaction.guild.id, usuario.id)
         if existing and existing.get("role") == "mutado":
             await interaction.followup.send("Este usuario ja esta mutado.", ephemeral=True)
             return
@@ -319,7 +320,7 @@ async def mutar(
             await set_voice_mute(usuario, True)
 
         expires_at = time.time() + duration_seconds if duration_seconds else None
-        db.upsert_mute(interaction.guild.id, usuario.id, "mutado", expires_at, reason)
+        await db.upsert_mute(interaction.guild.id, usuario.id, "mutado", expires_at, reason)
 
         tempo_text = tempo if duration_seconds else "Permanente"
         embed = _build_embed(
@@ -375,7 +376,7 @@ async def unmute(interaction: discord.Interaction, usuario: discord.Member, moti
         await interaction.followup.send("Este usuario nao esta punido.", ephemeral=True)
         return
 
-    db.delete_mute(interaction.guild.id, usuario.id)
+    await db.delete_mute(interaction.guild.id, usuario.id)
 
     embed = _build_embed(
         "Punicao removida",
@@ -811,9 +812,16 @@ async def limparall(interaction: discord.Interaction):
 
 
 @bot.tree.command(name="purge", description="Apagar suas mensagens no canal")
-@app_commands.describe(quantidade="Quantidade de mensagens (opcional)")
+@app_commands.describe(
+    quantidade="Quantidade de mensagens (opcional)",
+    dias="Limitar aos ultimos dias (opcional)",
+)
 @command_logger("purge")
-async def purge(interaction: discord.Interaction, quantidade: app_commands.Range[int, 1, 10000] | None = None):
+async def purge(
+    interaction: discord.Interaction,
+    quantidade: app_commands.Range[int, 1, 10000] | None = None,
+    dias: app_commands.Range[int, 1, 30] | None = None,
+):
     perms = interaction.user.guild_permissions
     if not (perms.administrator or perms.manage_messages):
         await _send_ephemeral(interaction, "Sem permissao para limpar mensagens.")
@@ -836,6 +844,9 @@ async def purge(interaction: discord.Interaction, quantidade: app_commands.Range
         except (discord.NotFound, discord.HTTPException):
             pass
     now = discord.utils.utcnow()
+    after = None
+    if dias is not None:
+        after = now - timedelta(days=dias)
     max_age_seconds = 14 * 24 * 60 * 60
     deleted_total = 0
     bulk: list[discord.Message] = []
@@ -843,7 +854,7 @@ async def purge(interaction: discord.Interaction, quantidade: app_commands.Range
     can_bulk = hasattr(interaction.channel, "delete_messages")
 
     try:
-        async for msg in interaction.channel.history(limit=None, before=interaction.created_at):
+        async for msg in interaction.channel.history(limit=None, before=interaction.created_at, after=after):
             if max_to_delete is not None and deleted_total >= max_to_delete:
                 break
             if msg.author.id != interaction.user.id:

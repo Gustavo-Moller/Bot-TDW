@@ -32,7 +32,7 @@ async def help_command(interaction: discord.Interaction):
         name="Mensagens",
         value=(
             "**/limpar** quantidade*(1-200) - apagar N mensagens\n"
-            "**/purge** quantidade(opc) - apagar suas mensagens (tudo se vazio)\n"
+            "**/purge** quantidade(opc) dias(opc) - apagar suas mensagens (tudo se vazio)\n"
             "**/limparall** - apagar todas as mensagens do canal (em lotes)"
         ),
         inline=False,

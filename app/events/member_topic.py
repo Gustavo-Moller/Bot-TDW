@@ -54,7 +54,7 @@ async def update_member_topic(guild: discord.Guild, force: bool = False):
     channel = guild.get_channel(config.MEMBER_TOPIC_CHANNEL_ID)
     if not isinstance(channel, discord.TextChannel):
         return
-    now = time.time()
+    now = time.monotonic()
     last = _member_topic_last_update.get(guild.id, 0.0)
     cooldown = max(0, config.MEMBER_TOPIC_COOLDOWN_SECONDS)
     if not force and cooldown and now - last < cooldown:
@@ -69,7 +69,7 @@ async def update_member_topic(guild: discord.Guild, force: bool = False):
     try:
         if channel.topic != topic:
             await channel.edit(topic=topic, reason="Atualizar contador de membros")
-        _member_topic_last_update[guild.id] = time.time()
+        _member_topic_last_update[guild.id] = time.monotonic()
     except discord.Forbidden:
         return
 

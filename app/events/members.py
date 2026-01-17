@@ -59,13 +59,13 @@ def _can_fetch_invites(guild_id: int) -> bool:
     cooldown = max(0, int(config.INVITES_FETCH_COOLDOWN_SECONDS))
     if cooldown == 0:
         return True
-    now = time.time()
+    now = time.monotonic()
     last = _invites_last_fetch.get(guild_id, 0.0)
     return now - last >= cooldown
 
 
 def _mark_invites_fetch(guild_id: int) -> None:
-    _invites_last_fetch[guild_id] = time.time()
+    _invites_last_fetch[guild_id] = time.monotonic()
 
 
 async def warm_invites_cache(guilds: list[discord.Guild]):
@@ -115,8 +115,8 @@ async def on_member_join(member: discord.Member):
 
     joins = 1
     fakes = 1 if account_age_days(member) < 7 else 0
-    db.increment_counters(member.guild.id, member.id, joins=joins, fakes=fakes)
-    counter = db.get_counter_values(member.guild.id, member.id)
+    await db.increment_counters(member.guild.id, member.id, joins=joins, fakes=fakes)
+    counter = await db.get_counter_values(member.guild.id, member.id)
 
     channel_logs = await ensure_log_channel(member.guild, LOGS_ENTRADA)
     if channel_logs:
@@ -130,8 +130,8 @@ async def on_member_join(member: discord.Member):
 @bot.event
 async def on_member_remove(member: discord.Member):
     await update_member_topic(member.guild)
-    db.increment_counters(member.guild.id, member.id, leaves=1)
-    counter = db.get_counter_values(member.guild.id, member.id)
+    await db.increment_counters(member.guild.id, member.id, leaves=1)
+    counter = await db.get_counter_values(member.guild.id, member.id)
 
     channel_logs = await ensure_log_channel(member.guild, LOGS_SAIDA)
     if channel_logs:

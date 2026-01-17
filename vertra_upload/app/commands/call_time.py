@@ -26,7 +26,7 @@ async def tempo_call(interaction: discord.Interaction):
         await interaction.followup.send("Comando disponivel apenas em servidor.", ephemeral=True)
         return
 
-    total_seconds = db.get_voice_time_total(interaction.guild.id, interaction.user.id)
+    total_seconds = await db.get_voice_time_total(interaction.guild.id, interaction.user.id)
     total_text = format_duration(total_seconds)
     min_minutes = max(1, int(config.VOICE_CALL_MIN_SECONDS // 60))
 
@@ -49,7 +49,7 @@ async def top_call(interaction: discord.Interaction):
         await interaction.followup.send("Comando disponivel apenas em servidor.", ephemeral=True)
         return
 
-    rows = db.get_top_voice_time(interaction.guild.id, limit=5)
+    rows = await db.get_top_voice_time(interaction.guild.id, limit=5)
     if not rows:
         await interaction.followup.send("Ainda nao ha dados de tempo em call.")
         return

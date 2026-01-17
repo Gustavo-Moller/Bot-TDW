@@ -1,6 +1,8 @@
+import asyncio
 import json
 import os
 import sqlite3
+import threading
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, "data")
@@ -9,6 +11,7 @@ COUNTERS_FILE = os.path.join(DATA_DIR, "counters.json")
 DB_PATH = os.path.join(DATA_DIR, "bot.db")
 
 _db_conn = None
+_db_lock = threading.Lock()
 
 
 def _load_json(path, default):
@@ -22,7 +25,7 @@ def _load_json(path, default):
 def _get_db():
     global _db_conn
     if _db_conn is None:
-        _db_conn = sqlite3.connect(DB_PATH, timeout=30, isolation_level=None)
+        _db_conn = sqlite3.connect(DB_PATH, timeout=30, isolation_level=None, check_same_thread=False)
         _db_conn.execute("PRAGMA journal_mode=WAL")
         _db_conn.execute("PRAGMA synchronous=NORMAL")
     return _db_conn
@@ -30,19 +33,22 @@ def _get_db():
 
 def _db_execute(query: str, params: tuple = ()):
     conn = _get_db()
-    conn.execute(query, params)
+    with _db_lock:
+        conn.execute(query, params)
 
 
 def _db_fetchone(query: str, params: tuple = ()):
     conn = _get_db()
-    cur = conn.execute(query, params)
-    return cur.fetchone()
+    with _db_lock:
+        cur = conn.execute(query, params)
+        return cur.fetchone()
 
 
 def _db_fetchall(query: str, params: tuple = ()):
     conn = _get_db()
-    cur = conn.execute(query, params)
-    return cur.fetchall()
+    with _db_lock:
+        cur = conn.execute(query, params)
+        return cur.fetchall()
 
 
 def _table_has_rows(table: str) -> bool:
@@ -137,7 +143,7 @@ def init_db():
     _migrate_json_data()
 
 
-def increment_counters(guild_id: int, user_id: int, joins=0, leaves=0, fakes=0):
+def _increment_counters(guild_id: int, user_id: int, joins=0, leaves=0, fakes=0):
     _db_execute(
         """
         INSERT INTO counters (guild_id, user_id, total_joins, total_leaves, fakes)
@@ -151,7 +157,11 @@ def increment_counters(guild_id: int, user_id: int, joins=0, leaves=0, fakes=0):
     )
 
 
-def get_counter_values(guild_id: int, user_id: int):
+async def increment_counters(guild_id: int, user_id: int, joins=0, leaves=0, fakes=0):
+    await asyncio.to_thread(_increment_counters, guild_id, user_id, joins, leaves, fakes)
+
+
+def _get_counter_values(guild_id: int, user_id: int):
     row = _db_fetchone(
         "SELECT total_joins, total_leaves, fakes FROM counters WHERE guild_id = ? AND user_id = ?",
         (guild_id, user_id),
@@ -161,7 +171,11 @@ def get_counter_values(guild_id: int, user_id: int):
     return {"total_joins": row[0], "total_leaves": row[1], "fakes": row[2]}
 
 
-def get_mute(guild_id: int, user_id: int):
+async def get_counter_values(guild_id: int, user_id: int):
+    return await asyncio.to_thread(_get_counter_values, guild_id, user_id)
+
+
+def _get_mute(guild_id: int, user_id: int):
     row = _db_fetchone(
         "SELECT role, expires_at, reason FROM mutes WHERE guild_id = ? AND user_id = ?",
         (guild_id, user_id),
@@ -171,7 +185,11 @@ def get_mute(guild_id: int, user_id: int):
     return {"role": row[0], "expires_at": row[1], "reason": row[2]}
 
 
-def upsert_mute(guild_id: int, user_id: int, role: str, expires_at, reason: str):
+async def get_mute(guild_id: int, user_id: int):
+    return await asyncio.to_thread(_get_mute, guild_id, user_id)
+
+
+def _upsert_mute(guild_id: int, user_id: int, role: str, expires_at, reason: str):
     _db_execute(
         """
         INSERT INTO mutes (guild_id, user_id, role, expires_at, reason)
@@ -185,11 +203,19 @@ def upsert_mute(guild_id: int, user_id: int, role: str, expires_at, reason: str)
     )
 
 
-def delete_mute(guild_id: int, user_id: int):
+async def upsert_mute(guild_id: int, user_id: int, role: str, expires_at, reason: str):
+    await asyncio.to_thread(_upsert_mute, guild_id, user_id, role, expires_at, reason)
+
+
+def _delete_mute(guild_id: int, user_id: int):
     _db_execute("DELETE FROM mutes WHERE guild_id = ? AND user_id = ?", (guild_id, user_id))
 
 
-def get_expired_mutes(now_ts: float):
+async def delete_mute(guild_id: int, user_id: int):
+    await asyncio.to_thread(_delete_mute, guild_id, user_id)
+
+
+def _get_expired_mutes(now_ts: float):
     return _db_fetchall(
         """
         SELECT guild_id, user_id, role
@@ -200,7 +226,11 @@ def get_expired_mutes(now_ts: float):
     )
 
 
-def add_voice_time(guild_id: int, user_id: int, seconds: int):
+async def get_expired_mutes(now_ts: float):
+    return await asyncio.to_thread(_get_expired_mutes, now_ts)
+
+
+def _add_voice_time(guild_id: int, user_id: int, seconds: int):
     _db_execute(
         """
         INSERT INTO voice_time (guild_id, user_id, total_seconds)
@@ -212,7 +242,11 @@ def add_voice_time(guild_id: int, user_id: int, seconds: int):
     )
 
 
-def get_voice_time_total(guild_id: int, user_id: int) -> int:
+async def add_voice_time(guild_id: int, user_id: int, seconds: int):
+    await asyncio.to_thread(_add_voice_time, guild_id, user_id, seconds)
+
+
+def _get_voice_time_total(guild_id: int, user_id: int) -> int:
     row = _db_fetchone(
         "SELECT total_seconds FROM voice_time WHERE guild_id = ? AND user_id = ?",
         (guild_id, user_id),
@@ -220,7 +254,11 @@ def get_voice_time_total(guild_id: int, user_id: int) -> int:
     return int(row[0]) if row else 0
 
 
-def get_top_voice_time(guild_id: int, limit: int = 5):
+async def get_voice_time_total(guild_id: int, user_id: int) -> int:
+    return await asyncio.to_thread(_get_voice_time_total, guild_id, user_id)
+
+
+def _get_top_voice_time(guild_id: int, limit: int = 5):
     return _db_fetchall(
         """
         SELECT user_id, total_seconds
@@ -233,7 +271,11 @@ def get_top_voice_time(guild_id: int, limit: int = 5):
     )
 
 
-def upsert_voice_session(guild_id: int, user_id: int, started_at: float):
+async def get_top_voice_time(guild_id: int, limit: int = 5):
+    return await asyncio.to_thread(_get_top_voice_time, guild_id, limit)
+
+
+def _upsert_voice_session(guild_id: int, user_id: int, started_at: float):
     _db_execute(
         """
         INSERT INTO voice_sessions (guild_id, user_id, started_at)
@@ -245,7 +287,11 @@ def upsert_voice_session(guild_id: int, user_id: int, started_at: float):
     )
 
 
-def get_voice_session(guild_id: int, user_id: int):
+async def upsert_voice_session(guild_id: int, user_id: int, started_at: float):
+    await asyncio.to_thread(_upsert_voice_session, guild_id, user_id, started_at)
+
+
+def _get_voice_session(guild_id: int, user_id: int):
     row = _db_fetchone(
         "SELECT started_at FROM voice_sessions WHERE guild_id = ? AND user_id = ?",
         (guild_id, user_id),
@@ -253,7 +299,11 @@ def get_voice_session(guild_id: int, user_id: int):
     return float(row[0]) if row else None
 
 
-def get_voice_sessions(guild_id: int):
+async def get_voice_session(guild_id: int, user_id: int):
+    return await asyncio.to_thread(_get_voice_session, guild_id, user_id)
+
+
+def _get_voice_sessions(guild_id: int):
     rows = _db_fetchall(
         "SELECT user_id, started_at FROM voice_sessions WHERE guild_id = ?",
         (guild_id,),
@@ -261,8 +311,16 @@ def get_voice_sessions(guild_id: int):
     return {int(user_id): float(started_at) for user_id, started_at in rows}
 
 
-def delete_voice_session(guild_id: int, user_id: int):
+async def get_voice_sessions(guild_id: int):
+    return await asyncio.to_thread(_get_voice_sessions, guild_id)
+
+
+def _delete_voice_session(guild_id: int, user_id: int):
     _db_execute(
         "DELETE FROM voice_sessions WHERE guild_id = ? AND user_id = ?",
         (guild_id, user_id),
     )
+
+
+async def delete_voice_session(guild_id: int, user_id: int):
+    await asyncio.to_thread(_delete_voice_session, guild_id, user_id)

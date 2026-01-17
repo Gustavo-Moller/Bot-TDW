@@ -70,7 +70,7 @@ def _has_reaction(message: discord.Message, emoji_id: int) -> bool:
 
 
 def _should_attempt_insta_reactions(message_id: int) -> bool:
-    now = time.time()
+    now = time.monotonic()
     min_interval = max(0, int(config.INSTA_REACTION_MIN_INTERVAL_SECONDS))
     last = _INSTA_REACTION_ATTEMPTS.get(message_id)
     if last and now - last < min_interval:

@@ -193,7 +193,7 @@ def _log_command(interaction: discord.Interaction, command_name: str, elapsed_ms
         status = f"error={log_message}" if log_message else f"error={type(exc).__name__}"
     print(f"[{ts}] CMD {command_name} {status} user={user} guild={guild} ms={elapsed_ms:.1f}")
     if interaction.guild:
-        asyncio.create_task(_log_command_channel(interaction, command_name, exc))
+        asyncio.create_task(_safe_log_command_channel(interaction, command_name, exc))
 
 
 def _format_command_value(interaction: discord.Interaction, option: dict) -> str:
@@ -281,3 +281,12 @@ async def _log_command_channel(
     embed.add_field(name="Comando:", value=command_text, inline=False)
     embed.add_field(name="Status:", value=status, inline=False)
     await channel.send(embed=embed)
+
+
+async def _safe_log_command_channel(
+    interaction: discord.Interaction, command_name: str, exc: Exception | None
+) -> None:
+    try:
+        await _log_command_channel(interaction, command_name, exc)
+    except Exception:
+        return

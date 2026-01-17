@@ -17,7 +17,7 @@ async def health(interaction: discord.Interaction, usar_db: bool = True):
     db_ms = None
     if usar_db and interaction.guild:
         db_start = time.perf_counter()
-        db.get_counter_values(interaction.guild.id, interaction.user.id)
+        await db.get_counter_values(interaction.guild.id, interaction.user.id)
         db_ms = (time.perf_counter() - db_start) * 1000
     total_ms = (time.perf_counter() - start) * 1000
     latency_ms = bot.latency * 1000

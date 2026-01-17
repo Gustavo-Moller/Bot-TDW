@@ -20,11 +20,11 @@ async def _mute_watcher():
     await bot.wait_until_ready()
     while not bot.is_closed():
         now_ts = time.time()
-        expired = db.get_expired_mutes(now_ts)
+        expired = await db.get_expired_mutes(now_ts)
         for guild_id, user_id, role_type in expired:
             guild = bot.get_guild(int(guild_id))
             if guild is None:
-                db.delete_mute(guild_id, user_id)
+                await db.delete_mute(guild_id, user_id)
                 continue
             role_castigo = await ensure_punishment_role(
                 guild, config.CASTIGO_ROLE_NAME, config.CASTIGO_ROLE_ID, "castigo"
@@ -41,7 +41,7 @@ async def _mute_watcher():
                     pass
                 if member.voice and member.voice.channel:
                     await set_voice_mute(member, False)
-            db.delete_mute(guild_id, user_id)
+            await db.delete_mute(guild_id, user_id)
         await asyncio.sleep(max(1, config.MUTE_WATCH_INTERVAL_SECONDS))
 
 

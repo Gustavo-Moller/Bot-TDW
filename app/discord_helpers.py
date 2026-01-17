@@ -43,7 +43,7 @@ def _get_audit_log_cache(key: tuple):
     if not cached:
         return None
     user, ts = cached
-    if time.time() - ts <= ttl:
+    if time.monotonic() - ts <= ttl:
         return user
     _audit_log_cache.pop(key, None)
     return None
@@ -53,9 +53,9 @@ def _set_audit_log_cache(key: tuple, user: discord.User):
     ttl = max(0, int(config.AUDIT_LOG_CACHE_SECONDS))
     if ttl == 0:
         return
-    _audit_log_cache[key] = (user, time.time())
+    _audit_log_cache[key] = (user, time.monotonic())
     if len(_audit_log_cache) > 500:
-        cutoff = time.time() - ttl
+        cutoff = time.monotonic() - ttl
         for cache_key, (_, ts) in list(_audit_log_cache.items()):
             if ts < cutoff:
                 _audit_log_cache.pop(cache_key, None)

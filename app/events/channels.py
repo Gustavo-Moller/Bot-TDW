@@ -5,18 +5,18 @@ import discord
 
 import config
 from app.bot_instance import bot
-from app.discord_helpers import LOGS_CANAIS, ensure_log_channel, inviter_text
+from app.discord_helpers import LOGS_CANAIS, _audit_action_key, ensure_log_channel, inviter_text
 
 _recent_channel_creates: dict[int, float] = {}
 _channel_audit_cache: dict[tuple[int, int, int], tuple[discord.User, float]] = {}
 
 
 def _mark_channel_created(channel_id: int) -> None:
-    _recent_channel_creates[channel_id] = time.time()
+    _recent_channel_creates[channel_id] = time.monotonic()
 
 
 def _is_recent_create(channel_id: int, window_seconds: int = 20) -> bool:
-    now = time.time()
+    now = time.monotonic()
     created_at = _recent_channel_creates.get(channel_id)
     if created_at is None:
         return False
@@ -24,19 +24,6 @@ def _is_recent_create(channel_id: int, window_seconds: int = 20) -> bool:
         return True
     _recent_channel_creates.pop(channel_id, None)
     return False
-
-
-def _audit_action_key(action) -> int | str:
-    value = getattr(action, "value", None)
-    if value is not None:
-        try:
-            return int(value)
-        except (TypeError, ValueError):
-            return str(value)
-    try:
-        return int(action)
-    except (TypeError, ValueError):
-        return str(action)
 
 
 def _get_channel_audit_cache(key: tuple[int, int, int]):
@@ -47,7 +34,7 @@ def _get_channel_audit_cache(key: tuple[int, int, int]):
     if not cached:
         return None
     user, ts = cached
-    if time.time() - ts <= ttl:
+    if time.monotonic() - ts <= ttl:
         return user
     _channel_audit_cache.pop(key, None)
     return None
@@ -57,12 +44,13 @@ def _set_channel_audit_cache(key: tuple[int, int, int], user: discord.User):
     ttl = max(0, int(config.CHANNEL_AUDIT_CACHE_SECONDS))
     if ttl == 0:
         return
-    _channel_audit_cache[key] = (user, time.time())
+    _channel_audit_cache[key] = (user, time.monotonic())
     if len(_channel_audit_cache) > 200:
-        cutoff = time.time() - ttl
+        cutoff = time.monotonic() - ttl
         for cache_key, (_, ts) in list(_channel_audit_cache.items()):
             if ts < cutoff:
                 _channel_audit_cache.pop(cache_key, None)
+
 
 def _can_view_audit_log(guild: discord.Guild) -> bool:
     me = guild.me or guild.get_member(bot.user.id) if bot.user else None
