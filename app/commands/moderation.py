@@ -40,6 +40,17 @@ async def _send_ephemeral_embed(interaction: discord.Interaction, embed: discord
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
+def _build_embed(title: str, color: discord.Color, fields: list[tuple[str, str]]) -> discord.Embed:
+    embed = discord.Embed(
+        title=title,
+        color=color,
+        timestamp=discord.utils.utcnow(),
+    )
+    for name, value in fields:
+        embed.add_field(name=name, value=value, inline=False)
+    return embed
+
+
 async def _ensure_mod_access(interaction: discord.Interaction, target: discord.Member) -> bool:
     if not can_use_mod_commands(interaction.user):
         await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
@@ -251,17 +262,16 @@ async def castigo(
     expires_at = time.time() + duration_seconds if duration_seconds else None
     db.upsert_mute(interaction.guild.id, usuario.id, "castigo", expires_at, reason)
 
-    embed = discord.Embed(
-        title="Usuario em castigo",
-        color=discord.Color.orange(),
-        timestamp=discord.utils.utcnow(),
+    tempo_text = tempo if duration_seconds else "Permanente"
+    embed = _build_embed(
+        "Usuario em castigo",
+        discord.Color.orange(),
+        [
+            ("Usuario", f"{usuario.mention} ({user_tag(usuario)})"),
+            ("Motivo", reason),
+            ("Tempo", tempo_text),
+        ],
     )
-    embed.add_field(name="Usuario", value=f"{usuario.mention} ({user_tag(usuario)})", inline=False)
-    embed.add_field(name="Motivo", value=reason, inline=False)
-    if duration_seconds:
-        embed.add_field(name="Tempo", value=tempo, inline=False)
-    else:
-        embed.add_field(name="Tempo", value="Permanente", inline=False)
 
     await interaction.followup.send(embed=embed)
 
@@ -311,17 +321,16 @@ async def mutar(
         expires_at = time.time() + duration_seconds if duration_seconds else None
         db.upsert_mute(interaction.guild.id, usuario.id, "mutado", expires_at, reason)
 
-        embed = discord.Embed(
-            title="Usuario mutado",
-            color=discord.Color.orange(),
-            timestamp=discord.utils.utcnow(),
+        tempo_text = tempo if duration_seconds else "Permanente"
+        embed = _build_embed(
+            "Usuario mutado",
+            discord.Color.orange(),
+            [
+                ("Usuario", f"{usuario.mention} ({user_tag(usuario)})"),
+                ("Motivo", reason),
+                ("Tempo", tempo_text),
+            ],
         )
-        embed.add_field(name="Usuario", value=f"{usuario.mention} ({user_tag(usuario)})", inline=False)
-        embed.add_field(name="Motivo", value=reason, inline=False)
-        if duration_seconds:
-            embed.add_field(name="Tempo", value=tempo, inline=False)
-        else:
-            embed.add_field(name="Tempo", value="Permanente", inline=False)
 
         await interaction.followup.send(embed=embed)
 
@@ -368,14 +377,15 @@ async def unmute(interaction: discord.Interaction, usuario: discord.Member, moti
 
     db.delete_mute(interaction.guild.id, usuario.id)
 
-    embed = discord.Embed(
-        title="Punicao removida",
-        color=discord.Color.green(),
-        timestamp=discord.utils.utcnow(),
+    embed = _build_embed(
+        "Punicao removida",
+        discord.Color.green(),
+        [
+            ("Usuario", f"{usuario.mention} ({user_tag(usuario)})"),
+            ("Removido", ", ".join(removed_roles)),
+            ("Motivo", reason),
+        ],
     )
-    embed.add_field(name="Usuario", value=f"{usuario.mention} ({user_tag(usuario)})", inline=False)
-    embed.add_field(name="Removido", value=", ".join(removed_roles), inline=False)
-    embed.add_field(name="Motivo", value=reason, inline=False)
 
     await interaction.followup.send(embed=embed)
 
@@ -410,13 +420,14 @@ async def kick(interaction: discord.Interaction, usuario: discord.Member, motivo
         await interaction.followup.send("Falha ao expulsar usuario. Tente de novo.", ephemeral=True)
         return
 
-    embed = discord.Embed(
-        title="Usuario expulso",
-        color=discord.Color.orange(),
-        timestamp=discord.utils.utcnow(),
+    embed = _build_embed(
+        "Usuario expulso",
+        discord.Color.orange(),
+        [
+            ("Usuario", f"{usuario.mention} ({user_tag(usuario)})"),
+            ("Motivo", reason),
+        ],
     )
-    embed.add_field(name="Usuario", value=f"{usuario.mention} ({user_tag(usuario)})", inline=False)
-    embed.add_field(name="Motivo", value=reason, inline=False)
     await interaction.followup.send(embed=embed)
 
     await log_punishment(
@@ -463,14 +474,15 @@ async def addcargo(
         await interaction.followup.send("Falha ao adicionar o cargo.", ephemeral=True)
         return
 
-    embed = discord.Embed(
-        title="Cargo adicionado",
-        color=discord.Color.green(),
-        timestamp=discord.utils.utcnow(),
+    embed = _build_embed(
+        "Cargo adicionado",
+        discord.Color.green(),
+        [
+            ("Usuario", f"{usuario.mention} ({user_tag(usuario)})"),
+            ("Cargo", role.mention),
+            ("Motivo", reason),
+        ],
     )
-    embed.add_field(name="Usuario", value=f"{usuario.mention} ({user_tag(usuario)})", inline=False)
-    embed.add_field(name="Cargo", value=role.mention, inline=False)
-    embed.add_field(name="Motivo", value=reason, inline=False)
     await interaction.followup.send(embed=embed)
 
     log_channel = await ensure_log_channel(interaction.guild, LOGS_CARGOS)
@@ -514,14 +526,15 @@ async def removercargo(
         await interaction.followup.send("Falha ao remover o cargo.", ephemeral=True)
         return
 
-    embed = discord.Embed(
-        title="Cargo removido",
-        color=discord.Color.red(),
-        timestamp=discord.utils.utcnow(),
+    embed = _build_embed(
+        "Cargo removido",
+        discord.Color.red(),
+        [
+            ("Usuario", f"{usuario.mention} ({user_tag(usuario)})"),
+            ("Cargo", role.mention),
+            ("Motivo", reason),
+        ],
     )
-    embed.add_field(name="Usuario", value=f"{usuario.mention} ({user_tag(usuario)})", inline=False)
-    embed.add_field(name="Cargo", value=role.mention, inline=False)
-    embed.add_field(name="Motivo", value=reason, inline=False)
     await interaction.followup.send(embed=embed)
 
     log_channel = await ensure_log_channel(interaction.guild, LOGS_CARGOS)
@@ -563,13 +576,14 @@ async def lock(
         await _send_ephemeral(interaction, "Falha ao bloquear o canal.")
         return
 
-    embed = discord.Embed(
-        title="Canal bloqueado",
-        color=discord.Color.red(),
-        timestamp=discord.utils.utcnow(),
+    embed = _build_embed(
+        "Canal bloqueado",
+        discord.Color.red(),
+        [
+            ("Canal", channel.mention),
+            ("Moderador", interaction.user.mention),
+        ],
     )
-    embed.add_field(name="Canal", value=channel.mention, inline=False)
-    embed.add_field(name="Moderador", value=interaction.user.mention, inline=False)
     await _send_ephemeral_embed(interaction, embed)
 
     log_channel = await ensure_log_channel(interaction.guild, LOGS_CANAIS)
@@ -611,13 +625,14 @@ async def unlok(
         await _send_ephemeral(interaction, "Falha ao desbloquear o canal.")
         return
 
-    embed = discord.Embed(
-        title="Canal desbloqueado",
-        color=discord.Color.green(),
-        timestamp=discord.utils.utcnow(),
+    embed = _build_embed(
+        "Canal desbloqueado",
+        discord.Color.green(),
+        [
+            ("Canal", channel.mention),
+            ("Moderador", interaction.user.mention),
+        ],
     )
-    embed.add_field(name="Canal", value=channel.mention, inline=False)
-    embed.add_field(name="Moderador", value=interaction.user.mention, inline=False)
     await _send_ephemeral_embed(interaction, embed)
 
     log_channel = await ensure_log_channel(interaction.guild, LOGS_CANAIS)
@@ -646,14 +661,15 @@ async def ban(
 
     await interaction.guild.ban(usuario, reason=reason, delete_message_days=apagar_mensagens)
 
-    embed = discord.Embed(
-        title="Usuario banido",
-        color=discord.Color.red(),
-        timestamp=discord.utils.utcnow(),
+    embed = _build_embed(
+        "Usuario banido",
+        discord.Color.red(),
+        [
+            ("Usuario", f"{usuario.mention} ({user_tag(usuario)})"),
+            ("Motivo", reason),
+            ("Apagar mensagens", str(apagar_mensagens)),
+        ],
     )
-    embed.add_field(name="Usuario", value=f"{usuario.mention} ({user_tag(usuario)})", inline=False)
-    embed.add_field(name="Motivo", value=reason, inline=False)
-    embed.add_field(name="Apagar mensagens", value=str(apagar_mensagens), inline=False)
 
     await interaction.followup.send(embed=embed)
 
@@ -708,13 +724,14 @@ async def unban(
         await interaction.followup.send("Falha ao desbanir usuario. Tente de novo.", ephemeral=True)
         return
 
-    embed = discord.Embed(
-        title="Usuario desbanido",
-        color=discord.Color.green(),
-        timestamp=discord.utils.utcnow(),
+    embed = _build_embed(
+        "Usuario desbanido",
+        discord.Color.green(),
+        [
+            ("Usuario", f"{ban_entry.user.mention} ({ban_entry.user.id})"),
+            ("Motivo", reason),
+        ],
     )
-    embed.add_field(name="Usuario", value=f"{ban_entry.user.mention} ({ban_entry.user.id})", inline=False)
-    embed.add_field(name="Motivo", value=reason, inline=False)
     await interaction.followup.send(embed=embed)
 
     await log_punishment(

@@ -9,6 +9,15 @@ from app.utils import command_logger, safe_defer
 from app.voice.time import format_duration
 
 
+async def _send_timed_embed(interaction: discord.Interaction, embed: discord.Embed, seconds: int):
+    msg = await interaction.followup.send(embed=embed, wait=True)
+    await asyncio.sleep(max(0, int(seconds)))
+    try:
+        await msg.delete()
+    except (discord.Forbidden, discord.NotFound):
+        pass
+
+
 @bot.tree.command(name="tempo-call", description="Ver seu tempo acumulado em call")
 @command_logger("tempo-call")
 async def tempo_call(interaction: discord.Interaction):
@@ -29,12 +38,7 @@ async def tempo_call(interaction: discord.Interaction):
     embed.add_field(name="Usuario", value=interaction.user.mention, inline=False)
     embed.add_field(name="Total acumulado", value=total_text, inline=False)
     embed.set_footer(text=f"Conta apenas sessoes >= {min_minutes} min.")
-    msg = await interaction.followup.send(embed=embed, wait=True)
-    await asyncio.sleep(max(0, int(config.CALL_TIME_DELETE_SECONDS)))
-    try:
-        await msg.delete()
-    except (discord.Forbidden, discord.NotFound):
-        pass
+    await _send_timed_embed(interaction, embed, config.CALL_TIME_DELETE_SECONDS)
 
 
 @bot.tree.command(name="top-call", description="Top 5 tempo em call")
@@ -62,9 +66,4 @@ async def top_call(interaction: discord.Interaction):
         description="\n".join(lines),
         timestamp=discord.utils.utcnow(),
     )
-    msg = await interaction.followup.send(embed=embed, wait=True)
-    await asyncio.sleep(max(0, int(config.TOP_CALL_DELETE_SECONDS)))
-    try:
-        await msg.delete()
-    except (discord.Forbidden, discord.NotFound):
-        pass
+    await _send_timed_embed(interaction, embed, config.TOP_CALL_DELETE_SECONDS)

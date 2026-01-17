@@ -1,8 +1,8 @@
-﻿import atexit
-import os
-import sys
+import atexit
 import ctypes
 import logging
+import os
+import sys
 
 import config
 from app import db
@@ -53,20 +53,20 @@ def _configure_logging():
     logger.addHandler(error_handler)
 
 
-if __name__ == "__main__":
-    lock_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "bot.lock")
-    lock_hint = os.path.join("data", "bot.lock")
+def _read_pid_from_lock(path: str) -> int | None:
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            content = f.read().strip()
+    except OSError:
+        return None
+    return int(content) if content.isdigit() else None
+
+
+def _acquire_lock(lock_path: str, lock_hint: str) -> None:
     try:
         os.makedirs(os.path.dirname(lock_path), exist_ok=True)
         if os.path.exists(lock_path):
-            existing_pid = None
-            try:
-                with open(lock_path, "r", encoding="utf-8") as f:
-                    content = f.read().strip()
-                if content.isdigit():
-                    existing_pid = int(content)
-            except OSError:
-                existing_pid = None
+            existing_pid = _read_pid_from_lock(lock_path)
             if existing_pid and _is_process_running(existing_pid):
                 print(f"Bot ja esta em execucao. Se tiver certeza, apague {lock_hint} e tente de novo.")
                 sys.exit(1)
@@ -83,6 +83,12 @@ if __name__ == "__main__":
     with os.fdopen(lock_fd, "w", encoding="utf-8") as f:
         f.write(str(os.getpid()))
 
+
+def main() -> None:
+    lock_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "bot.lock")
+    lock_hint = os.path.join("data", "bot.lock")
+    _acquire_lock(lock_path, lock_hint)
+
     def _release_lock():
         try:
             os.remove(lock_path)
@@ -98,3 +104,7 @@ if __name__ == "__main__":
         pre_commands = sorted(cmd.name for cmd in bot.tree.get_commands())
         print(f"Comandos carregados (pre-sync): {', '.join(pre_commands) or 'nenhum'}")
     bot.run(config.TOKEN)
+
+
+if __name__ == "__main__":
+    main()

@@ -34,6 +34,22 @@ EXCLUDED_ROLE_IDS = {
 }
 
 
+def _build_member_counter_embed(
+    title: str, color: discord.Color, member: discord.Member, inviter: discord.User | None
+) -> discord.Embed:
+    created_str = member.created_at.strftime("%d/%m/%Y")
+    created_days = account_age_days(member)
+    embed = discord.Embed(
+        title=title,
+        color=color,
+        timestamp=discord.utils.utcnow(),
+    )
+    embed.add_field(name="Membro:", value=f"{member.mention} ({member_tag(member)})", inline=False)
+    embed.add_field(name="Criado h :", value=f"{created_days} dias ({created_str})", inline=False)
+    embed.add_field(name="Convidado por:", value=inviter_text(inviter), inline=False)
+    return embed
+
+
 def _can_view_audit_log(guild: discord.Guild) -> bool:
     me = guild.me or guild.get_member(bot.user.id) if bot.user else None
     return bool(me and me.guild_permissions.view_audit_log)
@@ -104,16 +120,7 @@ async def on_member_join(member: discord.Member):
 
     channel_logs = await ensure_log_channel(member.guild, LOGS_ENTRADA)
     if channel_logs:
-        created_str = member.created_at.strftime("%d/%m/%Y")
-        created_days = account_age_days(member)
-        embed = discord.Embed(
-            title="Entrou no servidor",
-            color=discord.Color.green(),
-            timestamp=discord.utils.utcnow(),
-        )
-        embed.add_field(name="Membro:", value=f"{member.mention} ({member_tag(member)})", inline=False)
-        embed.add_field(name="Criado h :", value=f"{created_days} dias ({created_str})", inline=False)
-        embed.add_field(name="Convidado por:", value=inviter_text(inviter), inline=False)
+        embed = _build_member_counter_embed("Entrou no servidor", discord.Color.green(), member, inviter)
         embed.set_footer(
             text=(f"FAKES {counter['fakes']} | SAIDAS {counter['total_leaves']} | TOTAL {counter['total_joins']}")
         )
@@ -128,16 +135,7 @@ async def on_member_remove(member: discord.Member):
 
     channel_logs = await ensure_log_channel(member.guild, LOGS_SAIDA)
     if channel_logs:
-        created_str = member.created_at.strftime("%d/%m/%Y")
-        created_days = account_age_days(member)
-        embed = discord.Embed(
-            title="Saiu do servidor",
-            color=discord.Color.red(),
-            timestamp=discord.utils.utcnow(),
-        )
-        embed.add_field(name="Membro:", value=f"{member.mention} ({member_tag(member)})", inline=False)
-        embed.add_field(name="Criado h :", value=f"{created_days} dias ({created_str})", inline=False)
-        embed.add_field(name="Convidado por:", value="Desconhecido", inline=False)
+        embed = _build_member_counter_embed("Saiu do servidor", discord.Color.red(), member, None)
         embed.set_footer(
             text=(f"FAKES {counter['fakes']} | SAIDAS {counter['total_leaves']} | TOTAL {counter['total_joins']}")
         )

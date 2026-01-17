@@ -4,6 +4,14 @@ import zipfile
 
 EXCLUDE_NAMES = {"config_local.py", "token_local.txt"}
 EXCLUDE_DIRS = {"__pycache__", ".git", ".pytest_cache", ".venv", "venv", "data"}
+EXCLUDE_EXTENSIONS = {".pyc"}
+
+
+def _should_include_file(name: str) -> bool:
+    if name in EXCLUDE_NAMES:
+        return False
+    _, ext = os.path.splitext(name)
+    return ext not in EXCLUDE_EXTENSIONS
 
 
 def build_zip(base_dir: str, out_path: str) -> str:
@@ -13,7 +21,7 @@ def build_zip(base_dir: str, out_path: str) -> str:
         for root, dirs, files in os.walk(base_dir):
             dirs[:] = [d for d in dirs if d not in EXCLUDE_DIRS]
             for name in files:
-                if name in EXCLUDE_NAMES or name.endswith(".pyc"):
+                if not _should_include_file(name):
                     continue
                 full_path = os.path.join(root, name)
                 arcname = os.path.relpath(full_path, base_dir)

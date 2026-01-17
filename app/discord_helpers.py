@@ -61,48 +61,44 @@ def _set_audit_log_cache(key: tuple, user: discord.User):
                 _audit_log_cache.pop(cache_key, None)
 
 
+def _set_overwrite_false(overwrite: discord.PermissionOverwrite, attr: str) -> bool:
+    if getattr(overwrite, attr) is not False:
+        setattr(overwrite, attr, False)
+        return True
+    return False
+
+
+def _set_overwrite_true_if_none(overwrite: discord.PermissionOverwrite, attr: str) -> bool:
+    if getattr(overwrite, attr) is None:
+        setattr(overwrite, attr, True)
+        return True
+    return False
+
+
 async def apply_punishment_overwrites(channel: discord.abc.GuildChannel, role: discord.Role, mode: str):
     try:
         overwrite = channel.overwrites_for(role)
         needs_update = False
+        is_text = isinstance(channel, (discord.TextChannel, discord.Thread))
+        is_voice = isinstance(channel, (discord.VoiceChannel, discord.StageChannel))
         if mode == "castigo":
-            if isinstance(channel, (discord.TextChannel, discord.Thread)):
-                if overwrite.send_messages is not False:
-                    overwrite.send_messages = False
+            if is_text or is_voice:
+                for attr in (
+                    "send_messages",
+                    "add_reactions",
+                    "create_public_threads",
+                    "create_private_threads",
+                ):
+                    if _set_overwrite_false(overwrite, attr):
+                        needs_update = True
+            if is_voice:
+                if _set_overwrite_false(overwrite, "speak"):
                     needs_update = True
-                if overwrite.add_reactions is not False:
-                    overwrite.add_reactions = False
-                    needs_update = True
-                if overwrite.create_public_threads is not False:
-                    overwrite.create_public_threads = False
-                    needs_update = True
-                if overwrite.create_private_threads is not False:
-                    overwrite.create_private_threads = False
-                    needs_update = True
-            if isinstance(channel, (discord.VoiceChannel, discord.StageChannel)):
-                if overwrite.send_messages is not False:
-                    overwrite.send_messages = False
-                    needs_update = True
-                if overwrite.add_reactions is not False:
-                    overwrite.add_reactions = False
-                    needs_update = True
-                if overwrite.create_public_threads is not False:
-                    overwrite.create_public_threads = False
-                    needs_update = True
-                if overwrite.create_private_threads is not False:
-                    overwrite.create_private_threads = False
-                    needs_update = True
-                if overwrite.speak is not False:
-                    overwrite.speak = False
-                    needs_update = True
-                if overwrite.connect is None:
-                    overwrite.connect = True
+                if _set_overwrite_true_if_none(overwrite, "connect"):
                     needs_update = True
         else:
-            if isinstance(channel, (discord.VoiceChannel, discord.StageChannel)):
-                if overwrite.speak is not False:
-                    overwrite.speak = False
-                    needs_update = True
+            if is_voice and _set_overwrite_false(overwrite, "speak"):
+                needs_update = True
         if needs_update:
             await channel.set_permissions(role, overwrite=overwrite)
     except discord.Forbidden:
