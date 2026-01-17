@@ -107,8 +107,8 @@ CASTIGO_ROLE_ID = 1460778864308392030
 # Cargo de mute (apenas sem falar).
 MUTADO_ROLE_ID = 1428512295775895622
 # Nomes usados para fallback quando o ID nao existe.
-CASTIGO_ROLE_NAME = "castigo"
-MUTADO_ROLE_NAME = "mutado"
+CASTIGO_ROLE_NAME = "Castigo"
+MUTADO_ROLE_NAME = "mutadokkkj"
 
 try:
     import config_local as _config_local
