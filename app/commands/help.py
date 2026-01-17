@@ -21,7 +21,7 @@ async def help_command(interaction: discord.Interaction):
             "**/kick** usuario* motivo* - expulsar\n"
             "**/mutar** usuario* motivo* tempo(opc) - impedir de falar\n"
             "**/castigo** usuario* motivo* tempo(opc) - sem falar e sem escrever\n"
-            "**/unmute** usuario* motivo(opc) - remover castigo/mute\n"
+            "**/unmute** usuario* motivo(opc) - remover castigo/mute\n            **/addcargo** usuario* cargo* motivo(opc) - adicionar cargo\n            **/removercargo** usuario* cargo* motivo(opc) - remover cargo\n"
             "**/nuke** motivo(opc) - recriar canal"
         ),
         inline=False,
@@ -65,7 +65,7 @@ async def help_command(interaction: discord.Interaction):
             "Moderação exige permissão de moderar/banir/expulsar.\n"
             "Lock/unlok exige permissão para gerenciar canais.\n"
             "Limpar exige gerenciar mensagens ou admin.\n"
-            "Comandos respeitam hierarquia de cargos."
+            "Cargos exige permissao para gerenciar cargos.\nComandos respeitam hierarquia de cargos."
         ),
         inline=False,
     )

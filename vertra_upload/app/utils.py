@@ -2,6 +2,7 @@ import time
 import asyncio
 from datetime import datetime, timezone
 from functools import wraps
+from typing import Set
 
 import discord
 from discord import app_commands
@@ -89,6 +90,11 @@ def can_manage_channels(member: discord.Member) -> bool:
     return perms.administrator or perms.manage_channels
 
 
+def can_manage_roles(member: discord.Member) -> bool:
+    perms = member.guild_permissions
+    return perms.administrator or perms.manage_roles
+
+
 def hierarchy_blocked(actor: discord.Member, target: discord.Member, bot_member: discord.Member):
     if target.guild_permissions.administrator:
         return True
@@ -125,6 +131,21 @@ def format_roles(roles: list[discord.Role]) -> str:
     return " ".join(visible) if visible else "Nenhum"
 
 
+_command_log_skip_ids: Set[int] = set()
+
+
+def mark_skip_command_log(interaction: discord.Interaction) -> None:
+    _command_log_skip_ids.add(int(interaction.id))
+
+
+def should_skip_command_log(interaction: discord.Interaction) -> bool:
+    interaction_id = int(interaction.id)
+    if interaction_id in _command_log_skip_ids:
+        _command_log_skip_ids.discard(interaction_id)
+        return True
+    return False
+
+
 class CommandLogError(Exception):
     def __init__(self, message: str):
         super().__init__(message)
@@ -138,6 +159,8 @@ def command_logger(command_name: str):
             start = time.perf_counter()
             try:
                 result = await func(interaction, *args, **kwargs)
+                if should_skip_command_log(interaction):
+                    return result
                 elapsed_ms = (time.perf_counter() - start) * 1000
                 _log_command(interaction, command_name, elapsed_ms, None)
                 return result
@@ -145,6 +168,10 @@ def command_logger(command_name: str):
                 if isinstance(exc, app_commands.CheckFailure):
                     raise
                 elapsed_ms = (time.perf_counter() - start) * 1000
+                if should_skip_command_log(interaction):
+                    if isinstance(exc, CommandLogError):
+                        return None
+                    raise
                 _log_command(interaction, command_name, elapsed_ms, exc)
                 if isinstance(exc, CommandLogError):
                     return None

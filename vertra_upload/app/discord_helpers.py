@@ -3,7 +3,7 @@ import time
 import discord
 
 import config
-from app.utils import get_log_category, get_inviter_text, user_tag
+from app.utils import get_log_category, get_inviter_text, mark_skip_command_log, user_tag
 
 LOGS_ENTRADA = "logs-entrada"
 LOGS_SAIDA = "logs-saida"
@@ -178,6 +178,7 @@ async def ensure_command_channel(interaction: discord.Interaction):
     if channel_name and interaction.channel and getattr(interaction.channel, "name", "").lower() == channel_name.lower():
         return True
 
+    mark_skip_command_log(interaction)
     if channel_id:
         channel_ref = f"<#{channel_id}>"
     elif channel_name:

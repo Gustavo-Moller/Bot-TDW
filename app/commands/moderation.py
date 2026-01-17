@@ -12,10 +12,12 @@ from app.utils import (
     can_use_ban_command,
     can_use_kick_command,
     can_manage_channels,
+    can_manage_roles,
     can_use_mod_commands,
     CommandLogError,
     command_logger,
     hierarchy_blocked,
+    mark_skip_command_log,
     parse_duration_to_seconds,
     safe_defer,
     set_voice_mute,
@@ -24,6 +26,7 @@ from app.utils import (
 
 
 async def _send_ephemeral(interaction: discord.Interaction, content: str) -> None:
+    mark_skip_command_log(interaction)
     if interaction.response.is_done():
         await interaction.followup.send(content, ephemeral=True)
     else:
@@ -82,6 +85,117 @@ async def _ensure_lock_access(interaction: discord.Interaction) -> bool:
         await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
         return False
     return True
+
+
+async def _ensure_role_access(
+    interaction: discord.Interaction, target: discord.Member, role: discord.Role
+) -> bool:
+    if not can_manage_roles(interaction.user):
+        await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
+        return False
+    bot_member = interaction.guild.me
+    if not bot_member or not bot_member.guild_permissions.manage_roles:
+        await _send_ephemeral(interaction, "Bot sem permissao para gerenciar cargos.")
+        return False
+    if interaction.guild.owner_id != interaction.user.id and target.id == interaction.guild.owner_id:
+        await _send_ephemeral(interaction, "Nao posso alterar cargos do dono do servidor.")
+        return False
+    if hierarchy_blocked(interaction.user, target, bot_member):
+        await _send_ephemeral(interaction, "Nao posso alterar cargos deste usuario.")
+        return False
+    if role.is_default():
+        await _send_ephemeral(interaction, "Cargo invalido.")
+        return False
+    if role.managed:
+        await _send_ephemeral(interaction, "Nao posso alterar cargos gerenciados.")
+        return False
+    if role >= bot_member.top_role:
+        await _send_ephemeral(interaction, "Meu cargo precisa estar acima desse cargo.")
+        return False
+    if interaction.guild.owner_id != interaction.user.id and role >= interaction.user.top_role:
+        await _send_ephemeral(interaction, "Seu cargo precisa estar acima desse cargo.")
+        return False
+    return True
+
+
+def _get_option_value(interaction: discord.Interaction, name: str):
+    data = interaction.data or {}
+    options = data.get("options", [])
+    if options and isinstance(options[0], dict) and "options" in options[0]:
+        options = options[0].get("options", [])
+    for option in options:
+        if option.get("name") == name:
+            return option.get("value")
+    return None
+
+
+def _get_autocomplete_member(interaction: discord.Interaction) -> discord.Member | None:
+    if interaction.guild is None:
+        return None
+    raw = _get_option_value(interaction, "usuario")
+    try:
+        member_id = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return interaction.guild.get_member(member_id)
+
+
+def _iter_manageable_roles(interaction: discord.Interaction) -> list[discord.Role]:
+    if interaction.guild is None:
+        return []
+    roles = [role for role in interaction.guild.roles if not role.is_default() and not role.managed]
+    bot_member = interaction.guild.me
+    if bot_member:
+        roles = [role for role in roles if role < bot_member.top_role]
+    if isinstance(interaction.user, discord.Member) and interaction.guild.owner_id != interaction.user.id:
+        roles = [role for role in roles if role < interaction.user.top_role]
+    return sorted(roles, key=lambda r: r.position, reverse=True)
+
+
+def _build_role_choices(roles: list[discord.Role], current: str):
+    current = (current or "").lower().strip()
+    choices = []
+    for role in roles:
+        if current and current not in role.name.lower():
+            continue
+        choices.append(app_commands.Choice(name=role.name, value=str(role.id)))
+        if len(choices) >= 25:
+            break
+    return choices
+
+
+async def _autocomplete_addcargo(interaction: discord.Interaction, current: str):
+    roles = _iter_manageable_roles(interaction)
+    member = _get_autocomplete_member(interaction)
+    if member:
+        roles = [role for role in roles if role not in member.roles]
+    return _build_role_choices(roles, current)
+
+
+async def _autocomplete_removercargo(interaction: discord.Interaction, current: str):
+    roles = _iter_manageable_roles(interaction)
+    member = _get_autocomplete_member(interaction)
+    if member:
+        roles = [role for role in roles if role in member.roles]
+    return _build_role_choices(roles, current)
+
+
+def _resolve_role(guild: discord.Guild, value: str) -> discord.Role | None:
+    raw = (value or "").strip()
+    if raw.startswith("<@&") and raw.endswith(">"):
+        raw = raw[3:-1]
+    if raw.isdigit():
+        role = guild.get_role(int(raw))
+        if role:
+            return role
+    role = discord.utils.get(guild.roles, name=raw)
+    if role:
+        return role
+    raw_lower = raw.lower()
+    for role in guild.roles:
+        if role.name.lower() == raw_lower:
+            return role
+    return None
 
 
 def _get_voice_channel(
@@ -311,6 +425,108 @@ async def kick(interaction: discord.Interaction, usuario: discord.Member, motivo
         discord.Color.orange(),
         f"{usuario.mention} expulso por {interaction.user.mention}\nMotivo: {reason}",
     )
+
+
+@bot.tree.command(name="addcargo", description="Adicionar cargo ao usuario")
+@app_commands.describe(usuario="Usuario", cargo="Cargo (nome ou escolha)", motivo="Motivo opcional")
+@app_commands.autocomplete(cargo=_autocomplete_addcargo)
+@command_logger("addcargo")
+async def addcargo(
+    interaction: discord.Interaction,
+    usuario: discord.Member,
+    cargo: str,
+    motivo: str | None = None,
+):
+    if not await ensure_command_channel(interaction):
+        return
+    if interaction.guild is None:
+        await _send_ephemeral(interaction, "Comando disponivel apenas em servidor.")
+        return
+    role = _resolve_role(interaction.guild, cargo)
+    if role is None:
+        await _send_ephemeral(interaction, "Cargo invalido.")
+        return
+    if not await _ensure_role_access(interaction, usuario, role):
+        return
+    if role in usuario.roles:
+        await _send_ephemeral(interaction, "Este usuario ja possui este cargo.")
+        return
+    await safe_defer(interaction)
+
+    reason = (motivo or "Sem motivo").strip() or "Sem motivo"
+    try:
+        await usuario.add_roles(role, reason=reason)
+    except discord.Forbidden:
+        await interaction.followup.send("Sem permissao para adicionar este cargo.", ephemeral=True)
+        return
+    except discord.HTTPException:
+        await interaction.followup.send("Falha ao adicionar o cargo.", ephemeral=True)
+        return
+
+    embed = discord.Embed(
+        title="Cargo adicionado",
+        color=discord.Color.green(),
+        timestamp=discord.utils.utcnow(),
+    )
+    embed.add_field(name="Usuario", value=f"{usuario.mention} ({user_tag(usuario)})", inline=False)
+    embed.add_field(name="Cargo", value=role.mention, inline=False)
+    embed.add_field(name="Motivo", value=reason, inline=False)
+    await interaction.followup.send(embed=embed)
+
+    log_channel = await ensure_log_channel(interaction.guild, LOGS_CARGOS)
+    if log_channel:
+        await log_channel.send(embed=embed)
+
+
+@bot.tree.command(name="removercargo", description="Remover cargo do usuario")
+@app_commands.describe(usuario="Usuario", cargo="Cargo (nome ou escolha)", motivo="Motivo opcional")
+@app_commands.autocomplete(cargo=_autocomplete_removercargo)
+@command_logger("removercargo")
+async def removercargo(
+    interaction: discord.Interaction,
+    usuario: discord.Member,
+    cargo: str,
+    motivo: str | None = None,
+):
+    if not await ensure_command_channel(interaction):
+        return
+    if interaction.guild is None:
+        await _send_ephemeral(interaction, "Comando disponivel apenas em servidor.")
+        return
+    role = _resolve_role(interaction.guild, cargo)
+    if role is None:
+        await _send_ephemeral(interaction, "Cargo invalido.")
+        return
+    if not await _ensure_role_access(interaction, usuario, role):
+        return
+    if role not in usuario.roles:
+        await _send_ephemeral(interaction, "Este usuario nao possui este cargo.")
+        return
+    await safe_defer(interaction)
+
+    reason = (motivo or "Sem motivo").strip() or "Sem motivo"
+    try:
+        await usuario.remove_roles(role, reason=reason)
+    except discord.Forbidden:
+        await interaction.followup.send("Sem permissao para remover este cargo.", ephemeral=True)
+        return
+    except discord.HTTPException:
+        await interaction.followup.send("Falha ao remover o cargo.", ephemeral=True)
+        return
+
+    embed = discord.Embed(
+        title="Cargo removido",
+        color=discord.Color.red(),
+        timestamp=discord.utils.utcnow(),
+    )
+    embed.add_field(name="Usuario", value=f"{usuario.mention} ({user_tag(usuario)})", inline=False)
+    embed.add_field(name="Cargo", value=role.mention, inline=False)
+    embed.add_field(name="Motivo", value=reason, inline=False)
+    await interaction.followup.send(embed=embed)
+
+    log_channel = await ensure_log_channel(interaction.guild, LOGS_CARGOS)
+    if log_channel:
+        await log_channel.send(embed=embed)
 
 
 @bot.tree.command(name="lock", description="Bloquear canal de voz")
