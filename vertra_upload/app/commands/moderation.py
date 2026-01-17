@@ -575,3 +575,42 @@ async def limparall(interaction: discord.Interaction):
         await interaction.followup.send("Falha ao apagar mensagens.", ephemeral=True)
         return
     await interaction.followup.send(f"Apagadas {total_deleted} mensagens.", ephemeral=True)
+
+
+@bot.tree.command(name="nuke", description="Recriar o canal e apagar todas as mensagens")
+@app_commands.describe(motivo="Motivo opcional")
+@command_logger("nuke")
+async def nuke(interaction: discord.Interaction, motivo: str | None = None):
+    if not await _ensure_lock_access(interaction):
+        return
+    if interaction.guild is None or not isinstance(interaction.channel, discord.TextChannel):
+        await _send_ephemeral(interaction, "Comando disponivel apenas em canais de texto.")
+        return
+
+    channel = interaction.channel
+    bot_member = interaction.guild.me
+    if not bot_member or not channel.permissions_for(bot_member).manage_channels:
+        await _send_ephemeral(interaction, "Sem permissao para gerenciar este canal.")
+        return
+
+    await safe_defer(interaction)
+    reason = (motivo or "Nuke").strip() or "Nuke"
+
+    try:
+        new_channel = await channel.clone(reason=reason)
+        await new_channel.edit(position=channel.position, category=channel.category, reason=reason)
+    except discord.Forbidden:
+        await interaction.followup.send("Sem permissao para recriar este canal.", ephemeral=True)
+        return
+    except discord.HTTPException:
+        await interaction.followup.send("Falha ao recriar o canal.", ephemeral=True)
+        return
+
+    await interaction.followup.send(f"Canal recriado: {new_channel.mention}", ephemeral=True)
+
+    try:
+        await channel.delete(reason=reason)
+    except discord.Forbidden:
+        await interaction.followup.send("Nao consegui apagar o canal antigo.", ephemeral=True)
+    except discord.HTTPException:
+        await interaction.followup.send("Falha ao apagar o canal antigo.", ephemeral=True)

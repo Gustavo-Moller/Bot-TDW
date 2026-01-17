@@ -168,15 +168,28 @@ async def ensure_log_channel(guild: discord.Guild, name: str):
 
 
 async def ensure_command_channel(interaction: discord.Interaction):
-    if interaction.channel_id != config.COMMANDS_CHANNEL_ID:
-        channel_ref = f"<#{config.COMMANDS_CHANNEL_ID}>" if config.COMMANDS_CHANNEL_ID else "#comandos"
-        content = f"Use este comando no canal {channel_ref}."
-        if interaction.response.is_done():
-            await interaction.followup.send(content, ephemeral=True)
-        else:
-            await interaction.response.send_message(content, ephemeral=True)
-        return False
-    return True
+    channel_id = int(getattr(config, "COMMANDS_CHANNEL_ID", 0) or 0)
+    channel_name = str(getattr(config, "COMMANDS_CHANNEL_NAME", "") or "")
+    channel_name = channel_name.lstrip("#").strip()
+    if not channel_id and not channel_name:
+        return True
+    if channel_id and interaction.channel_id == channel_id:
+        return True
+    if channel_name and interaction.channel and getattr(interaction.channel, "name", "").lower() == channel_name.lower():
+        return True
+
+    if channel_id:
+        channel_ref = f"<#{channel_id}>"
+    elif channel_name:
+        channel_ref = f"#{channel_name}"
+    else:
+        channel_ref = "#comandos"
+    content = f"Use este comando no canal {channel_ref}."
+    if interaction.response.is_done():
+        await interaction.followup.send(content, ephemeral=True)
+    else:
+        await interaction.response.send_message(content, ephemeral=True)
+    return False
 
 
 async def log_punishment(guild: discord.Guild, title: str, color: int, description: str):

@@ -20,7 +20,9 @@ WELCOME_CHANNEL_ID = 1407381191535100027
 
 # Canal principal para comandos de moderacao.
 # Se o comando for usado em outro canal, o bot avisa e nao executa (exceto /limpar).
+# Use o ID ou o nome do canal (sem #). Se ambos estiverem vazios, libera em qualquer canal.
 COMMANDS_CHANNEL_ID = 1407381361278582865
+COMMANDS_CHANNEL_NAME = ""
 
 # Categoria onde os canais de logs serao criados automaticamente (ex.: logs-entrada, logs-saida).
 # O bot precisa de permissao para criar canais dentro dessa categoria.

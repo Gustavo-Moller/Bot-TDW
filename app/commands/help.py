@@ -21,7 +21,8 @@ async def help_command(interaction: discord.Interaction):
             "**/kick** usuario* motivo* - expulsar\n"
             "**/mutar** usuario* motivo* tempo(opc) - impedir de falar\n"
             "**/castigo** usuario* motivo* tempo(opc) - sem falar e sem escrever\n"
-            "**/unmute** usuario* motivo(opc) - remover castigo/mute"
+            "**/unmute** usuario* motivo(opc) - remover castigo/mute\n"
+            "**/nuke** motivo(opc) - recriar canal"
         ),
         inline=False,
     )
@@ -46,7 +47,7 @@ async def help_command(interaction: discord.Interaction):
     )
     embed.add_field(
         name="Utilidade",
-        value="**/health** usar_db(opc) - status e latência",
+        value="**/health** usar_db(opc) - status e latencia\n**/perfil** usuario(opc) - mostrar perfil",
         inline=False,
     )
     embed.add_field(
