@@ -91,13 +91,13 @@ def _get_config_value(guild_config, name: str, default):
     return value
 
 
-def _resolve_text_channel(channel: discord.abc.GuildChannel | None):
+def _resolve_chat_channel(channel: discord.abc.GuildChannel | None):
     if isinstance(channel, discord.Thread):
         parent = channel.parent
         if isinstance(parent, discord.TextChannel):
             return parent
         return None
-    if isinstance(channel, discord.TextChannel):
+    if isinstance(channel, (discord.TextChannel, discord.VoiceChannel, discord.StageChannel)):
         return channel
     return None
 
@@ -137,18 +137,18 @@ async def _text_mute_watcher(guild_id: int, channel_id: int, member_id: int):
         _TEXT_MUTE_TASKS.pop(key, None)
 
 
-async def _apply_text_mute(message: discord.Message, minutes: int) -> bool:
+async def _apply_text_mute(message: discord.Message, minutes: int) -> tuple[bool, str]:
     if minutes <= 0:
-        return False
-    channel = _resolve_text_channel(message.channel)
+        return False, "bloqueio_desativado"
+    channel = _resolve_chat_channel(message.channel)
     if channel is None or message.guild is None:
-        return False
+        return False, "canal_invalido"
     me = message.guild.me
     if me is None:
-        return False
+        return False, "bot_indisponivel"
     perms = channel.permissions_for(me)
     if not (perms.manage_channels or perms.administrator):
-        return False
+        return False, "sem_permissao"
 
     key = (message.guild.id, channel.id, message.author.id)
     now = time.monotonic()
@@ -157,7 +157,7 @@ async def _apply_text_mute(message: discord.Message, minutes: int) -> bool:
     _TEXT_MUTE_EXPIRY[key] = max(current_expiry, now) + duration
 
     if key in _TEXT_MUTE_STATE:
-        return True
+        return True, "ja_aplicado"
     overwrite = channel.overwrites_for(message.author)
     prev = {attr: getattr(overwrite, attr) for attr in _TEXT_MUTE_ATTRS if hasattr(overwrite, attr)}
     _TEXT_MUTE_STATE[key] = prev
@@ -167,12 +167,12 @@ async def _apply_text_mute(message: discord.Message, minutes: int) -> bool:
         await channel.set_permissions(message.author, overwrite=overwrite, reason="Anti-spam (texto)")
     except (discord.Forbidden, discord.HTTPException):
         _TEXT_MUTE_STATE.pop(key, None)
-        return False
+        return False, "erro_permissao"
     if key not in _TEXT_MUTE_TASKS:
         _TEXT_MUTE_TASKS[key] = asyncio.create_task(
             _text_mute_watcher(message.guild.id, channel.id, message.author.id)
         )
-    return True
+    return True, "aplicado"
 
 
 async def _handle_anti_spam(message: discord.Message, guild_config) -> bool:
@@ -237,7 +237,7 @@ async def _handle_anti_spam(message: discord.Message, guild_config) -> bool:
         except (discord.Forbidden, discord.HTTPException):
             pass
 
-    muted = await _apply_text_mute(message, timeout_minutes)
+    muted, reason = await _apply_text_mute(message, timeout_minutes)
 
     if log_enabled:
         title = "Anti-spam acionado"
@@ -246,7 +246,8 @@ async def _handle_anti_spam(message: discord.Message, guild_config) -> bool:
             f"Canal: {message.channel.mention}\n"
             f"Limite: {limit} msgs/{window}s\n"
             f"Bloqueio chat: {timeout_minutes} min\n"
-            f"Aplicado: {'sim' if muted else 'nao'}"
+            f"Aplicado: {'sim' if muted else 'nao'}\n"
+            f"Motivo: {reason}"
         )
         await log_punishment(
             message.guild, title, discord.Color.orange(), description, guild_config=guild_config

@@ -279,6 +279,7 @@ async def guild_config_view(request: Request, guild_id: int):
             "guild.html",
             _template_context(request, error="Servidor nao encontrado."),
         )
+    saved = request.query_params.get("saved") == "1"
     config_obj = await get_guild_config(guild.id)
     channels = sorted(guild.text_channels, key=lambda c: c.position)
     categories = sorted(guild.categories, key=lambda c: c.position)
@@ -298,7 +299,7 @@ async def guild_config_view(request: Request, guild_id: int):
             insta_emoji_previews=insta_emoji_previews,
             errors=[],
             form_data=None,
-            saved=False,
+            saved=saved,
             modules=MODULE_OPTIONS,
         ),
     )
@@ -635,22 +636,9 @@ async def guild_config_update(request: Request, guild_id: int):
     config_obj = await update_guild_config(guild.id, updates)
     insta_emoji_previews = _build_emoji_previews(guild, config_obj.insta_reaction_emoji_ids)
 
-    return templates.TemplateResponse(
-        "guild.html",
-        _template_context(
-            request,
-            guild=guild,
-            config=config_obj,
-            channels=channels,
-            categories=categories,
-            roles=roles,
-            emoji_catalog=emoji_catalog,
-            insta_emoji_previews=insta_emoji_previews,
-            errors=[],
-            form_data=None,
-            saved=True,
-            modules=MODULE_OPTIONS,
-        ),
+    return RedirectResponse(
+        f"/guild/{guild.id}?saved=1",
+        status_code=HTTP_303_SEE_OTHER,
     )
 
 
