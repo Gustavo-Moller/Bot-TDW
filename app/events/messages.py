@@ -119,7 +119,7 @@ async def _text_mute_watcher(guild_id: int, channel_id: int, member_id: int):
         if guild is None:
             return
         channel = guild.get_channel(channel_id)
-        if not isinstance(channel, discord.TextChannel):
+        if not isinstance(channel, (discord.TextChannel, discord.VoiceChannel, discord.StageChannel)):
             return
         member = guild.get_member(member_id)
         if member is None:
