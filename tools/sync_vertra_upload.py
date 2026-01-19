@@ -7,6 +7,7 @@ EXCLUDE_DIRS = {"__pycache__", ".git", ".pytest_cache", ".venv", "venv"}
 EXCLUDE_EXTENSIONS = {".pyc"}
 EXCLUDE_NAMES = {".DS_Store"}
 ROOT_FILES = ("main.py", "config.py", "requirements.txt")
+SYNC_DIRS = ("app", "db", "panel", "utils")
 
 
 def _should_include_file(name: str) -> bool:
@@ -31,11 +32,14 @@ def _sync_tree(src: Path, dest: Path, clean: bool) -> int:
             kept.add(rel)
     if clean:
         for root, dirs, files in os.walk(dest, topdown=False):
-            dirs[:] = [d for d in dirs if d not in EXCLUDE_DIRS]
+            for name in dirs:
+                if name in EXCLUDE_DIRS:
+                    shutil.rmtree(Path(root) / name, ignore_errors=True)
             for name in files:
-                if not _should_include_file(name):
-                    continue
                 dest_path = Path(root) / name
+                if not _should_include_file(name):
+                    dest_path.unlink()
+                    continue
                 rel = dest_path.relative_to(dest)
                 if rel not in kept:
                     dest_path.unlink()
@@ -60,20 +64,41 @@ def _sync_root_files(repo_root: Path, dest_root: Path, include_root: bool) -> in
     return synced
 
 
+def _cleanup_root(dest_root: Path, clean: bool) -> None:
+    if not clean or not dest_root.exists():
+        return
+    for root, dirs, files in os.walk(dest_root, topdown=False):
+        for name in dirs:
+            if name in EXCLUDE_DIRS:
+                shutil.rmtree(Path(root) / name, ignore_errors=True)
+        for name in files:
+            if not _should_include_file(name):
+                Path(root).joinpath(name).unlink()
+
+
 def main() -> None:
     repo_root = Path(__file__).resolve().parents[1]
-    src_app = repo_root / "app"
     dest_root = repo_root / "vertra_upload"
-    dest_app = dest_root / "app"
 
-    parser = argparse.ArgumentParser(description="Sync app to vertra_upload/app")
-    parser.add_argument("--clean", action="store_true", help="Remove extra files in vertra_upload/app")
+    parser = argparse.ArgumentParser(description="Sync project folders to vertra_upload")
+    parser.add_argument(
+        "--clean",
+        action="store_true",
+        help="Remove extra files in synced folders under vertra_upload",
+    )
     parser.add_argument("--root", action="store_true", help="Copy main/config/requirements to vertra_upload")
     args = parser.parse_args()
 
-    copied = _sync_tree(src_app, dest_app, args.clean)
+    copied = 0
+    for name in SYNC_DIRS:
+        src_dir = repo_root / name
+        if not src_dir.exists():
+            continue
+        dest_dir = dest_root / name
+        copied += _sync_tree(src_dir, dest_dir, args.clean)
     root_copied = _sync_root_files(repo_root, dest_root, args.root)
-    print(f"Synced {copied} files to {dest_app}")
+    _cleanup_root(dest_root, args.clean)
+    print(f"Synced {copied} files to {dest_root}")
     if args.root:
         print(f"Synced {root_copied} root files to {dest_root}")
 

@@ -3,7 +3,6 @@ import time
 
 import discord
 
-import config
 from app.bot_instance import bot
 from app.discord_helpers import (
     LOGS_VOZ,
@@ -13,6 +12,7 @@ from app.discord_helpers import (
     inviter_text,
     member_tag,
 )
+from db.repositories import get_guild_config
 _voice_log_recent = {}
 
 
@@ -43,27 +43,37 @@ def _voice_action_config(before: discord.VoiceState, after: discord.VoiceState):
     return None, None, None, None
 
 
-async def _maybe_voice_moderator(member: discord.Member, audit_action: discord.AuditLogAction | None, channel_id: int):
+async def _maybe_voice_moderator(
+    member: discord.Member,
+    audit_action: discord.AuditLogAction | None,
+    channel_id: int,
+    guild_config,
+):
     if not audit_action or not _can_view_audit_log(member.guild):
         return None
-    await asyncio.sleep(max(0, config.VOICE_AUDIT_DELAY_SECONDS))
+    delay_seconds = int(getattr(guild_config, "voice_audit_delay_seconds", 0) or 0)
+    await asyncio.sleep(max(0, delay_seconds))
+    max_age_seconds = int(getattr(guild_config, "voice_audit_max_age_seconds", 0) or 0)
+    strict = bool(getattr(guild_config, "voice_audit_strict", False))
+    allow_multi = bool(getattr(guild_config, "voice_audit_allow_multi_disconnect", True))
+    cache_ttl = int(getattr(guild_config, "audit_log_cache_seconds", 0) or 0)
     moderator = await find_voice_moderator(
         member.guild,
         member.id,
         audit_action,
-        max_age_seconds=config.VOICE_AUDIT_MAX_AGE_SECONDS,
+        max_age_seconds=max_age_seconds,
         expected_channel_id=channel_id,
-        strict=config.VOICE_AUDIT_STRICT,
+        strict=strict,
+        cache_ttl_seconds=cache_ttl,
     )
-    if moderator or config.VOICE_AUDIT_STRICT:
+    if moderator or strict:
         return moderator
-    allow_multi = audit_action == discord.AuditLogAction.member_disconnect and config.VOICE_AUDIT_ALLOW_MULTI_DISCONNECT
     return await find_recent_voice_actor(
         member.guild,
         audit_action,
-        max_age_seconds=config.VOICE_AUDIT_MAX_AGE_SECONDS,
+        max_age_seconds=max_age_seconds,
         expected_channel_id=channel_id,
-        allow_multi=allow_multi,
+        allow_multi=allow_multi if audit_action == discord.AuditLogAction.member_disconnect else False,
     )
 
 
@@ -107,8 +117,12 @@ def _voice_embed(
     return embed
 
 
-async def log_voice_update(member: discord.Member, before: discord.VoiceState, after: discord.VoiceState):
-    channel = await ensure_log_channel(member.guild, LOGS_VOZ)
+async def log_voice_update(
+    member: discord.Member, before: discord.VoiceState, after: discord.VoiceState, guild_config=None
+):
+    if guild_config is None:
+        guild_config = await get_guild_config(member.guild.id)
+    channel = await ensure_log_channel(member.guild, LOGS_VOZ, guild_config=guild_config)
     if channel is None:
         return
     before_name, after_name, before_cat, after_cat, before_id, after_id = _voice_context(before, after)
@@ -117,7 +131,7 @@ async def log_voice_update(member: discord.Member, before: discord.VoiceState, a
         return
 
     channel_id = after_id if after_id else before_id
-    moderator = await _maybe_voice_moderator(member, audit_action, channel_id)
+    moderator = await _maybe_voice_moderator(member, audit_action, channel_id, guild_config)
     if moderator:
         if audit_action == discord.AuditLogAction.member_disconnect:
             disconnect_action = "Desconectado do canal"

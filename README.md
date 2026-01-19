@@ -24,9 +24,9 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
 
 ## Configuracao rapida
 1) Instale dependencias: `python -m pip install -r requirements.txt`
-2) Coloque o token em `config_local.py` ou defina `DISCORD_TOKEN`.
-3) Ajuste IDs e flags em `config.py` (inclui canal de comandos por ID ou nome).
-4) Rode o bot: `python main.py`
+2) Copie `.env.example` para `.env` e preencha `DISCORD_TOKEN` e `PANEL_SECRET`.
+3) Rode o bot: `python main.py`
+4) Abra o painel em `http://PANEL_HOST:PANEL_PORT` e configure canais/cargos por guild.
 
 ## Comandos
 | Comando | Descricao |
@@ -52,6 +52,7 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
 | `/top-call` | Mostra o top 5 de tempo em call. |
 
 ## Estrutura de configuracao
-- `config.py`: configuracao geral do servidor.
-- `config_local.py`: segredos locais (ignorado pelo git).
+- `config.py`: configuracao geral e defaults para novas guilds.
+- `db/`: banco SQLite e repositorios de configuracao por guild.
+- `panel/`: painel web (FastAPI) com login e formulario por guild.
 - `data/`: banco SQLite e arquivos locais (ignorado pelo git).

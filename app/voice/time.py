@@ -2,9 +2,9 @@ import time
 
 import discord
 
-import config
 from app import db
 from app.discord_helpers import LOGS_TEMPO_CALL, ensure_log_channel
+from db.repositories import get_guild_config
 
 _voice_sessions: dict[tuple[int, int], float] = {}
 
@@ -39,7 +39,9 @@ async def seed_voice_sessions(guilds: list[discord.Guild]) -> None:
             await db.delete_voice_session(guild.id, user_id)
 
 
-async def handle_voice_time_update(member: discord.Member, before: discord.VoiceState, after: discord.VoiceState):
+async def handle_voice_time_update(
+    member: discord.Member, before: discord.VoiceState, after: discord.VoiceState, guild_config=None
+):
     if member.bot:
         return
     if before.channel == after.channel:
@@ -60,6 +62,8 @@ async def handle_voice_time_update(member: discord.Member, before: discord.Voice
         return
 
     if before.channel and not after.channel:
+        if guild_config is None:
+            guild_config = await get_guild_config(member.guild.id)
         start = _voice_sessions.pop(key, None)
         if start is None:
             start = await db.get_voice_session(member.guild.id, member.id)
@@ -67,14 +71,15 @@ async def handle_voice_time_update(member: discord.Member, before: discord.Voice
         if start is None:
             return
         duration = int(now - start)
-        if duration < max(0, config.VOICE_CALL_MIN_SECONDS):
+        min_seconds = int(getattr(guild_config, "voice_call_min_seconds", 0) or 0)
+        if duration < max(0, min_seconds):
             return
 
         prev_total = await db.get_voice_time_total(member.guild.id, member.id)
         new_total = prev_total + duration
         await db.add_voice_time(member.guild.id, member.id, duration)
 
-        channel = await ensure_log_channel(member.guild, LOGS_TEMPO_CALL)
+        channel = await ensure_log_channel(member.guild, LOGS_TEMPO_CALL, guild_config=guild_config)
         if channel is None:
             return
 

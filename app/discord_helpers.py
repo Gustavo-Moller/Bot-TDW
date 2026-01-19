@@ -3,7 +3,9 @@ import time
 import discord
 
 import config
-from app.utils import get_log_category, get_inviter_text, mark_skip_command_log, user_tag
+from db.repositories import get_guild_config
+from app.utils import get_log_category, get_inviter_text, is_admin, mark_skip_command_log, user_tag
+from utils.permissions import module_enabled as _module_enabled
 
 LOGS_ENTRADA = "logs-entrada"
 LOGS_SAIDA = "logs-saida"
@@ -35,8 +37,8 @@ def _audit_action_key(action) -> int | str:
         return str(action)
 
 
-def _get_audit_log_cache(key: tuple):
-    ttl = max(0, int(config.AUDIT_LOG_CACHE_SECONDS))
+def _get_audit_log_cache(key: tuple, ttl_seconds: int):
+    ttl = max(0, int(ttl_seconds))
     if ttl == 0:
         return None
     cached = _audit_log_cache.get(key)
@@ -49,8 +51,8 @@ def _get_audit_log_cache(key: tuple):
     return None
 
 
-def _set_audit_log_cache(key: tuple, user: discord.User):
-    ttl = max(0, int(config.AUDIT_LOG_CACHE_SECONDS))
+def _set_audit_log_cache(key: tuple, user: discord.User, ttl_seconds: int):
+    ttl = max(0, int(ttl_seconds))
     if ttl == 0:
         return
     _audit_log_cache[key] = (user, time.monotonic())
@@ -125,15 +127,39 @@ async def ensure_punishment_role(guild: discord.Guild, role_name: str, role_id: 
     return role
 
 
-def get_cached_punishment_role(guild: discord.Guild, mode: str):
+def get_cached_punishment_role(guild: discord.Guild, mode: str, guild_config=None):
     cache = punishment_role_cache.get(guild.id, {})
     role_id = cache.get(mode)
+    default_castigo_id = int(getattr(config, "DEFAULT_CASTIGO_ROLE_ID", 0) or 0)
+    default_mutado_id = int(getattr(config, "DEFAULT_MUTED_ROLE_ID", 0) or 0)
+    default_castigo_name = str(getattr(config, "DEFAULT_CASTIGO_ROLE_NAME", "Castigo") or "Castigo")
+    default_mutado_name = str(getattr(config, "DEFAULT_MUTED_ROLE_NAME", "mutadokkkj") or "mutadokkkj")
+    if role_id and guild_config is not None:
+        if mode == "mutado":
+            expected_id = int(getattr(guild_config, "muted_role_id", 0) or 0) or default_mutado_id
+        else:
+            expected_id = int(getattr(guild_config, "castigo_role_id", 0) or 0) or default_castigo_id
+        if role_id != expected_id:
+            cache.pop(mode, None)
+            role_id = None
     if role_id:
         role = guild.get_role(role_id)
         if role:
             return role
-    config_role_id = config.CASTIGO_ROLE_ID if mode == "castigo" else config.MUTADO_ROLE_ID
-    config_role_name = config.CASTIGO_ROLE_NAME if mode == "castigo" else config.MUTADO_ROLE_NAME
+    config_role_id = default_castigo_id if mode == "castigo" else default_mutado_id
+    config_role_name = default_castigo_name if mode == "castigo" else default_mutado_name
+    if guild_config is not None:
+        if mode == "mutado":
+            config_role_id = int(getattr(guild_config, "muted_role_id", 0) or 0) or config_role_id
+            config_role_name = (
+                str(getattr(guild_config, "muted_role_name", "") or "").strip() or config_role_name
+            )
+        else:
+            config_role_id = int(getattr(guild_config, "castigo_role_id", 0) or 0) or config_role_id
+            config_role_name = (
+                str(getattr(guild_config, "castigo_role_name", "") or "").strip()
+                or config_role_name
+            )
     role = guild.get_role(config_role_id) if config_role_id else None
     if role is None:
         role = discord.utils.get(guild.roles, name=config_role_name)
@@ -142,8 +168,17 @@ def get_cached_punishment_role(guild: discord.Guild, mode: str):
     return role
 
 
-async def ensure_log_channel(guild: discord.Guild, name: str):
-    category = get_log_category(guild)
+async def ensure_log_channel(guild: discord.Guild, name: str, guild_config=None):
+    if guild_config is None:
+        guild_config = await get_guild_config(guild.id)
+    if not _module_enabled(guild_config, "logs"):
+        return None
+    configured_id = int(getattr(guild_config, "log_channel_id", 0) or 0) if guild_config else 0
+    if configured_id:
+        channel = guild.get_channel(configured_id)
+        if isinstance(channel, discord.TextChannel):
+            return channel
+    category = get_log_category(guild, guild_config)
     if category is None:
         return None
     cached = log_channel_cache.get(guild.id, {}).get(name)
@@ -163,24 +198,21 @@ async def ensure_log_channel(guild: discord.Guild, name: str):
         return None
 
 
-async def ensure_command_channel(interaction: discord.Interaction):
-    channel_id = int(getattr(config, "COMMANDS_CHANNEL_ID", 0) or 0)
-    channel_name = str(getattr(config, "COMMANDS_CHANNEL_NAME", "") or "")
-    channel_name = channel_name.lstrip("#").strip()
-    if not channel_id and not channel_name:
+async def ensure_command_channel(interaction: discord.Interaction, guild_config=None):
+    if interaction.guild is None:
         return True
-    if channel_id and interaction.channel_id == channel_id:
+    if guild_config is None:
+        guild_config = await get_guild_config(interaction.guild.id)
+    if is_admin(interaction.user, guild_config):
         return True
-    if channel_name and interaction.channel and getattr(interaction.channel, "name", "").lower() == channel_name.lower():
+    channel_id = int(getattr(guild_config, "command_channel_id", 0) or 0) if guild_config else 0
+    if not channel_id:
+        return True
+    if interaction.channel_id == channel_id:
         return True
 
     mark_skip_command_log(interaction)
-    if channel_id:
-        channel_ref = f"<#{channel_id}>"
-    elif channel_name:
-        channel_ref = f"#{channel_name}"
-    else:
-        channel_ref = "#comandos"
+    channel_ref = f"<#{channel_id}>"
     content = f"Use este comando no canal {channel_ref}."
     if interaction.response.is_done():
         await interaction.followup.send(content, ephemeral=True)
@@ -189,23 +221,27 @@ async def ensure_command_channel(interaction: discord.Interaction):
     return False
 
 
-async def log_punishment(guild: discord.Guild, title: str, color: int, description: str):
-    channel = await ensure_log_channel(guild, LOGS_PUNICOES)
+async def log_punishment(
+    guild: discord.Guild, title: str, color: int, description: str, guild_config=None
+):
+    channel = await ensure_log_channel(guild, LOGS_PUNICOES, guild_config=guild_config)
     if channel is None:
         return
     embed = discord.Embed(title=title, description=description, color=color, timestamp=discord.utils.utcnow())
     await channel.send(embed=embed)
 
 
-async def find_role_moderator(guild: discord.Guild, target_id: int):
+async def find_role_moderator(guild: discord.Guild, target_id: int, cache_ttl_seconds: int | None = None):
     cache_key = (guild.id, "member_role_update", target_id)
-    cached = _get_audit_log_cache(cache_key)
+    if cache_ttl_seconds is None:
+        cache_ttl_seconds = int(getattr(config, "DEFAULT_AUDIT_LOG_CACHE_SECONDS", 0) or 0)
+    cached = _get_audit_log_cache(cache_key, cache_ttl_seconds)
     if cached:
         return cached
     try:
         async for entry in guild.audit_logs(limit=5, action=discord.AuditLogAction.member_role_update):
             if entry.target and entry.target.id == target_id:
-                _set_audit_log_cache(cache_key, entry.user)
+                _set_audit_log_cache(cache_key, entry.user, cache_ttl_seconds)
                 return entry.user
     except discord.Forbidden:
         return None
@@ -219,9 +255,12 @@ async def find_voice_moderator(
     max_age_seconds: int = 10,
     expected_channel_id: int | None = None,
     strict: bool = False,
+    cache_ttl_seconds: int | None = None,
 ):
     cache_key = (guild.id, _audit_action_key(action), target_id, expected_channel_id, strict)
-    cached = _get_audit_log_cache(cache_key)
+    if cache_ttl_seconds is None:
+        cache_ttl_seconds = int(getattr(config, "DEFAULT_AUDIT_LOG_CACHE_SECONDS", 0) or 0)
+    cached = _get_audit_log_cache(cache_key, cache_ttl_seconds)
     if cached:
         return cached
     try:
@@ -232,7 +271,7 @@ async def find_voice_moderator(
                     age = (now - entry.created_at).total_seconds()
                     if age > max_age_seconds:
                         return None
-                _set_audit_log_cache(cache_key, entry.user)
+                _set_audit_log_cache(cache_key, entry.user, cache_ttl_seconds)
                 return entry.user
             if strict:
                 continue
@@ -246,7 +285,7 @@ async def find_voice_moderator(
                     age = (now - entry.created_at).total_seconds()
                     if age > max_age_seconds:
                         continue
-                _set_audit_log_cache(cache_key, entry.user)
+                _set_audit_log_cache(cache_key, entry.user, cache_ttl_seconds)
                 return entry.user
     except discord.Forbidden:
         return None

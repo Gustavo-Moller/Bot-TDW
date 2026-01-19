@@ -3,9 +3,9 @@ import time
 
 import discord
 
-import config
 from app.bot_instance import bot
 from app.discord_helpers import LOGS_CANAIS, _audit_action_key, ensure_log_channel, inviter_text
+from db.repositories import get_guild_config
 
 _recent_channel_creates: dict[int, float] = {}
 _channel_audit_cache: dict[tuple[int, int, int], tuple[discord.User, float]] = {}
@@ -26,8 +26,8 @@ def _is_recent_create(channel_id: int, window_seconds: int = 20) -> bool:
     return False
 
 
-def _get_channel_audit_cache(key: tuple[int, int, int]):
-    ttl = max(0, int(config.CHANNEL_AUDIT_CACHE_SECONDS))
+def _get_channel_audit_cache(key: tuple[int, int, int], ttl_seconds: int):
+    ttl = max(0, int(ttl_seconds))
     if ttl == 0:
         return None
     cached = _channel_audit_cache.get(key)
@@ -40,8 +40,8 @@ def _get_channel_audit_cache(key: tuple[int, int, int]):
     return None
 
 
-def _set_channel_audit_cache(key: tuple[int, int, int], user: discord.User):
-    ttl = max(0, int(config.CHANNEL_AUDIT_CACHE_SECONDS))
+def _set_channel_audit_cache(key: tuple[int, int, int], user: discord.User, ttl_seconds: int):
+    ttl = max(0, int(ttl_seconds))
     if ttl == 0:
         return
     _channel_audit_cache[key] = (user, time.monotonic())
@@ -57,11 +57,16 @@ def _can_view_audit_log(guild: discord.Guild) -> bool:
     return bool(me and me.guild_permissions.view_audit_log)
 
 
-async def _find_channel_moderator(guild: discord.Guild, channel_id: int, action: discord.AuditLogAction):
+async def _find_channel_moderator(
+    guild: discord.Guild,
+    channel_id: int,
+    action: discord.AuditLogAction,
+    cache_ttl_seconds: int,
+):
     if not _can_view_audit_log(guild):
         return None
     cache_key = (guild.id, channel_id, _audit_action_key(action))
-    cached = _get_channel_audit_cache(cache_key)
+    cached = _get_channel_audit_cache(cache_key, cache_ttl_seconds)
     if cached:
         return cached
     for _ in range(3):
@@ -70,7 +75,7 @@ async def _find_channel_moderator(guild: discord.Guild, channel_id: int, action:
                 if entry.target and entry.target.id == channel_id:
                     age = (discord.utils.utcnow() - entry.created_at).total_seconds()
                     if age <= 30:
-                        _set_channel_audit_cache(cache_key, entry.user)
+                        _set_channel_audit_cache(cache_key, entry.user, cache_ttl_seconds)
                         return entry.user
         except discord.Forbidden:
             return None
@@ -152,10 +157,14 @@ def _channel_changes(before: discord.abc.GuildChannel, after: discord.abc.GuildC
 @bot.listen("on_guild_channel_create")
 async def on_guild_channel_create(channel: discord.abc.GuildChannel):
     _mark_channel_created(channel.id)
-    channel_logs = await ensure_log_channel(channel.guild, LOGS_CANAIS)
+    guild_config = await get_guild_config(channel.guild.id)
+    channel_logs = await ensure_log_channel(channel.guild, LOGS_CANAIS, guild_config=guild_config)
     if channel_logs is None:
         return
-    moderator = await _find_channel_moderator(channel.guild, channel.id, discord.AuditLogAction.channel_create)
+    audit_cache = int(getattr(guild_config, "channel_audit_cache_seconds", 0) or 0)
+    moderator = await _find_channel_moderator(
+        channel.guild, channel.id, discord.AuditLogAction.channel_create, audit_cache
+    )
     embed = discord.Embed(
         title="Canal criado",
         color=discord.Color.green(),
@@ -171,10 +180,14 @@ async def on_guild_channel_create(channel: discord.abc.GuildChannel):
 
 @bot.listen("on_guild_channel_delete")
 async def on_guild_channel_delete(channel: discord.abc.GuildChannel):
-    channel_logs = await ensure_log_channel(channel.guild, LOGS_CANAIS)
+    guild_config = await get_guild_config(channel.guild.id)
+    channel_logs = await ensure_log_channel(channel.guild, LOGS_CANAIS, guild_config=guild_config)
     if channel_logs is None:
         return
-    moderator = await _find_channel_moderator(channel.guild, channel.id, discord.AuditLogAction.channel_delete)
+    audit_cache = int(getattr(guild_config, "channel_audit_cache_seconds", 0) or 0)
+    moderator = await _find_channel_moderator(
+        channel.guild, channel.id, discord.AuditLogAction.channel_delete, audit_cache
+    )
     embed = discord.Embed(
         title="Canal deletado",
         color=discord.Color.red(),
@@ -190,18 +203,23 @@ async def on_guild_channel_delete(channel: discord.abc.GuildChannel):
 
 @bot.listen("on_guild_channel_update")
 async def on_guild_channel_update(before: discord.abc.GuildChannel, after: discord.abc.GuildChannel):
+    guild_config = await get_guild_config(after.guild.id)
     changes = _channel_changes(before, after)
     if not changes:
         return
-    if after.id == config.MEMBER_TOPIC_CHANNEL_ID and all(change.startswith("topico:") for change in changes):
+    member_topic_id = int(getattr(guild_config, "member_topic_channel_id", 0) or 0)
+    if member_topic_id and after.id == member_topic_id and all(change.startswith("topico:") for change in changes):
         return
-    moderator = await _find_channel_moderator(after.guild, after.id, discord.AuditLogAction.channel_update)
+    channel_logs = await ensure_log_channel(after.guild, LOGS_CANAIS, guild_config=guild_config)
+    if channel_logs is None:
+        return
+    audit_cache = int(getattr(guild_config, "channel_audit_cache_seconds", 0) or 0)
+    moderator = await _find_channel_moderator(
+        after.guild, after.id, discord.AuditLogAction.channel_update, audit_cache
+    )
     if changes == ["permissoes: alteradas"]:
         if moderator is None or _is_recent_create(after.id, window_seconds=120):
             return
-    channel_logs = await ensure_log_channel(after.guild, LOGS_CANAIS)
-    if channel_logs is None:
-        return
     embed = discord.Embed(
         title="Canal atualizado",
         color=discord.Color.orange(),

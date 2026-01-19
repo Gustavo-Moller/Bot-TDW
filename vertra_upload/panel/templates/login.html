@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Painel - Login</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body class="page page-login">
+    <div class="backdrop"></div>
+    <main class="card login-card">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <div>
+          <h1>Painel TDW</h1>
+          <p>Acesso seguro ao painel</p>
+        </div>
+      </div>
+
+      {% if error %}
+      <div class="alert alert-error">{{ error }}</div>
+      {% endif %}
+
+      <form method="post" class="form">
+        <label for="password">Senha do painel</label>
+        <input id="password" name="password" type="password" placeholder="PANEL_SECRET" required />
+        <button type="submit" class="btn primary">Entrar</button>
+      </form>
+    </main>
+  </body>
+</html>

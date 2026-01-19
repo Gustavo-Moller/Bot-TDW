@@ -4,6 +4,8 @@ import os
 import sqlite3
 import threading
 
+from db import repositories as guild_repositories
+
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, "data")
 MUTES_FILE = os.path.join(DATA_DIR, "mutes.json")
@@ -140,6 +142,7 @@ def init_db():
         )
         """
     )
+    guild_repositories.init_guild_config_table()
     _migrate_json_data()
 
 

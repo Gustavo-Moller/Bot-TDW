@@ -1,12 +1,18 @@
 import discord
 
 from app.bot_instance import bot
-from app.utils import command_logger
+from app.discord_helpers import ensure_command_channel
+from app.utils import command_logger, ensure_module_enabled, get_guild_config_for_interaction
 
 
 @bot.tree.command(name="help", description="Mostrar menu de ajuda")
 @command_logger("help")
 async def help_command(interaction: discord.Interaction):
+    guild_config = await get_guild_config_for_interaction(interaction)
+    if not await ensure_module_enabled(interaction, "utilities", guild_config):
+        return
+    if not await ensure_command_channel(interaction, guild_config):
+        return
     embed = discord.Embed(
         title="Ajuda - Menu de Comandos",
         color=discord.Color.blurple(),

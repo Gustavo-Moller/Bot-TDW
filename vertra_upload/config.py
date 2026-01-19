@@ -1,34 +1,83 @@
 import os
 
+from dotenv import load_dotenv
+
 _BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-# Caminho local para ler o token salvo em arquivo (token_local.txt).
-_LOCAL_TOKEN_PATH = os.path.join(_BASE_DIR, "token_local.txt")
+load_dotenv(os.path.join(_BASE_DIR, ".env"))
 
-def _read_local_token(path: str) -> str:
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    raw = raw.strip()
+    if not raw:
+        return default
     try:
-        with open(path, "r", encoding="utf-8") as f:
-            return f.read().strip()
-    except OSError:
-        return ""
+        return int(raw)
+    except ValueError:
+        return default
 
 
-# Token precedence: env DISCORD_TOKEN, then config_local.TOKEN, then token_local.txt.
+def _env_float(name: str, default: float) -> float:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    raw = raw.strip()
+    if not raw:
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        return default
+
+
+def _env_csv_ints(name: str) -> list[int]:
+    raw = os.getenv(name, "")
+    parts = [part.strip() for part in raw.split(",") if part.strip()]
+    values = []
+    for part in parts:
+        if part.isdigit():
+            values.append(int(part))
+    return values
+
+
+def _env_csv_strings(name: str, default: list[str]) -> list[str]:
+    raw = os.getenv(name)
+    if raw is None:
+        return list(default)
+    parts = [part.strip() for part in raw.split(",") if part.strip()]
+    return parts or list(default)
+
+
 TOKEN = os.getenv("DISCORD_TOKEN", "")
+PANEL_SECRET = os.getenv("PANEL_SECRET", "")
+PANEL_HOST = os.getenv("PANEL_HOST") or os.getenv("HOST", "127.0.0.1")
+PANEL_PORT = _env_int("PANEL_PORT", _env_int("PORT", 8000))
+PANEL_COOKIE_SECURE = _env_bool("PANEL_COOKIE_SECURE", False)
+PANEL_SESSION_SECONDS = _env_int("PANEL_SESSION_SECONDS", 3600)
 
 # Canal de boas-vindas onde o bot envia a mensagem de entrada.
 # Use 0 para o bot escolher automaticamente (canal do sistema ou primeiro canal permitido).
-WELCOME_CHANNEL_ID = 1407381191535100027
+WELCOME_CHANNEL_ID = _env_int("WELCOME_CHANNEL_ID", 1407381191535100027)
 
 # Canal principal para comandos de moderacao.
 # Se o comando for usado em outro canal, o bot avisa e nao executa (exceto /limpar).
 # Use o ID ou o nome do canal (sem #). Se ambos estiverem vazios, libera em qualquer canal.
-COMMANDS_CHANNEL_ID = 0
+COMMANDS_CHANNEL_ID = _env_int("COMMANDS_CHANNEL_ID", 1407381361278582865)
 # Nome do canal de comandos (sem #). Usado quando COMMANDS_CHANNEL_ID = 0.
-COMMANDS_CHANNEL_NAME = "🖥️┃comandos"
+COMMANDS_CHANNEL_NAME = os.getenv("COMMANDS_CHANNEL_NAME", "????comandos")
 
 # Categoria onde os canais de logs serao criados automaticamente (ex.: logs-entrada, logs-saida).
 # O bot precisa de permissao para criar canais dentro dessa categoria.
-LOG_CATEGORY_ID = 1421516677929242818
+LOG_CATEGORY_ID = _env_int("LOG_CATEGORY_ID", 1421516677929242818)
 
 # Canais de feed do Instagram (reacoes automaticas em fotos).
 INSTA_BOYS_CHANNEL_ID = 1418321388749721680
@@ -116,12 +165,93 @@ except ImportError:
     _config_local = None
 
 if _config_local:
-    _local_token = getattr(_config_local, "TOKEN", "")
-    if not TOKEN and _local_token:
-        TOKEN = _local_token
     for _name in dir(_config_local):
         if _name.isupper() and _name != "TOKEN":
             globals()[_name] = getattr(_config_local, _name)
 
-if not TOKEN and os.path.exists(_LOCAL_TOKEN_PATH):
-    TOKEN = _read_local_token(_LOCAL_TOKEN_PATH)
+# Defaults usados para criar configuracoes de guild no SQLite.
+DEFAULT_PREFIX = os.getenv("DEFAULT_PREFIX", "!")
+DEFAULT_LANGUAGE = os.getenv("DEFAULT_LANGUAGE", "pt-BR")
+DEFAULT_LOG_CHANNEL_ID = _env_int("DEFAULT_LOG_CHANNEL_ID", 0)
+DEFAULT_COMMAND_CHANNEL_ID = _env_int("DEFAULT_COMMAND_CHANNEL_ID", COMMANDS_CHANNEL_ID)
+DEFAULT_WELCOME_CHANNEL_ID = _env_int("DEFAULT_WELCOME_CHANNEL_ID", WELCOME_CHANNEL_ID)
+DEFAULT_CASTIGO_ROLE_ID = _env_int("DEFAULT_CASTIGO_ROLE_ID", CASTIGO_ROLE_ID)
+DEFAULT_MUTED_ROLE_ID = _env_int("DEFAULT_MUTED_ROLE_ID", MUTADO_ROLE_ID)
+DEFAULT_LOG_CATEGORY_ID = _env_int("DEFAULT_LOG_CATEGORY_ID", LOG_CATEGORY_ID)
+DEFAULT_WELCOME_DELETE_SECONDS = _env_int("DEFAULT_WELCOME_DELETE_SECONDS", 15)
+DEFAULT_COMMAND_DELETE_SECONDS = _env_int("DEFAULT_COMMAND_DELETE_SECONDS", 15)
+DEFAULT_DEFAULT_TIMEOUT_MINUTES = _env_int("DEFAULT_DEFAULT_TIMEOUT_MINUTES", 0)
+DEFAULT_ADMIN_USER_IDS = _env_csv_ints("DEFAULT_ADMIN_USER_IDS")
+DEFAULT_ADMIN_ROLE_IDS = _env_csv_ints("DEFAULT_ADMIN_ROLE_IDS")
+DEFAULT_ENABLED_MODULES = _env_csv_strings(
+    "DEFAULT_ENABLED_MODULES",
+    ["moderation", "welcome", "logs", "utilities"],
+)
+WELCOME_MESSAGE_TEXT = os.getenv("WELCOME_MESSAGE_TEXT", "Bem Vindo(a) à TDW")
+WELCOME_MESSAGE_PREFIX = os.getenv("WELCOME_MESSAGE_PREFIX", "<:tdw:1424419272922366123>")
+DEFAULT_WELCOME_MESSAGE_TEXT = os.getenv("DEFAULT_WELCOME_MESSAGE_TEXT", WELCOME_MESSAGE_TEXT)
+DEFAULT_WELCOME_MESSAGE_PREFIX = os.getenv("DEFAULT_WELCOME_MESSAGE_PREFIX", WELCOME_MESSAGE_PREFIX)
+DEFAULT_CASTIGO_ROLE_NAME = os.getenv("DEFAULT_CASTIGO_ROLE_NAME", CASTIGO_ROLE_NAME)
+DEFAULT_MUTED_ROLE_NAME = os.getenv("DEFAULT_MUTED_ROLE_NAME", MUTADO_ROLE_NAME)
+DEFAULT_INVITES_FETCH_COOLDOWN_SECONDS = _env_int(
+    "DEFAULT_INVITES_FETCH_COOLDOWN_SECONDS", INVITES_FETCH_COOLDOWN_SECONDS
+)
+DEFAULT_AUDIT_LOG_CACHE_SECONDS = _env_int(
+    "DEFAULT_AUDIT_LOG_CACHE_SECONDS", AUDIT_LOG_CACHE_SECONDS
+)
+DEFAULT_CHANNEL_AUDIT_CACHE_SECONDS = _env_int(
+    "DEFAULT_CHANNEL_AUDIT_CACHE_SECONDS", CHANNEL_AUDIT_CACHE_SECONDS
+)
+DEFAULT_VOICE_AUDIT_DELAY_SECONDS = _env_int(
+    "DEFAULT_VOICE_AUDIT_DELAY_SECONDS", VOICE_AUDIT_DELAY_SECONDS
+)
+DEFAULT_VOICE_AUDIT_MAX_AGE_SECONDS = _env_int(
+    "DEFAULT_VOICE_AUDIT_MAX_AGE_SECONDS", VOICE_AUDIT_MAX_AGE_SECONDS
+)
+DEFAULT_VOICE_AUDIT_STRICT = _env_bool("DEFAULT_VOICE_AUDIT_STRICT", VOICE_AUDIT_STRICT)
+DEFAULT_VOICE_AUDIT_ALLOW_MULTI_DISCONNECT = _env_bool(
+    "DEFAULT_VOICE_AUDIT_ALLOW_MULTI_DISCONNECT", VOICE_AUDIT_ALLOW_MULTI_DISCONNECT
+)
+DEFAULT_VOICE_CALL_MIN_SECONDS = _env_int(
+    "DEFAULT_VOICE_CALL_MIN_SECONDS", VOICE_CALL_MIN_SECONDS
+)
+DEFAULT_CLEAR_PURGE_LIMIT = _env_int("DEFAULT_CLEAR_PURGE_LIMIT", CLEAR_PURGE_LIMIT)
+DEFAULT_CLEAR_PURGE_BATCH_SIZE = _env_int(
+    "DEFAULT_CLEAR_PURGE_BATCH_SIZE", CLEAR_PURGE_BATCH_SIZE
+)
+DEFAULT_CLEAR_PURGE_BATCH_DELAY_SECONDS = _env_int(
+    "DEFAULT_CLEAR_PURGE_BATCH_DELAY_SECONDS", CLEAR_PURGE_BATCH_DELAY_SECONDS
+)
+DEFAULT_CALL_TIME_DELETE_SECONDS = _env_int(
+    "DEFAULT_CALL_TIME_DELETE_SECONDS", CALL_TIME_DELETE_SECONDS
+)
+DEFAULT_TOP_CALL_DELETE_SECONDS = _env_int("DEFAULT_TOP_CALL_DELETE_SECONDS", TOP_CALL_DELETE_SECONDS)
+DEFAULT_INSTA_BOYS_CHANNEL_ID = _env_int(
+    "DEFAULT_INSTA_BOYS_CHANNEL_ID", INSTA_BOYS_CHANNEL_ID
+)
+DEFAULT_INSTA_GIRLS_CHANNEL_ID = _env_int(
+    "DEFAULT_INSTA_GIRLS_CHANNEL_ID", INSTA_GIRLS_CHANNEL_ID
+)
+DEFAULT_INSTA_REACTION_EMOJI_IDS = _env_csv_ints(
+    "DEFAULT_INSTA_REACTION_EMOJI_IDS"
+) or list(INSTA_REACTION_EMOJI_IDS)
+DEFAULT_INSTA_REACTION_DELAY_SECONDS = _env_float(
+    "DEFAULT_INSTA_REACTION_DELAY_SECONDS", INSTA_REACTION_DELAY_SECONDS
+)
+DEFAULT_INSTA_REACTION_MIN_INTERVAL_SECONDS = _env_int(
+    "DEFAULT_INSTA_REACTION_MIN_INTERVAL_SECONDS", INSTA_REACTION_MIN_INTERVAL_SECONDS
+)
+DEFAULT_INSTA_REACTION_CACHE_MAX = _env_int(
+    "DEFAULT_INSTA_REACTION_CACHE_MAX", INSTA_REACTION_CACHE_MAX
+)
+DEFAULT_MEMBER_TOPIC_CHANNEL_ID = _env_int(
+    "DEFAULT_MEMBER_TOPIC_CHANNEL_ID", MEMBER_TOPIC_CHANNEL_ID
+)
+DEFAULT_MEMBER_TOPIC_TEMPLATE = os.getenv("DEFAULT_MEMBER_TOPIC_TEMPLATE", MEMBER_TOPIC_TEMPLATE)
+DEFAULT_MEMBER_TOPIC_COOLDOWN_SECONDS = _env_int(
+    "DEFAULT_MEMBER_TOPIC_COOLDOWN_SECONDS", MEMBER_TOPIC_COOLDOWN_SECONDS
+)
+DEFAULT_MEMBER_TOPIC_USE_EMOJI = _env_bool(
+    "DEFAULT_MEMBER_TOPIC_USE_EMOJI", MEMBER_TOPIC_USE_EMOJI
+)
+DEFAULT_MEMBER_TOPIC_DIGIT_EMOJI_IDS = MEMBER_TOPIC_DIGIT_EMOJI_IDS

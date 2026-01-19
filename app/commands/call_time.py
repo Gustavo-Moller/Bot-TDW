@@ -2,10 +2,10 @@ import asyncio
 
 import discord
 
-import config
 from app import db
 from app.bot_instance import bot
-from app.utils import command_logger, safe_defer
+from app.discord_helpers import ensure_command_channel
+from app.utils import command_logger, ensure_module_enabled, get_guild_config_for_interaction, safe_defer
 from app.voice.time import format_duration
 
 
@@ -21,6 +21,11 @@ async def _send_timed_embed(interaction: discord.Interaction, embed: discord.Emb
 @bot.tree.command(name="tempo-call", description="Ver seu tempo acumulado em call")
 @command_logger("tempo-call")
 async def tempo_call(interaction: discord.Interaction):
+    guild_config = await get_guild_config_for_interaction(interaction)
+    if not await ensure_module_enabled(interaction, "utilities", guild_config):
+        return
+    if not await ensure_command_channel(interaction, guild_config):
+        return
     await safe_defer(interaction)
     if interaction.guild is None or interaction.user is None:
         await interaction.followup.send("Comando disponivel apenas em servidor.", ephemeral=True)
@@ -28,7 +33,8 @@ async def tempo_call(interaction: discord.Interaction):
 
     total_seconds = await db.get_voice_time_total(interaction.guild.id, interaction.user.id)
     total_text = format_duration(total_seconds)
-    min_minutes = max(1, int(config.VOICE_CALL_MIN_SECONDS // 60))
+    min_seconds = int(getattr(guild_config, "voice_call_min_seconds", 0) or 0)
+    min_minutes = max(0, int(min_seconds // 60))
 
     embed = discord.Embed(
         title="Tempo em call",
@@ -38,12 +44,18 @@ async def tempo_call(interaction: discord.Interaction):
     embed.add_field(name="Usuario", value=interaction.user.mention, inline=False)
     embed.add_field(name="Total acumulado", value=total_text, inline=False)
     embed.set_footer(text=f"Conta apenas sessoes >= {min_minutes} min.")
-    await _send_timed_embed(interaction, embed, config.CALL_TIME_DELETE_SECONDS)
+    delete_seconds = int(getattr(guild_config, "call_time_delete_seconds", 0) or 0)
+    await _send_timed_embed(interaction, embed, delete_seconds)
 
 
 @bot.tree.command(name="top-call", description="Top 5 tempo em call")
 @command_logger("top-call")
 async def top_call(interaction: discord.Interaction):
+    guild_config = await get_guild_config_for_interaction(interaction)
+    if not await ensure_module_enabled(interaction, "utilities", guild_config):
+        return
+    if not await ensure_command_channel(interaction, guild_config):
+        return
     await safe_defer(interaction)
     if interaction.guild is None:
         await interaction.followup.send("Comando disponivel apenas em servidor.", ephemeral=True)
@@ -66,4 +78,5 @@ async def top_call(interaction: discord.Interaction):
         description="\n".join(lines),
         timestamp=discord.utils.utcnow(),
     )
-    await _send_timed_embed(interaction, embed, config.TOP_CALL_DELETE_SECONDS)
+    delete_seconds = int(getattr(guild_config, "top_call_delete_seconds", 0) or 0)
+    await _send_timed_embed(interaction, embed, delete_seconds)

@@ -8,6 +8,8 @@ import config
 from app.bot_instance import bot
 from app.discord_helpers import LOGS_MENSAGENS, LOGS_URL, ensure_log_channel
 from app.utils import user_tag
+from db.repositories import get_guild_config
+from utils.permissions import module_enabled
 
 URL_REGEX = re.compile(r"https?://\S+", re.IGNORECASE)
 MEDIA_EXTENSIONS = (
@@ -69,14 +71,16 @@ def _has_reaction(message: discord.Message, emoji_id: int) -> bool:
     return False
 
 
-def _should_attempt_insta_reactions(message_id: int) -> bool:
+def _should_attempt_insta_reactions(
+    message_id: int, min_interval_seconds: int, cache_max: int
+) -> bool:
     now = time.monotonic()
-    min_interval = max(0, int(config.INSTA_REACTION_MIN_INTERVAL_SECONDS))
+    min_interval = max(0, int(min_interval_seconds))
     last = _INSTA_REACTION_ATTEMPTS.get(message_id)
     if last and now - last < min_interval:
         return False
     _INSTA_REACTION_ATTEMPTS[message_id] = now
-    cache_max = max(100, int(config.INSTA_REACTION_CACHE_MAX))
+    cache_max = max(100, int(cache_max))
     if len(_INSTA_REACTION_ATTEMPTS) > cache_max:
         cutoff = now - max(min_interval * 3, 30)
         for key, ts in list(_INSTA_REACTION_ATTEMPTS.items()):
@@ -85,18 +89,29 @@ def _should_attempt_insta_reactions(message_id: int) -> bool:
     return True
 
 
-async def _maybe_add_insta_reactions(message: discord.Message) -> None:
-    channel_ids = {config.INSTA_BOYS_CHANNEL_ID, config.INSTA_GIRLS_CHANNEL_ID}
+async def _maybe_add_insta_reactions(message: discord.Message, guild_config) -> None:
+    default_boys = int(getattr(config, "DEFAULT_INSTA_BOYS_CHANNEL_ID", 0) or 0)
+    default_girls = int(getattr(config, "DEFAULT_INSTA_GIRLS_CHANNEL_ID", 0) or 0)
+    channel_ids = {
+        int(getattr(guild_config, "insta_boys_channel_id", 0) or 0) or default_boys,
+        int(getattr(guild_config, "insta_girls_channel_id", 0) or 0) or default_girls,
+    }
     channel_ids.discard(0)
     if not channel_ids or message.channel.id not in channel_ids:
         return
     if not _has_media(message):
         return
-    if not _should_attempt_insta_reactions(message.id):
+    min_interval = int(getattr(guild_config, "insta_reaction_min_interval_seconds", 0) or 0)
+    cache_max = int(getattr(guild_config, "insta_reaction_cache_max", 0) or 0)
+    if not _should_attempt_insta_reactions(message.id, min_interval, cache_max):
         return
-    delay_seconds = max(0.0, float(config.INSTA_REACTION_DELAY_SECONDS))
+    delay_seconds = float(getattr(guild_config, "insta_reaction_delay_seconds", 0.0) or 0.0)
+    delay_seconds = max(0.0, delay_seconds)
     attempts = 0
-    for emoji_id in config.INSTA_REACTION_EMOJI_IDS:
+    emoji_ids = getattr(guild_config, "insta_reaction_emoji_ids", None)
+    if not emoji_ids:
+        emoji_ids = getattr(config, "DEFAULT_INSTA_REACTION_EMOJI_IDS", [])
+    for emoji_id in emoji_ids:
         emoji_id_int = int(emoji_id)
         if emoji_id_int in _INSTA_REACTION_UNAVAILABLE:
             continue
@@ -121,12 +136,14 @@ async def _maybe_add_insta_reactions(message: discord.Message) -> None:
 async def on_message_edit(before: discord.Message, after: discord.Message):
     if before.guild is None:
         return
-    await _maybe_add_insta_reactions(after)
+    guild_config = await get_guild_config(before.guild.id)
+    if module_enabled(guild_config, "utilities"):
+        await _maybe_add_insta_reactions(after, guild_config)
     if before.author.bot:
         return
     if before.content == after.content:
         return
-    channel_logs = await ensure_log_channel(before.guild, LOGS_MENSAGENS)
+    channel_logs = await ensure_log_channel(before.guild, LOGS_MENSAGENS, guild_config=guild_config)
     if channel_logs is None:
         return
     embed = discord.Embed(
@@ -145,9 +162,10 @@ async def on_message_edit(before: discord.Message, after: discord.Message):
 async def on_message_delete(message: discord.Message):
     if message.guild is None:
         return
+    guild_config = await get_guild_config(message.guild.id)
     if message.author and message.author.bot:
         return
-    channel_logs = await ensure_log_channel(message.guild, LOGS_MENSAGENS)
+    channel_logs = await ensure_log_channel(message.guild, LOGS_MENSAGENS, guild_config=guild_config)
     if channel_logs is None:
         return
     author_text = "Desconhecido"
@@ -174,14 +192,16 @@ async def on_message_delete(message: discord.Message):
 async def on_message(message: discord.Message):
     if message.guild is None:
         return
-    await _maybe_add_insta_reactions(message)
+    guild_config = await get_guild_config(message.guild.id)
+    if module_enabled(guild_config, "utilities"):
+        await _maybe_add_insta_reactions(message, guild_config)
     if message.author.bot:
         return
     urls = URL_REGEX.findall(message.content or "")
     if message.attachments:
         urls.extend(att.url for att in message.attachments if att.url)
     if urls:
-        channel_logs = await ensure_log_channel(message.guild, LOGS_URL)
+        channel_logs = await ensure_log_channel(message.guild, LOGS_URL, guild_config=guild_config)
         if channel_logs:
             unique_urls = []
             for url in urls:

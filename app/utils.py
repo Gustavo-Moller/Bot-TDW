@@ -8,6 +8,18 @@ import discord
 from discord import app_commands
 
 import config
+from db.repositories import get_guild_config
+from utils.permissions import (
+    can_manage_channels as _can_manage_channels,
+    can_manage_messages as _can_manage_messages,
+    can_manage_roles as _can_manage_roles,
+    can_use_ban_command as _can_use_ban_command,
+    can_use_kick_command as _can_use_kick_command,
+    can_use_mod_commands as _can_use_mod_commands,
+    is_admin as _is_admin,
+    module_enabled as _module_enabled,
+)
+from utils.timeparse import parse_duration_to_seconds
 
 
 def user_tag(member: discord.Member) -> str:
@@ -21,29 +33,14 @@ def account_age_days(member: discord.Member) -> int:
     return (now - member.created_at).days
 
 
-def parse_duration_to_seconds(value: str | None):
-    if not value:
-        return None
-    value = value.strip().lower()
-    if not value:
-        return None
-    unit = value[-1]
-    number_part = value[:-1] if unit.isalpha() else value
-    if unit.isalpha() and unit not in {"s", "m", "h", "d"}:
-        return None
-    try:
-        amount = int(number_part)
-    except ValueError:
-        return None
-    if amount <= 0:
-        return None
-    multiplier = {"s": 1, "m": 60, "h": 3600, "d": 86400}
-    return amount * multiplier.get(unit, 1)
-
-
-def get_welcome_channel(guild: discord.Guild):
-    if config.WELCOME_CHANNEL_ID:
-        channel = guild.get_channel(config.WELCOME_CHANNEL_ID)
+def get_welcome_channel(guild: discord.Guild, guild_config=None):
+    channel_id = 0
+    if guild_config is not None:
+        channel_id = int(getattr(guild_config, "welcome_channel_id", 0) or 0)
+    else:
+        channel_id = int(getattr(config, "DEFAULT_WELCOME_CHANNEL_ID", 0) or 0)
+    if channel_id:
+        channel = guild.get_channel(channel_id)
         if isinstance(channel, discord.TextChannel):
             return channel
     if guild.system_channel:
@@ -55,8 +52,13 @@ def get_welcome_channel(guild: discord.Guild):
     return None
 
 
-def get_log_category(guild: discord.Guild):
-    category = guild.get_channel(config.LOG_CATEGORY_ID)
+def get_log_category(guild: discord.Guild, guild_config=None):
+    category_id = 0
+    if guild_config is not None:
+        category_id = int(getattr(guild_config, "log_category_id", 0) or 0)
+    else:
+        category_id = int(getattr(config, "DEFAULT_LOG_CATEGORY_ID", 0) or 0)
+    category = guild.get_channel(category_id) if category_id else None
     if isinstance(category, discord.CategoryChannel):
         return category
     return None
@@ -70,29 +72,56 @@ def get_inviter_text(inviter: discord.User | None):
     return inviter.mention
 
 
-def can_use_mod_commands(member: discord.Member) -> bool:
-    perms = member.guild_permissions
-    return perms.administrator or perms.moderate_members
+def is_admin(member: discord.Member, guild_config=None) -> bool:
+    return _is_admin(member, guild_config)
 
 
-def can_use_ban_command(member: discord.Member) -> bool:
-    perms = member.guild_permissions
-    return perms.administrator or perms.ban_members
+async def get_guild_config_for_interaction(interaction: discord.Interaction):
+    if interaction.guild is None:
+        return None
+    return await get_guild_config(interaction.guild.id)
 
 
-def can_use_kick_command(member: discord.Member) -> bool:
-    perms = member.guild_permissions
-    return perms.administrator or perms.kick_members
+async def ensure_module_enabled(
+    interaction: discord.Interaction, module_name: str, guild_config=None
+) -> bool:
+    if interaction.guild is None:
+        return True
+    if guild_config is None:
+        guild_config = await get_guild_config(interaction.guild.id)
+    if _module_enabled(guild_config, module_name):
+        return True
+    mark_skip_command_log(interaction)
+    content = f"Modulo {module_name} desativado."
+    if interaction.response.is_done():
+        await interaction.followup.send(content, ephemeral=True)
+    else:
+        await interaction.response.send_message(content, ephemeral=True)
+    return False
 
 
-def can_manage_channels(member: discord.Member) -> bool:
-    perms = member.guild_permissions
-    return perms.administrator or perms.manage_channels
+def can_use_mod_commands(member: discord.Member, guild_config=None) -> bool:
+    return _can_use_mod_commands(member, guild_config)
 
 
-def can_manage_roles(member: discord.Member) -> bool:
-    perms = member.guild_permissions
-    return perms.administrator or perms.manage_roles
+def can_use_ban_command(member: discord.Member, guild_config=None) -> bool:
+    return _can_use_ban_command(member, guild_config)
+
+
+def can_use_kick_command(member: discord.Member, guild_config=None) -> bool:
+    return _can_use_kick_command(member, guild_config)
+
+
+def can_manage_channels(member: discord.Member, guild_config=None) -> bool:
+    return _can_manage_channels(member, guild_config)
+
+
+def can_manage_roles(member: discord.Member, guild_config=None) -> bool:
+    return _can_manage_roles(member, guild_config)
+
+
+def can_manage_messages(member: discord.Member, guild_config=None) -> bool:
+    return _can_manage_messages(member, guild_config)
 
 
 def hierarchy_blocked(actor: discord.Member, target: discord.Member, bot_member: discord.Member):
@@ -258,7 +287,8 @@ async def _log_command_channel(
 
     if interaction.guild is None:
         return
-    channel = await ensure_log_channel(interaction.guild, LOGS_COMANDOS)
+    guild_config = await get_guild_config(interaction.guild.id)
+    channel = await ensure_log_channel(interaction.guild, LOGS_COMANDOS, guild_config=guild_config)
     if channel is None:
         return
     user = interaction.user.mention if interaction.user else "unknown"

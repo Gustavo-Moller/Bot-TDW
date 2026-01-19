@@ -4,7 +4,8 @@ import discord
 from discord import app_commands
 
 from app.bot_instance import bot
-from app.utils import command_logger, safe_defer
+from app.discord_helpers import ensure_command_channel
+from app.utils import command_logger, ensure_module_enabled, get_guild_config_for_interaction, safe_defer
 
 
 def _format_dt(value: datetime | None) -> str:
@@ -41,6 +42,11 @@ async def _get_banner_url(member: discord.Member) -> str | None:
 @app_commands.describe(usuario="Usuario opcional")
 @command_logger("perfil")
 async def perfil(interaction: discord.Interaction, usuario: discord.Member | None = None):
+    guild_config = await get_guild_config_for_interaction(interaction)
+    if not await ensure_module_enabled(interaction, "utilities", guild_config):
+        return
+    if not await ensure_command_channel(interaction, guild_config):
+        return
     await safe_defer(interaction)
     if interaction.guild is None:
         await interaction.followup.send("Comando disponivel apenas em servidor.", ephemeral=True)

@@ -7,6 +7,7 @@ import sys
 import config
 from app import db
 from app.bot_instance import bot
+from panel.app import start_panel
 
 import app.commands  # noqa: F401
 import app.events  # noqa: F401
@@ -100,6 +101,7 @@ def main() -> None:
     _configure_logging()
     if not config.TOKEN:
         raise RuntimeError("DISCORD_TOKEN not set")
+    start_panel()
     if config.DEBUG:
         pre_commands = sorted(cmd.name for cmd in bot.tree.get_commands())
         print(f"Comandos carregados (pre-sync): {', '.join(pre_commands) or 'nenhum'}")

@@ -5,13 +5,19 @@ from discord import app_commands
 
 from app import db
 from app.bot_instance import bot
-from app.utils import command_logger, safe_defer
+from app.discord_helpers import ensure_command_channel
+from app.utils import command_logger, ensure_module_enabled, get_guild_config_for_interaction, safe_defer
 
 
 @bot.tree.command(name="health", description="Verificar status e tempo de resposta")
 @app_commands.describe(usar_db="Testar acesso ao banco de dados")
 @command_logger("health")
 async def health(interaction: discord.Interaction, usar_db: bool = True):
+    guild_config = await get_guild_config_for_interaction(interaction)
+    if not await ensure_module_enabled(interaction, "utilities", guild_config):
+        return
+    if not await ensure_command_channel(interaction, guild_config):
+        return
     await safe_defer(interaction)
     start = time.perf_counter()
     db_ms = None

@@ -5,15 +5,13 @@ import discord
 
 import config
 from app.bot_instance import bot
+from db.repositories import get_guild_config
 
 _member_topic_last_update = {}
 _member_topic_tasks = {}
-_emoji_map_checked = False
-_emoji_map_valid = True
 
 
-def _validate_emoji_map() -> bool:
-    mapping = config.MEMBER_TOPIC_DIGIT_EMOJI_IDS
+def _validate_emoji_map(mapping: dict) -> bool:
     if not mapping:
         return False
     if any(d not in mapping for d in "0123456789"):
@@ -24,21 +22,21 @@ def _validate_emoji_map() -> bool:
     return True
 
 
-def _format_member_count(count: int) -> str:
-    global _emoji_map_checked, _emoji_map_valid
+def _format_member_count(count: int, guild_config) -> str:
     text = str(count)
-    if not config.MEMBER_TOPIC_USE_EMOJI:
+    use_emoji = bool(getattr(guild_config, "member_topic_use_emoji", True))
+    if not use_emoji:
         return text
-    if not _emoji_map_checked:
-        _emoji_map_valid = _validate_emoji_map()
-        _emoji_map_checked = True
-        if config.DEBUG and not _emoji_map_valid:
+    mapping = getattr(guild_config, "member_topic_digit_emoji_ids", None)
+    if not mapping:
+        mapping = getattr(config, "DEFAULT_MEMBER_TOPIC_DIGIT_EMOJI_IDS", {})
+    if not _validate_emoji_map(mapping):
+        if config.DEBUG:
             print("Mapa de emojis invalido; usando numeros simples no assunto.")
-    if not _emoji_map_valid:
         return text
     parts = []
     for ch in text:
-        emoji_id = config.MEMBER_TOPIC_DIGIT_EMOJI_IDS.get(ch)
+        emoji_id = mapping.get(ch)
         if emoji_id:
             emoji = bot.get_emoji(int(emoji_id))
             if emoji:
@@ -48,15 +46,18 @@ def _format_member_count(count: int) -> str:
     return "".join(parts)
 
 
-async def update_member_topic(guild: discord.Guild, force: bool = False):
-    if not config.MEMBER_TOPIC_CHANNEL_ID:
+async def update_member_topic(guild: discord.Guild, force: bool = False, guild_config=None):
+    if guild_config is None:
+        guild_config = await get_guild_config(guild.id)
+    channel_id = int(getattr(guild_config, "member_topic_channel_id", 0) or 0)
+    if not channel_id:
         return
-    channel = guild.get_channel(config.MEMBER_TOPIC_CHANNEL_ID)
+    channel = guild.get_channel(channel_id)
     if not isinstance(channel, discord.TextChannel):
         return
     now = time.monotonic()
     last = _member_topic_last_update.get(guild.id, 0.0)
-    cooldown = max(0, config.MEMBER_TOPIC_COOLDOWN_SECONDS)
+    cooldown = max(0, int(getattr(guild_config, "member_topic_cooldown_seconds", 0) or 0))
     if not force and cooldown and now - last < cooldown:
         remaining = cooldown - (now - last)
         task = _member_topic_tasks.get(guild.id)
@@ -64,8 +65,14 @@ async def update_member_topic(guild: discord.Guild, force: bool = False):
             _member_topic_tasks[guild.id] = asyncio.create_task(_delayed_member_topic_update(guild, remaining))
         return
     count = guild.member_count or 0
-    count_text = _format_member_count(count)
-    topic = config.MEMBER_TOPIC_TEMPLATE.format(count=count_text)
+    count_text = _format_member_count(count, guild_config)
+    template = str(getattr(guild_config, "member_topic_template", "") or "").strip()
+    if not template:
+        template = str(getattr(config, "DEFAULT_MEMBER_TOPIC_TEMPLATE", "MEMBROS TDW: {count}") or "")
+    try:
+        topic = template.format(count=count_text)
+    except Exception:
+        topic = f"MEMBROS TDW: {count_text}"
     try:
         if channel.topic != topic:
             await channel.edit(topic=topic, reason="Atualizar contador de membros")

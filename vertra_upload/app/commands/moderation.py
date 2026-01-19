@@ -13,10 +13,13 @@ from app.utils import (
     can_use_ban_command,
     can_use_kick_command,
     can_manage_channels,
+    can_manage_messages,
     can_manage_roles,
     can_use_mod_commands,
     CommandLogError,
     command_logger,
+    ensure_module_enabled,
+    get_guild_config_for_interaction,
     hierarchy_blocked,
     mark_skip_command_log,
     parse_duration_to_seconds,
@@ -52,8 +55,52 @@ def _build_embed(title: str, color: discord.Color, fields: list[tuple[str, str]]
     return embed
 
 
-async def _ensure_mod_access(interaction: discord.Interaction, target: discord.Member) -> bool:
-    if not can_use_mod_commands(interaction.user):
+def _get_muted_role_id(guild_config) -> int:
+    if guild_config is not None:
+        role_id = int(getattr(guild_config, "muted_role_id", 0) or 0)
+        if role_id:
+            return role_id
+    return int(getattr(config, "DEFAULT_MUTED_ROLE_ID", 0) or 0)
+
+
+def _get_castigo_role_id(guild_config) -> int:
+    if guild_config is not None:
+        role_id = int(getattr(guild_config, "castigo_role_id", 0) or 0)
+        if role_id:
+            return role_id
+    return int(getattr(config, "DEFAULT_CASTIGO_ROLE_ID", 0) or 0)
+
+
+def _get_muted_role_name(guild_config) -> str:
+    name = str(getattr(guild_config, "muted_role_name", "") or "").strip() if guild_config else ""
+    if name:
+        return name
+    return str(getattr(config, "DEFAULT_MUTED_ROLE_NAME", "mutadokkkj") or "mutadokkkj")
+
+
+def _get_castigo_role_name(guild_config) -> str:
+    name = str(getattr(guild_config, "castigo_role_name", "") or "").strip() if guild_config else ""
+    if name:
+        return name
+    return str(getattr(config, "DEFAULT_CASTIGO_ROLE_NAME", "Castigo") or "Castigo")
+
+
+def _get_clear_settings(guild_config) -> tuple[int, int, int]:
+    default_limit = int(getattr(config, "DEFAULT_CLEAR_PURGE_LIMIT", 0) or 0)
+    default_batch_size = int(getattr(config, "DEFAULT_CLEAR_PURGE_BATCH_SIZE", 30) or 30)
+    default_delay = int(getattr(config, "DEFAULT_CLEAR_PURGE_BATCH_DELAY_SECONDS", 2) or 2)
+    limit = int(getattr(guild_config, "clear_purge_limit", default_limit) or default_limit)
+    batch_size = int(getattr(guild_config, "clear_purge_batch_size", default_batch_size) or default_batch_size)
+    delay_seconds = int(
+        getattr(guild_config, "clear_purge_batch_delay_seconds", default_delay) or default_delay
+    )
+    return max(0, limit), max(1, batch_size), max(0, delay_seconds)
+
+
+async def _ensure_mod_access(
+    interaction: discord.Interaction, target: discord.Member, guild_config
+) -> bool:
+    if not can_use_mod_commands(interaction.user, guild_config):
         await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
         return False
     bot_member = interaction.guild.me
@@ -63,8 +110,10 @@ async def _ensure_mod_access(interaction: discord.Interaction, target: discord.M
     return True
 
 
-async def _ensure_ban_access(interaction: discord.Interaction, target: discord.Member) -> bool:
-    if not can_use_ban_command(interaction.user):
+async def _ensure_ban_access(
+    interaction: discord.Interaction, target: discord.Member, guild_config
+) -> bool:
+    if not can_use_ban_command(interaction.user, guild_config):
         await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
         return False
     bot_member = interaction.guild.me
@@ -74,8 +123,10 @@ async def _ensure_ban_access(interaction: discord.Interaction, target: discord.M
     return True
 
 
-async def _ensure_kick_access(interaction: discord.Interaction, target: discord.Member) -> bool:
-    if not can_use_kick_command(interaction.user):
+async def _ensure_kick_access(
+    interaction: discord.Interaction, target: discord.Member, guild_config
+) -> bool:
+    if not can_use_kick_command(interaction.user, guild_config):
         await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
         return False
     bot_member = interaction.guild.me
@@ -85,24 +136,24 @@ async def _ensure_kick_access(interaction: discord.Interaction, target: discord.
     return True
 
 
-async def _ensure_unban_access(interaction: discord.Interaction) -> bool:
-    if not can_use_ban_command(interaction.user):
+async def _ensure_unban_access(interaction: discord.Interaction, guild_config) -> bool:
+    if not can_use_ban_command(interaction.user, guild_config):
         await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
         return False
     return True
 
 
-async def _ensure_lock_access(interaction: discord.Interaction) -> bool:
-    if not can_manage_channels(interaction.user):
+async def _ensure_lock_access(interaction: discord.Interaction, guild_config) -> bool:
+    if not can_manage_channels(interaction.user, guild_config):
         await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
         return False
     return True
 
 
 async def _ensure_role_access(
-    interaction: discord.Interaction, target: discord.Member, role: discord.Role
+    interaction: discord.Interaction, target: discord.Member, role: discord.Role, guild_config
 ) -> bool:
-    if not can_manage_roles(interaction.user):
+    if not can_manage_roles(interaction.user, guild_config):
         await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
         return False
     bot_member = interaction.guild.me
@@ -228,9 +279,12 @@ def _get_voice_channel(
 async def castigo(
     interaction: discord.Interaction, usuario: discord.Member, tempo: str | None = None, motivo: str = ""
 ):
-    if not await ensure_command_channel(interaction):
+    guild_config = await get_guild_config_for_interaction(interaction)
+    if not await ensure_module_enabled(interaction, "moderation", guild_config):
         return
-    if not await _ensure_mod_access(interaction, usuario):
+    if not await ensure_command_channel(interaction, guild_config):
+        return
+    if not await _ensure_mod_access(interaction, usuario, guild_config):
         return
     reason = motivo.strip()
     if not reason:
@@ -238,8 +292,9 @@ async def castigo(
         raise CommandLogError("Motivo obrigatorio.")
     await safe_defer(interaction)
 
+    castigo_role_id = _get_castigo_role_id(guild_config)
     role = await ensure_punishment_role(
-        interaction.guild, config.CASTIGO_ROLE_NAME, config.CASTIGO_ROLE_ID, "castigo"
+        interaction.guild, _get_castigo_role_name(guild_config), castigo_role_id, "castigo"
     )
     if role in usuario.roles:
         await interaction.followup.send("Este usuario ja esta em castigo.", ephemeral=True)
@@ -281,6 +336,7 @@ async def castigo(
         "Castigo aplicado",
         discord.Color.orange(),
         f"{usuario.mention} castigado por {interaction.user.mention}\nMotivo: {reason}",
+        guild_config=guild_config,
     )
 
 
@@ -290,9 +346,12 @@ async def castigo(
 async def mutar(
     interaction: discord.Interaction, usuario: discord.Member, tempo: str | None = None, motivo: str = ""
 ):
-    if not await ensure_command_channel(interaction):
+    guild_config = await get_guild_config_for_interaction(interaction)
+    if not await ensure_module_enabled(interaction, "moderation", guild_config):
         return
-    if not await _ensure_mod_access(interaction, usuario):
+    if not await ensure_command_channel(interaction, guild_config):
+        return
+    if not await _ensure_mod_access(interaction, usuario, guild_config):
         return
     reason = motivo.strip()
     if not reason:
@@ -300,8 +359,9 @@ async def mutar(
         raise CommandLogError("Motivo obrigatorio.")
     await safe_defer(interaction)
 
+    muted_role_id = _get_muted_role_id(guild_config)
     role = await ensure_punishment_role(
-        interaction.guild, config.MUTADO_ROLE_NAME, config.MUTADO_ROLE_ID, "mutado"
+        interaction.guild, _get_muted_role_name(guild_config), muted_role_id, "mutado"
     )
     if role not in usuario.roles:
         reason = motivo.strip()
@@ -340,6 +400,7 @@ async def mutar(
             "Mute aplicado",
             discord.Color.orange(),
             f"{usuario.mention} mutado por {interaction.user.mention}\nMotivo: {reason}",
+            guild_config=guild_config,
         )
         return
 
@@ -350,17 +411,22 @@ async def mutar(
 @app_commands.describe(usuario="Usuario a ser desmutado", motivo="Motivo")
 @command_logger("unmute")
 async def unmute(interaction: discord.Interaction, usuario: discord.Member, motivo: str | None = None):
-    if not await ensure_command_channel(interaction):
+    guild_config = await get_guild_config_for_interaction(interaction)
+    if not await ensure_module_enabled(interaction, "moderation", guild_config):
         return
-    if not await _ensure_mod_access(interaction, usuario):
+    if not await ensure_command_channel(interaction, guild_config):
+        return
+    if not await _ensure_mod_access(interaction, usuario, guild_config):
         return
     await safe_defer(interaction)
 
+    castigo_role_id = _get_castigo_role_id(guild_config)
     role_castigo = await ensure_punishment_role(
-        interaction.guild, config.CASTIGO_ROLE_NAME, config.CASTIGO_ROLE_ID, "castigo"
+        interaction.guild, _get_castigo_role_name(guild_config), castigo_role_id, "castigo"
     )
+    muted_role_id = _get_muted_role_id(guild_config)
     role_mutado = await ensure_punishment_role(
-        interaction.guild, config.MUTADO_ROLE_NAME, config.MUTADO_ROLE_ID, "mutado"
+        interaction.guild, _get_muted_role_name(guild_config), muted_role_id, "mutado"
     )
     removed_roles = []
     reason = motivo or "Sem motivo"
@@ -395,6 +461,7 @@ async def unmute(interaction: discord.Interaction, usuario: discord.Member, moti
         "Punicao removida",
         discord.Color.green(),
         f"{usuario.mention} despunido por {interaction.user.mention}\nMotivo: {reason}",
+        guild_config=guild_config,
     )
 
 
@@ -402,9 +469,12 @@ async def unmute(interaction: discord.Interaction, usuario: discord.Member, moti
 @app_commands.describe(usuario="Usuario a ser expulso", motivo="Motivo")
 @command_logger("kick")
 async def kick(interaction: discord.Interaction, usuario: discord.Member, motivo: str = ""):
-    if not await ensure_command_channel(interaction):
+    guild_config = await get_guild_config_for_interaction(interaction)
+    if not await ensure_module_enabled(interaction, "moderation", guild_config):
         return
-    if not await _ensure_kick_access(interaction, usuario):
+    if not await ensure_command_channel(interaction, guild_config):
+        return
+    if not await _ensure_kick_access(interaction, usuario, guild_config):
         return
     reason = motivo.strip()
     if not reason:
@@ -436,6 +506,7 @@ async def kick(interaction: discord.Interaction, usuario: discord.Member, motivo
         "Kick aplicado",
         discord.Color.orange(),
         f"{usuario.mention} expulso por {interaction.user.mention}\nMotivo: {reason}",
+        guild_config=guild_config,
     )
 
 
@@ -449,7 +520,10 @@ async def addcargo(
     cargo: str,
     motivo: str | None = None,
 ):
-    if not await ensure_command_channel(interaction):
+    guild_config = await get_guild_config_for_interaction(interaction)
+    if not await ensure_module_enabled(interaction, "moderation", guild_config):
+        return
+    if not await ensure_command_channel(interaction, guild_config):
         return
     if interaction.guild is None:
         await _send_ephemeral(interaction, "Comando disponivel apenas em servidor.")
@@ -458,7 +532,7 @@ async def addcargo(
     if role is None:
         await _send_ephemeral(interaction, "Cargo invalido.")
         return
-    if not await _ensure_role_access(interaction, usuario, role):
+    if not await _ensure_role_access(interaction, usuario, role, guild_config):
         return
     if role in usuario.roles:
         await _send_ephemeral(interaction, "Este usuario ja possui este cargo.")
@@ -486,7 +560,7 @@ async def addcargo(
     )
     await interaction.followup.send(embed=embed)
 
-    log_channel = await ensure_log_channel(interaction.guild, LOGS_CARGOS)
+    log_channel = await ensure_log_channel(interaction.guild, LOGS_CARGOS, guild_config=guild_config)
     if log_channel:
         await log_channel.send(embed=embed)
 
@@ -501,7 +575,10 @@ async def removercargo(
     cargo: str,
     motivo: str | None = None,
 ):
-    if not await ensure_command_channel(interaction):
+    guild_config = await get_guild_config_for_interaction(interaction)
+    if not await ensure_module_enabled(interaction, "moderation", guild_config):
+        return
+    if not await ensure_command_channel(interaction, guild_config):
         return
     if interaction.guild is None:
         await _send_ephemeral(interaction, "Comando disponivel apenas em servidor.")
@@ -510,7 +587,7 @@ async def removercargo(
     if role is None:
         await _send_ephemeral(interaction, "Cargo invalido.")
         return
-    if not await _ensure_role_access(interaction, usuario, role):
+    if not await _ensure_role_access(interaction, usuario, role, guild_config):
         return
     if role not in usuario.roles:
         await _send_ephemeral(interaction, "Este usuario nao possui este cargo.")
@@ -538,7 +615,7 @@ async def removercargo(
     )
     await interaction.followup.send(embed=embed)
 
-    log_channel = await ensure_log_channel(interaction.guild, LOGS_CARGOS)
+    log_channel = await ensure_log_channel(interaction.guild, LOGS_CARGOS, guild_config=guild_config)
     if log_channel:
         await log_channel.send(embed=embed)
 
@@ -550,9 +627,12 @@ async def lock(
     interaction: discord.Interaction,
     canal: discord.VoiceChannel | discord.StageChannel | None = None,
 ):
-    if not await ensure_command_channel(interaction):
+    guild_config = await get_guild_config_for_interaction(interaction)
+    if not await ensure_module_enabled(interaction, "moderation", guild_config):
         return
-    if not await _ensure_lock_access(interaction):
+    if not await ensure_command_channel(interaction, guild_config):
+        return
+    if not await _ensure_lock_access(interaction, guild_config):
         return
     channel = _get_voice_channel(interaction, canal)
     if channel is None:
@@ -587,7 +667,7 @@ async def lock(
     )
     await _send_ephemeral_embed(interaction, embed)
 
-    log_channel = await ensure_log_channel(interaction.guild, LOGS_CANAIS)
+    log_channel = await ensure_log_channel(interaction.guild, LOGS_CANAIS, guild_config=guild_config)
     if log_channel:
         await log_channel.send(embed=embed)
 
@@ -599,9 +679,12 @@ async def unlok(
     interaction: discord.Interaction,
     canal: discord.VoiceChannel | discord.StageChannel | None = None,
 ):
-    if not await ensure_command_channel(interaction):
+    guild_config = await get_guild_config_for_interaction(interaction)
+    if not await ensure_module_enabled(interaction, "moderation", guild_config):
         return
-    if not await _ensure_lock_access(interaction):
+    if not await ensure_command_channel(interaction, guild_config):
+        return
+    if not await _ensure_lock_access(interaction, guild_config):
         return
     channel = _get_voice_channel(interaction, canal)
     if channel is None:
@@ -636,7 +719,7 @@ async def unlok(
     )
     await _send_ephemeral_embed(interaction, embed)
 
-    log_channel = await ensure_log_channel(interaction.guild, LOGS_CANAIS)
+    log_channel = await ensure_log_channel(interaction.guild, LOGS_CANAIS, guild_config=guild_config)
     if log_channel:
         await log_channel.send(embed=embed)
 
@@ -650,9 +733,12 @@ async def ban(
     motivo: str = "",
     apagar_mensagens: app_commands.Range[int, 0, 7] = 0,
 ):
-    if not await ensure_command_channel(interaction):
+    guild_config = await get_guild_config_for_interaction(interaction)
+    if not await ensure_module_enabled(interaction, "moderation", guild_config):
         return
-    if not await _ensure_ban_access(interaction, usuario):
+    if not await ensure_command_channel(interaction, guild_config):
+        return
+    if not await _ensure_ban_access(interaction, usuario, guild_config):
         return
     reason = motivo.strip()
     if not reason:
@@ -679,6 +765,7 @@ async def ban(
         "Ban aplicado",
         discord.Color.red(),
         f"{usuario.mention} banido por {interaction.user.mention}\nMotivo: {reason}",
+        guild_config=guild_config,
     )
 
 
@@ -690,9 +777,12 @@ async def unban(
     usuario_id: str,
     motivo: str = "",
 ):
-    if not await ensure_command_channel(interaction):
+    guild_config = await get_guild_config_for_interaction(interaction)
+    if not await ensure_module_enabled(interaction, "moderation", guild_config):
         return
-    if not await _ensure_unban_access(interaction):
+    if not await ensure_command_channel(interaction, guild_config):
+        return
+    if not await _ensure_unban_access(interaction, guild_config):
         return
     reason = motivo.strip()
     if not reason:
@@ -740,6 +830,7 @@ async def unban(
         "Unban aplicado",
         discord.Color.green(),
         f"{ban_entry.user.mention} desbanido por {interaction.user.mention}\nMotivo: {reason}",
+        guild_config=guild_config,
     )
 
 
@@ -747,25 +838,35 @@ async def unban(
 @app_commands.describe(quantidade="Quantidade de mensagens (1-200)")
 @command_logger("limpar")
 async def limpar(interaction: discord.Interaction, quantidade: app_commands.Range[int, 1, 200]):
+    guild_config = await get_guild_config_for_interaction(interaction)
+    if not await ensure_module_enabled(interaction, "moderation", guild_config):
+        return
+    if not await ensure_command_channel(interaction, guild_config):
+        return
     if not interaction.response.is_done():
         try:
             await interaction.response.defer(ephemeral=True)
         except (discord.NotFound, discord.HTTPException):
             pass
-    perms = interaction.user.guild_permissions
-    if not (perms.administrator or perms.manage_messages):
+    if not can_manage_messages(interaction.user, guild_config):
         await interaction.followup.send("Sem permissao para limpar mensagens.", ephemeral=True)
+        return
+    limit, batch_size, delay_seconds = _get_clear_settings(guild_config)
+    if limit and quantidade > limit:
+        await interaction.followup.send(
+            f"Limite maximo por operacao: {limit} mensagens.", ephemeral=True
+        )
         return
     remaining = quantidade
     total_deleted = 0
     try:
         while remaining > 0:
-            batch_size = min(remaining, config.CLEAR_PURGE_BATCH_SIZE)
+            batch_size = min(remaining, batch_size)
             deleted = await interaction.channel.purge(limit=batch_size)
             total_deleted += len(deleted)
             remaining -= batch_size
             if remaining > 0:
-                await asyncio.sleep(config.CLEAR_PURGE_BATCH_DELAY_SECONDS)
+                await asyncio.sleep(delay_seconds)
     except discord.Forbidden:
         await interaction.followup.send("Sem permissao para apagar mensagens neste canal.", ephemeral=True)
         return
@@ -778,17 +879,21 @@ async def limpar(interaction: discord.Interaction, quantidade: app_commands.Rang
 @bot.tree.command(name="limparall", description="Limpar todas as mensagens do canal")
 @command_logger("limparall")
 async def limparall(interaction: discord.Interaction):
+    guild_config = await get_guild_config_for_interaction(interaction)
+    if not await ensure_module_enabled(interaction, "moderation", guild_config):
+        return
+    if not await ensure_command_channel(interaction, guild_config):
+        return
     if not interaction.response.is_done():
         try:
             await interaction.response.defer(ephemeral=True)
         except (discord.NotFound, discord.HTTPException):
             pass
-    perms = interaction.user.guild_permissions
-    if not (perms.administrator or perms.manage_messages):
+    if not can_manage_messages(interaction.user, guild_config):
         await interaction.followup.send("Sem permissao para limpar mensagens.", ephemeral=True)
         return
-    batch_size = config.CLEAR_PURGE_BATCH_SIZE
-    delay_seconds = max(1, int(config.CLEAR_PURGE_BATCH_DELAY_SECONDS))
+    _, batch_size, delay_seconds = _get_clear_settings(guild_config)
+    delay_seconds = max(1, int(delay_seconds))
     total_deleted = 0
     try:
         while True:
@@ -822,8 +927,12 @@ async def purge(
     quantidade: app_commands.Range[int, 1, 10000] | None = None,
     dias: app_commands.Range[int, 1, 30] | None = None,
 ):
-    perms = interaction.user.guild_permissions
-    if not (perms.administrator or perms.manage_messages):
+    guild_config = await get_guild_config_for_interaction(interaction)
+    if not await ensure_module_enabled(interaction, "moderation", guild_config):
+        return
+    if not await ensure_command_channel(interaction, guild_config):
+        return
+    if not can_manage_messages(interaction.user, guild_config):
         await _send_ephemeral(interaction, "Sem permissao para limpar mensagens.")
         return
     if not isinstance(interaction.channel, (discord.TextChannel, discord.Thread)):
@@ -912,7 +1021,12 @@ async def purge(
 @app_commands.describe(motivo="Motivo opcional")
 @command_logger("nuke")
 async def nuke(interaction: discord.Interaction, motivo: str | None = None):
-    if not await _ensure_lock_access(interaction):
+    guild_config = await get_guild_config_for_interaction(interaction)
+    if not await ensure_module_enabled(interaction, "moderation", guild_config):
+        return
+    if not await ensure_command_channel(interaction, guild_config):
+        return
+    if not await _ensure_lock_access(interaction, guild_config):
         return
     if interaction.guild is None or not isinstance(interaction.channel, discord.TextChannel):
         await _send_ephemeral(interaction, "Comando disponivel apenas em canais de texto.")

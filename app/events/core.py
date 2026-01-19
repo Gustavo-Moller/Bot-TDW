@@ -11,6 +11,7 @@ from app.events.member_topic import update_member_topic
 from app.voice.time import seed_voice_sessions
 from app.events.members import warm_invites_cache
 from app.utils import set_voice_mute
+from db.repositories import get_guild_config
 
 _synced = False
 _mute_task_started = False
@@ -26,11 +27,28 @@ async def _mute_watcher():
             if guild is None:
                 await db.delete_mute(guild_id, user_id)
                 continue
+            guild_config = await get_guild_config(guild.id)
+            default_castigo_id = int(getattr(config, "DEFAULT_CASTIGO_ROLE_ID", 0) or 0)
+            default_muted_id = int(getattr(config, "DEFAULT_MUTED_ROLE_ID", 0) or 0)
+            default_castigo_name = str(getattr(config, "DEFAULT_CASTIGO_ROLE_NAME", "Castigo") or "Castigo")
+            default_muted_name = str(getattr(config, "DEFAULT_MUTED_ROLE_NAME", "mutadokkkj") or "mutadokkkj")
+            castigo_role_id = (
+                int(getattr(guild_config, "castigo_role_id", 0) or 0) or default_castigo_id
+            )
+            castigo_role_name = (
+                str(getattr(guild_config, "castigo_role_name", "") or "").strip() or default_castigo_name
+            )
             role_castigo = await ensure_punishment_role(
-                guild, config.CASTIGO_ROLE_NAME, config.CASTIGO_ROLE_ID, "castigo"
+                guild, castigo_role_name, castigo_role_id, "castigo"
+            )
+            muted_role_id = (
+                int(getattr(guild_config, "muted_role_id", 0) or 0) or default_muted_id
+            )
+            muted_role_name = (
+                str(getattr(guild_config, "muted_role_name", "") or "").strip() or default_muted_name
             )
             role_mutado = await ensure_punishment_role(
-                guild, config.MUTADO_ROLE_NAME, config.MUTADO_ROLE_ID, "mutado"
+                guild, muted_role_name, muted_role_id, "mutado"
             )
             role = role_castigo if role_type == "castigo" else role_mutado
             member = guild.get_member(int(user_id))
@@ -72,7 +90,8 @@ async def on_ready():
                 scope = f"guild={config.GUILD_ID}" if config.GUILD_ID else "global"
                 print(f"Comandos registrados ({scope}): {', '.join(command_names) or 'nenhum'}")
     for guild in bot.guilds:
-        await update_member_topic(guild)
+        guild_config = await get_guild_config(guild.id)
+        await update_member_topic(guild, guild_config=guild_config)
     await seed_voice_sessions(list(bot.guilds))
     if not _mute_task_started:
         bot.loop.create_task(_mute_watcher())
