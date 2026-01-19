@@ -11,6 +11,58 @@ EXCLUDE_EXTENSIONS = {".pyc"}
 EXCLUDE_NAMES = {".DS_Store", ".env", "config_local.py", "token_local.txt"}
 
 
+def _search_upwards(start_dir: str, filename: str) -> str | None:
+    current = os.path.abspath(start_dir)
+    while True:
+        candidate = os.path.join(current, filename)
+        if os.path.isfile(candidate):
+            return candidate
+        parent = os.path.dirname(current)
+        if parent == current:
+            return None
+        current = parent
+
+
+def _find_dotenv() -> str | None:
+    for start_dir in {os.getcwd(), os.path.dirname(os.path.abspath(__file__))}:
+        path = _search_upwards(start_dir, ".env")
+        if path:
+            return path
+    return None
+
+
+def _load_dotenv_fallback(path: str) -> None:
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            for raw_line in handle:
+                line = raw_line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if line.startswith("export "):
+                    line = line[7:].strip()
+                if "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                key = key.strip()
+                value = value.strip().strip('"').strip("'")
+                if key and key not in os.environ:
+                    os.environ[key] = value
+    except OSError:
+        return
+
+
+def _load_dotenv() -> None:
+    path = _find_dotenv()
+    if not path:
+        return
+    try:
+        from dotenv import load_dotenv
+    except Exception:
+        _load_dotenv_fallback(path)
+        return
+    load_dotenv(path, override=False)
+
+
 def _should_include_file(name: str) -> bool:
     if name in EXCLUDE_NAMES:
         return False
@@ -95,6 +147,7 @@ def _encode_multipart(fields: dict[str, str], file_field: str, filename: str, da
 
 
 def main() -> int:
+    _load_dotenv()
     parser = argparse.ArgumentParser(description="Deploy zip commit to Vertra Cloud via API")
     parser.add_argument("--base", default="vertra_upload", help="Base directory to zip")
     parser.add_argument(
