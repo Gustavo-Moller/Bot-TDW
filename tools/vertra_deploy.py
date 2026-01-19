@@ -56,6 +56,7 @@ def _request(method: str, url: str, headers: dict[str, str], data: bytes | None)
     request = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
         with urllib.request.urlopen(request, timeout=30) as resp:
+            status_code = resp.status
             body = resp.read().decode("utf-8", errors="replace")
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")
@@ -63,11 +64,15 @@ def _request(method: str, url: str, headers: dict[str, str], data: bytes | None)
     except urllib.error.URLError as exc:
         raise RuntimeError(f"{method} {url} failed: {exc}") from exc
     if not body:
-        return {}
+        return {"_http_status": status_code, "raw": ""}
     try:
-        return json.loads(body)
+        payload = json.loads(body)
+        if isinstance(payload, dict):
+            payload["_http_status"] = status_code
+            return payload
+        return {"_http_status": status_code, "raw": payload}
     except json.JSONDecodeError:
-        return {"raw": body}
+        return {"_http_status": status_code, "raw": body}
 
 
 def _encode_multipart(fields: dict[str, str], file_field: str, filename: str, data: bytes) -> tuple[str, bytes]:
@@ -102,6 +107,11 @@ def main() -> int:
     parser.add_argument("--app-id", default=os.getenv("VERTRA_APP_ID", ""), help="Vertra app id")
     parser.add_argument("--api-key", default=os.getenv("VERTRA_API_KEY", ""), help="Vertra API key")
     parser.add_argument("--api-base", default=os.getenv("VERTRA_API_BASE", "https://api.vertracloud.app"))
+    parser.add_argument(
+        "--commit-path",
+        default=os.getenv("VERTRA_COMMIT_PATH", "/v1/apps/{id}/commits"),
+        help="Commit endpoint path (supports {id} or {app_id})",
+    )
     parser.add_argument("--message", default=os.getenv("VERTRA_COMMIT_MESSAGE", ""), help="Commit message")
     parser.add_argument("--version", default=os.getenv("VERTRA_COMMIT_VERSION", ""), help="Commit version")
     parser.add_argument(
@@ -110,6 +120,12 @@ def main() -> int:
         help="Commit version increment",
     )
     parser.add_argument("--no-restart", action="store_true", help="Skip restart after commit")
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Print response details",
+        default=_env_bool("VERTRA_VERBOSE", False),
+    )
     args = parser.parse_args()
 
     if not args.app_id:
@@ -149,9 +165,23 @@ def main() -> int:
     api_base = args.api_base.rstrip("/")
     boundary, body = _encode_multipart(fields, "file", os.path.basename(zip_path), zip_data)
     headers = _build_headers(args.api_key, f"multipart/form-data; boundary={boundary}")
-    commit_url = f"{api_base}/v1/apps/{args.app_id}/commit?restart={restart_value}"
+    commit_path = args.commit_path
+    if commit_path.startswith("http"):
+        commit_url = commit_path
+    else:
+        commit_path = commit_path.lstrip("/")
+        commit_url = f"{api_base}/{commit_path}"
+    commit_url = commit_url.replace("{id}", args.app_id).replace("{app_id}", args.app_id)
+    if "restart=" not in commit_url:
+        join_char = "&" if "?" in commit_url else "?"
+        commit_url = f"{commit_url}{join_char}restart={restart_value}"
     response = _request("POST", commit_url, headers, body)
-    status = response.get("status", "unknown")
+    status = response.get("status") or "unknown"
+    http_status = response.get("_http_status")
+    if status == "unknown" and isinstance(http_status, int) and 200 <= http_status < 300:
+        status = "success"
+    if args.verbose:
+        print(json.dumps(response, indent=2, ensure_ascii=False))
     print(f"Commit upload: {status}")
 
     return 0
