@@ -62,6 +62,7 @@ def _env_csv_strings(name: str, default: list[str]) -> list[str]:
 
 
 TOKEN = os.getenv("DISCORD_TOKEN", "")
+DISABLE_LOCK = _env_bool("DISABLE_LOCK", False)
 PANEL_SECRET = os.getenv("PANEL_SECRET", "")
 PANEL_HOST = os.getenv("PANEL_HOST") or os.getenv("HOST", "127.0.0.1")
 PANEL_PORT = _env_int("PANEL_PORT", _env_int("PORT", 8000))

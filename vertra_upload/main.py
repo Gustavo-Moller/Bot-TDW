@@ -87,15 +87,22 @@ def _acquire_lock(lock_path: str, lock_hint: str) -> None:
 def main() -> None:
     lock_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "bot.lock")
     lock_hint = os.path.join("data", "bot.lock")
-    _acquire_lock(lock_path, lock_hint)
-
-    def _release_lock():
+    if config.DISABLE_LOCK:
         try:
-            os.remove(lock_path)
+            if os.path.exists(lock_path):
+                os.remove(lock_path)
         except OSError:
             pass
+    else:
+        _acquire_lock(lock_path, lock_hint)
 
-    atexit.register(_release_lock)
+        def _release_lock():
+            try:
+                os.remove(lock_path)
+            except OSError:
+                pass
+
+        atexit.register(_release_lock)
     db.init_db()
     _configure_logging()
     if not config.TOKEN:
