@@ -2,7 +2,6 @@ import asyncio
 import re
 import time
 from collections import deque
-from datetime import timedelta
 
 import discord
 
@@ -34,6 +33,16 @@ _INSTA_REACTION_ATTEMPTS: dict[int, float] = {}
 _INSTA_REACTION_UNAVAILABLE: set[int] = set()
 _SPAM_BUCKETS: dict[tuple[int, int], deque[float]] = {}
 _SPAM_LAST_ACTION: dict[tuple[int, int], float] = {}
+_TEXT_MUTE_EXPIRY: dict[tuple[int, int, int], float] = {}
+_TEXT_MUTE_STATE: dict[tuple[int, int, int], dict[str, object]] = {}
+_TEXT_MUTE_TASKS: dict[tuple[int, int, int], asyncio.Task] = {}
+_TEXT_MUTE_ATTRS = (
+    "send_messages",
+    "add_reactions",
+    "create_public_threads",
+    "create_private_threads",
+    "send_messages_in_threads",
+)
 
 
 def _truncate(text: str, limit: int = 1000) -> str:
@@ -80,6 +89,90 @@ def _get_config_value(guild_config, name: str, default):
     if value is None:
         return default
     return value
+
+
+def _resolve_text_channel(channel: discord.abc.GuildChannel | None):
+    if isinstance(channel, discord.Thread):
+        parent = channel.parent
+        if isinstance(parent, discord.TextChannel):
+            return parent
+        return None
+    if isinstance(channel, discord.TextChannel):
+        return channel
+    return None
+
+
+async def _text_mute_watcher(guild_id: int, channel_id: int, member_id: int):
+    key = (guild_id, channel_id, member_id)
+    try:
+        while True:
+            expiry = _TEXT_MUTE_EXPIRY.get(key)
+            if not expiry:
+                return
+            wait = expiry - time.monotonic()
+            if wait > 0:
+                await asyncio.sleep(min(wait, 5))
+                continue
+            break
+        guild = bot.get_guild(guild_id)
+        if guild is None:
+            return
+        channel = guild.get_channel(channel_id)
+        if not isinstance(channel, discord.TextChannel):
+            return
+        member = guild.get_member(member_id)
+        if member is None:
+            return
+        prev = _TEXT_MUTE_STATE.pop(key, {})
+        overwrite = channel.overwrites_for(member)
+        changed = False
+        for attr, old_value in prev.items():
+            if hasattr(overwrite, attr) and getattr(overwrite, attr) is False:
+                setattr(overwrite, attr, old_value)
+                changed = True
+        if changed:
+            await channel.set_permissions(member, overwrite=overwrite, reason="Anti-spam expirado")
+    finally:
+        _TEXT_MUTE_EXPIRY.pop(key, None)
+        _TEXT_MUTE_TASKS.pop(key, None)
+
+
+async def _apply_text_mute(message: discord.Message, minutes: int) -> bool:
+    if minutes <= 0:
+        return False
+    channel = _resolve_text_channel(message.channel)
+    if channel is None or message.guild is None:
+        return False
+    me = message.guild.me
+    if me is None:
+        return False
+    perms = channel.permissions_for(me)
+    if not (perms.manage_channels or perms.administrator):
+        return False
+
+    key = (message.guild.id, channel.id, message.author.id)
+    now = time.monotonic()
+    duration = max(1, int(minutes)) * 60
+    current_expiry = _TEXT_MUTE_EXPIRY.get(key, 0.0)
+    _TEXT_MUTE_EXPIRY[key] = max(current_expiry, now) + duration
+
+    if key in _TEXT_MUTE_STATE:
+        return True
+    overwrite = channel.overwrites_for(message.author)
+    prev = {attr: getattr(overwrite, attr) for attr in _TEXT_MUTE_ATTRS if hasattr(overwrite, attr)}
+    _TEXT_MUTE_STATE[key] = prev
+    for attr in prev:
+        setattr(overwrite, attr, False)
+    try:
+        await channel.set_permissions(message.author, overwrite=overwrite, reason="Anti-spam (texto)")
+    except (discord.Forbidden, discord.HTTPException):
+        _TEXT_MUTE_STATE.pop(key, None)
+        return False
+    if key not in _TEXT_MUTE_TASKS:
+        _TEXT_MUTE_TASKS[key] = asyncio.create_task(
+            _text_mute_watcher(message.guild.id, channel.id, message.author.id)
+        )
+    return True
 
 
 async def _handle_anti_spam(message: discord.Message, guild_config) -> bool:
@@ -144,12 +237,7 @@ async def _handle_anti_spam(message: discord.Message, guild_config) -> bool:
         except (discord.Forbidden, discord.HTTPException):
             pass
 
-    if timeout_minutes > 0 and message.guild.me and message.guild.me.guild_permissions.moderate_members:
-        try:
-            duration = timedelta(minutes=timeout_minutes)
-            await message.author.timeout(duration, reason="Anti-spam")
-        except (discord.Forbidden, discord.HTTPException):
-            pass
+    muted = await _apply_text_mute(message, timeout_minutes)
 
     if log_enabled:
         title = "Anti-spam acionado"
@@ -157,7 +245,8 @@ async def _handle_anti_spam(message: discord.Message, guild_config) -> bool:
             f"{message.author.mention} ({user_tag(message.author)})\n"
             f"Canal: {message.channel.mention}\n"
             f"Limite: {limit} msgs/{window}s\n"
-            f"Timeout: {timeout_minutes} min"
+            f"Bloqueio chat: {timeout_minutes} min\n"
+            f"Aplicado: {'sim' if muted else 'nao'}"
         )
         await log_punishment(
             message.guild, title, discord.Color.orange(), description, guild_config=guild_config
