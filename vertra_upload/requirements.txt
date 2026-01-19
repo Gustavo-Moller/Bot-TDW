@@ -1,7 +1,0 @@
-discord.py
-fastapi
-uvicorn
-jinja2
-python-dotenv
-python-multipart
-itsdangerous

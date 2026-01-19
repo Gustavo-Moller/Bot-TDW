@@ -3,6 +3,7 @@ token_local.txt
 
 # Bot runtime data
 /data/
+/vertra_upload/
 
 # Python artifacts
 __pycache__/
