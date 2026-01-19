@@ -43,6 +43,7 @@ _TEXT_MUTE_ATTRS = (
     "create_private_threads",
     "send_messages_in_threads",
 )
+_SKIP_DELETE_LOG_IDS: dict[int, float] = {}
 
 
 def _truncate(text: str, limit: int = 1000) -> str:
@@ -234,6 +235,7 @@ async def _handle_anti_spam(message: discord.Message, guild_config) -> bool:
     if delete_messages:
         try:
             await message.delete()
+            _SKIP_DELETE_LOG_IDS[message.id] = time.monotonic()
         except (discord.Forbidden, discord.HTTPException):
             pass
 
@@ -345,6 +347,9 @@ async def on_message_edit(before: discord.Message, after: discord.Message):
 @bot.event
 async def on_message_delete(message: discord.Message):
     if message.guild is None:
+        return
+    delete_ts = _SKIP_DELETE_LOG_IDS.pop(message.id, None)
+    if delete_ts and time.monotonic() - delete_ts < 30:
         return
     guild_config = await get_guild_config(message.guild.id)
     if message.author and message.author.bot:
