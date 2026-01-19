@@ -1,15 +1,17 @@
 import asyncio
 import re
 import time
+from collections import deque
+from datetime import timedelta
 
 import discord
 
 import config
 from app.bot_instance import bot
-from app.discord_helpers import LOGS_MENSAGENS, LOGS_URL, ensure_log_channel
+from app.discord_helpers import LOGS_MENSAGENS, LOGS_URL, ensure_log_channel, log_punishment
 from app.utils import user_tag
 from db.repositories import get_guild_config
-from utils.permissions import module_enabled
+from utils.permissions import can_manage_messages, is_admin, module_enabled
 
 URL_REGEX = re.compile(r"https?://\S+", re.IGNORECASE)
 MEDIA_EXTENSIONS = (
@@ -30,6 +32,8 @@ MEDIA_EXTENSIONS = (
 )
 _INSTA_REACTION_ATTEMPTS: dict[int, float] = {}
 _INSTA_REACTION_UNAVAILABLE: set[int] = set()
+_SPAM_BUCKETS: dict[tuple[int, int], deque[float]] = {}
+_SPAM_LAST_ACTION: dict[tuple[int, int], float] = {}
 
 
 def _truncate(text: str, limit: int = 1000) -> str:
@@ -69,6 +73,96 @@ def _has_reaction(message: discord.Message, emoji_id: int) -> bool:
         if isinstance(emoji, (discord.Emoji, discord.PartialEmoji)) and emoji.id == emoji_id:
             return True
     return False
+
+
+def _get_config_value(guild_config, name: str, default):
+    value = getattr(guild_config, name, None)
+    if value is None:
+        return default
+    return value
+
+
+async def _handle_anti_spam(message: discord.Message, guild_config) -> bool:
+    enabled = bool(
+        _get_config_value(guild_config, "anti_spam_enabled", config.DEFAULT_ANTI_SPAM_ENABLED)
+    )
+    if not enabled:
+        return False
+    if not isinstance(message.author, discord.Member):
+        return False
+    if is_admin(message.author, guild_config) or can_manage_messages(message.author, guild_config):
+        return False
+
+    limit = int(
+        _get_config_value(guild_config, "anti_spam_message_limit", config.DEFAULT_ANTI_SPAM_MESSAGE_LIMIT)
+        or config.DEFAULT_ANTI_SPAM_MESSAGE_LIMIT
+    )
+    window = int(
+        _get_config_value(guild_config, "anti_spam_window_seconds", config.DEFAULT_ANTI_SPAM_WINDOW_SECONDS)
+        or config.DEFAULT_ANTI_SPAM_WINDOW_SECONDS
+    )
+    timeout_minutes = int(
+        _get_config_value(
+            guild_config, "anti_spam_timeout_minutes", config.DEFAULT_ANTI_SPAM_TIMEOUT_MINUTES
+        )
+        or 0
+    )
+    delete_messages = bool(
+        _get_config_value(
+            guild_config, "anti_spam_delete_messages", config.DEFAULT_ANTI_SPAM_DELETE_MESSAGES
+        )
+    )
+    log_enabled = bool(
+        _get_config_value(guild_config, "anti_spam_log", config.DEFAULT_ANTI_SPAM_LOG)
+    )
+
+    limit = max(2, min(50, limit))
+    window = max(2, min(120, window))
+
+    now = time.monotonic()
+    key = (message.guild.id, message.author.id)
+    bucket = _SPAM_BUCKETS.get(key)
+    if bucket is None:
+        bucket = deque()
+        _SPAM_BUCKETS[key] = bucket
+    while bucket and now - bucket[0] > window:
+        bucket.popleft()
+    bucket.append(now)
+    if len(bucket) <= limit:
+        return False
+
+    last_action = _SPAM_LAST_ACTION.get(key, 0.0)
+    cooldown = max(5.0, float(window))
+    if now - last_action < cooldown:
+        return True
+    _SPAM_LAST_ACTION[key] = now
+    bucket.clear()
+
+    if delete_messages:
+        try:
+            await message.delete()
+        except (discord.Forbidden, discord.HTTPException):
+            pass
+
+    if timeout_minutes > 0 and message.guild.me and message.guild.me.guild_permissions.moderate_members:
+        try:
+            duration = timedelta(minutes=timeout_minutes)
+            await message.author.timeout(duration, reason="Anti-spam")
+        except (discord.Forbidden, discord.HTTPException):
+            pass
+
+    if log_enabled:
+        title = "Anti-spam acionado"
+        description = (
+            f"{message.author.mention} ({user_tag(message.author)})\n"
+            f"Canal: {message.channel.mention}\n"
+            f"Limite: {limit} msgs/{window}s\n"
+            f"Timeout: {timeout_minutes} min"
+        )
+        await log_punishment(
+            message.guild, title, discord.Color.orange(), description, guild_config=guild_config
+        )
+    return True
 
 
 def _should_attempt_insta_reactions(
@@ -196,6 +290,8 @@ async def on_message(message: discord.Message):
     if module_enabled(guild_config, "utilities"):
         await _maybe_add_insta_reactions(message, guild_config)
     if message.author.bot:
+        return
+    if await _handle_anti_spam(message, guild_config):
         return
     urls = URL_REGEX.findall(message.content or "")
     if message.attachments:

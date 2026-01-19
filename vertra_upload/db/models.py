@@ -48,3 +48,11 @@ class GuildConfig:
     member_topic_cooldown_seconds: int = 180
     member_topic_use_emoji: bool = True
     member_topic_digit_emoji_ids: dict[str, str] = field(default_factory=dict)
+    anti_spam_enabled: bool = True
+    anti_spam_message_limit: int = 6
+    anti_spam_window_seconds: int = 10
+    anti_spam_timeout_minutes: int = 2
+    anti_spam_delete_messages: bool = True
+    anti_spam_log: bool = True
+    anti_crash_enabled: bool = True
+    anti_crash_log: bool = True

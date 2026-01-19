@@ -81,6 +81,14 @@ def init_guild_config_table() -> None:
         ("member_topic_cooldown_seconds", "INTEGER NOT NULL", config.DEFAULT_MEMBER_TOPIC_COOLDOWN_SECONDS),
         ("member_topic_use_emoji", "INTEGER NOT NULL", config.DEFAULT_MEMBER_TOPIC_USE_EMOJI),
         ("member_topic_digit_emoji_ids", "TEXT NOT NULL", config.DEFAULT_MEMBER_TOPIC_DIGIT_EMOJI_IDS),
+        ("anti_spam_enabled", "INTEGER NOT NULL", config.DEFAULT_ANTI_SPAM_ENABLED),
+        ("anti_spam_message_limit", "INTEGER NOT NULL", config.DEFAULT_ANTI_SPAM_MESSAGE_LIMIT),
+        ("anti_spam_window_seconds", "INTEGER NOT NULL", config.DEFAULT_ANTI_SPAM_WINDOW_SECONDS),
+        ("anti_spam_timeout_minutes", "INTEGER NOT NULL", config.DEFAULT_ANTI_SPAM_TIMEOUT_MINUTES),
+        ("anti_spam_delete_messages", "INTEGER NOT NULL", config.DEFAULT_ANTI_SPAM_DELETE_MESSAGES),
+        ("anti_spam_log", "INTEGER NOT NULL", config.DEFAULT_ANTI_SPAM_LOG),
+        ("anti_crash_enabled", "INTEGER NOT NULL", config.DEFAULT_ANTI_CRASH_ENABLED),
+        ("anti_crash_log", "INTEGER NOT NULL", config.DEFAULT_ANTI_CRASH_LOG),
     ]
     column_defs = []
     for name, sql_type, default in columns:
@@ -258,6 +266,14 @@ def _build_default_config(guild_id: int) -> GuildConfig:
         member_topic_digit_emoji_ids=_normalize_digit_emoji_ids(
             config.DEFAULT_MEMBER_TOPIC_DIGIT_EMOJI_IDS
         ),
+        anti_spam_enabled=_coerce_bool(config.DEFAULT_ANTI_SPAM_ENABLED, True),
+        anti_spam_message_limit=config.DEFAULT_ANTI_SPAM_MESSAGE_LIMIT,
+        anti_spam_window_seconds=config.DEFAULT_ANTI_SPAM_WINDOW_SECONDS,
+        anti_spam_timeout_minutes=config.DEFAULT_ANTI_SPAM_TIMEOUT_MINUTES,
+        anti_spam_delete_messages=_coerce_bool(config.DEFAULT_ANTI_SPAM_DELETE_MESSAGES, True),
+        anti_spam_log=_coerce_bool(config.DEFAULT_ANTI_SPAM_LOG, True),
+        anti_crash_enabled=_coerce_bool(config.DEFAULT_ANTI_CRASH_ENABLED, True),
+        anti_crash_log=_coerce_bool(config.DEFAULT_ANTI_CRASH_LOG, True),
     )
 
 
@@ -306,6 +322,14 @@ def _row_to_config(row) -> GuildConfig:
         member_topic_cooldown_seconds,
         member_topic_use_emoji,
         member_topic_digit_emoji_ids,
+        anti_spam_enabled,
+        anti_spam_message_limit,
+        anti_spam_window_seconds,
+        anti_spam_timeout_minutes,
+        anti_spam_delete_messages,
+        anti_spam_log,
+        anti_crash_enabled,
+        anti_crash_log,
     ) = row
     config_obj = GuildConfig(
         guild_id=int(guild_id),
@@ -363,6 +387,14 @@ def _row_to_config(row) -> GuildConfig:
         member_topic_digit_emoji_ids=_normalize_digit_emoji_ids(
             _deserialize_json_dict(member_topic_digit_emoji_ids, {})
         ),
+        anti_spam_enabled=_coerce_bool(anti_spam_enabled, True),
+        anti_spam_message_limit=_coerce_int(anti_spam_message_limit, 6),
+        anti_spam_window_seconds=_coerce_int(anti_spam_window_seconds, 10),
+        anti_spam_timeout_minutes=_coerce_int(anti_spam_timeout_minutes, 2),
+        anti_spam_delete_messages=_coerce_bool(anti_spam_delete_messages, True),
+        anti_spam_log=_coerce_bool(anti_spam_log, True),
+        anti_crash_enabled=_coerce_bool(anti_crash_enabled, True),
+        anti_crash_log=_coerce_bool(anti_crash_log, True),
     )
     return config_obj
 
@@ -436,8 +468,16 @@ def _insert_config(config_obj: GuildConfig) -> None:
             member_topic_template,
             member_topic_cooldown_seconds,
             member_topic_use_emoji,
-            member_topic_digit_emoji_ids
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            member_topic_digit_emoji_ids,
+            anti_spam_enabled,
+            anti_spam_message_limit,
+            anti_spam_window_seconds,
+            anti_spam_timeout_minutes,
+            anti_spam_delete_messages,
+            anti_spam_log,
+            anti_crash_enabled,
+            anti_crash_log
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             int(config_obj.guild_id),
@@ -483,6 +523,14 @@ def _insert_config(config_obj: GuildConfig) -> None:
             int(config_obj.member_topic_cooldown_seconds),
             1 if config_obj.member_topic_use_emoji else 0,
             json.dumps(config_obj.member_topic_digit_emoji_ids),
+            1 if config_obj.anti_spam_enabled else 0,
+            int(config_obj.anti_spam_message_limit),
+            int(config_obj.anti_spam_window_seconds),
+            int(config_obj.anti_spam_timeout_minutes),
+            1 if config_obj.anti_spam_delete_messages else 0,
+            1 if config_obj.anti_spam_log else 0,
+            1 if config_obj.anti_crash_enabled else 0,
+            1 if config_obj.anti_crash_log else 0,
         ),
     )
 
@@ -533,7 +581,15 @@ def _fetch_config(guild_id: int) -> GuildConfig | None:
             member_topic_template,
             member_topic_cooldown_seconds,
             member_topic_use_emoji,
-            member_topic_digit_emoji_ids
+            member_topic_digit_emoji_ids,
+            anti_spam_enabled,
+            anti_spam_message_limit,
+            anti_spam_window_seconds,
+            anti_spam_timeout_minutes,
+            anti_spam_delete_messages,
+            anti_spam_log,
+            anti_crash_enabled,
+            anti_crash_log
         FROM guild_configs
         WHERE guild_id = ?
         """,
@@ -642,6 +698,14 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
     config_obj.member_topic_digit_emoji_ids = _normalize_digit_emoji_ids(
         config_obj.member_topic_digit_emoji_ids
     )
+    config_obj.anti_spam_enabled = _coerce_bool(config_obj.anti_spam_enabled, True)
+    config_obj.anti_spam_message_limit = _clamp_int(config_obj.anti_spam_message_limit, 2, 50)
+    config_obj.anti_spam_window_seconds = _clamp_int(config_obj.anti_spam_window_seconds, 2, 120)
+    config_obj.anti_spam_timeout_minutes = _clamp_int(config_obj.anti_spam_timeout_minutes, 0, 1440)
+    config_obj.anti_spam_delete_messages = _coerce_bool(config_obj.anti_spam_delete_messages, True)
+    config_obj.anti_spam_log = _coerce_bool(config_obj.anti_spam_log, True)
+    config_obj.anti_crash_enabled = _coerce_bool(config_obj.anti_crash_enabled, True)
+    config_obj.anti_crash_log = _coerce_bool(config_obj.anti_crash_log, True)
 
     database.execute(
         """
@@ -687,7 +751,15 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             member_topic_template = ?,
             member_topic_cooldown_seconds = ?,
             member_topic_use_emoji = ?,
-            member_topic_digit_emoji_ids = ?
+            member_topic_digit_emoji_ids = ?,
+            anti_spam_enabled = ?,
+            anti_spam_message_limit = ?,
+            anti_spam_window_seconds = ?,
+            anti_spam_timeout_minutes = ?,
+            anti_spam_delete_messages = ?,
+            anti_spam_log = ?,
+            anti_crash_enabled = ?,
+            anti_crash_log = ?
         WHERE guild_id = ?
         """,
         (
@@ -733,6 +805,14 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             int(config_obj.member_topic_cooldown_seconds),
             1 if config_obj.member_topic_use_emoji else 0,
             json.dumps(config_obj.member_topic_digit_emoji_ids),
+            1 if config_obj.anti_spam_enabled else 0,
+            int(config_obj.anti_spam_message_limit),
+            int(config_obj.anti_spam_window_seconds),
+            int(config_obj.anti_spam_timeout_minutes),
+            1 if config_obj.anti_spam_delete_messages else 0,
+            1 if config_obj.anti_spam_log else 0,
+            1 if config_obj.anti_crash_enabled else 0,
+            1 if config_obj.anti_crash_log else 0,
             int(config_obj.guild_id),
         ),
     )

@@ -3,3 +3,4 @@ from . import channels  # noqa: F401
 from . import members  # noqa: F401
 from . import messages  # noqa: F401
 from . import voice  # noqa: F401
+from . import errors  # noqa: F401

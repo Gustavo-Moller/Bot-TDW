@@ -457,6 +457,28 @@ async def guild_config_update(request: Request, guild_id: int):
     if err:
         errors.append(f"member_topic_digit_emoji_ids: {err}")
 
+    anti_spam_message_limit, err = _parse_limited_int(
+        form.get("anti_spam_message_limit"), 2, 50
+    )
+    if err:
+        errors.append(f"anti_spam_message_limit: {err}")
+    anti_spam_window_seconds, err = _parse_limited_int(
+        form.get("anti_spam_window_seconds"), 2, 120
+    )
+    if err:
+        errors.append(f"anti_spam_window_seconds: {err}")
+    anti_spam_timeout_minutes, err = _parse_limited_int(
+        form.get("anti_spam_timeout_minutes"), 0, 1440
+    )
+    if err:
+        errors.append(f"anti_spam_timeout_minutes: {err}")
+
+    anti_spam_enabled = bool(form.get("anti_spam_enabled"))
+    anti_spam_delete_messages = bool(form.get("anti_spam_delete_messages"))
+    anti_spam_log = bool(form.get("anti_spam_log"))
+    anti_crash_enabled = bool(form.get("anti_crash_enabled"))
+    anti_crash_log = bool(form.get("anti_crash_log"))
+
     admin_user_ids = _parse_csv_ids(form.get("admin_user_ids"))
     admin_role_ids = [rid for rid in form.getlist("admin_role_ids") if str(rid).isdigit()]
     admin_role_ids = sorted({int(rid) for rid in admin_role_ids if guild.get_role(int(rid))})
@@ -528,6 +550,14 @@ async def guild_config_update(request: Request, guild_id: int):
         "member_topic_cooldown_seconds": member_topic_cooldown_seconds,
         "member_topic_use_emoji": member_topic_use_emoji,
         "member_topic_digit_emoji_ids": member_topic_digit_emoji_ids,
+        "anti_spam_enabled": anti_spam_enabled,
+        "anti_spam_message_limit": anti_spam_message_limit,
+        "anti_spam_window_seconds": anti_spam_window_seconds,
+        "anti_spam_timeout_minutes": anti_spam_timeout_minutes,
+        "anti_spam_delete_messages": anti_spam_delete_messages,
+        "anti_spam_log": anti_spam_log,
+        "anti_crash_enabled": anti_crash_enabled,
+        "anti_crash_log": anti_crash_log,
     }
 
     if errors:
@@ -593,6 +623,14 @@ async def guild_config_update(request: Request, guild_id: int):
         "member_topic_cooldown_seconds": member_topic_cooldown_seconds,
         "member_topic_use_emoji": member_topic_use_emoji,
         "member_topic_digit_emoji_ids": member_topic_digit_emoji_ids,
+        "anti_spam_enabled": anti_spam_enabled,
+        "anti_spam_message_limit": anti_spam_message_limit,
+        "anti_spam_window_seconds": anti_spam_window_seconds,
+        "anti_spam_timeout_minutes": anti_spam_timeout_minutes,
+        "anti_spam_delete_messages": anti_spam_delete_messages,
+        "anti_spam_log": anti_spam_log,
+        "anti_crash_enabled": anti_crash_enabled,
+        "anti_crash_log": anti_crash_log,
     }
     config_obj = await update_guild_config(guild.id, updates)
     insta_emoji_previews = _build_emoji_previews(guild, config_obj.insta_reaction_emoji_ids)

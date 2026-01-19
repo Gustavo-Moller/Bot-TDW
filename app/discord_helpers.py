@@ -18,6 +18,7 @@ LOGS_COMANDOS = "logs-comandos"
 LOGS_TEMPO_CALL = "logs-tempo-call"
 LOGS_URL = "log-de-url"
 LOGS_CANAIS = "logs-canais"
+LOGS_ERROS = "logs-erros"
 
 log_channel_cache = {}
 punishment_role_cache = {}

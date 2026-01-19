@@ -381,6 +381,100 @@
               </div>
 
               <div class="subcard">
+                <h4>Seguranca</h4>
+                <div class="checks">
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      name="anti_crash_enabled"
+                      {% if current.anti_crash_enabled %}checked{% endif %}
+                    />
+                    <span>Anti-crash ativo</span>
+                    <span class="help" title="Evita erros fatais e registra falhas.">?</span>
+                  </label>
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      name="anti_crash_log"
+                      {% if current.anti_crash_log %}checked{% endif %}
+                    />
+                    <span>Logar erros</span>
+                    <span class="help" title="Registra falhas no canal de logs.">?</span>
+                  </label>
+                </div>
+                <div class="grid-3">
+                  <label>
+                    <span class="label-row">
+                      Limite anti-spam (msgs)
+                      <span class="help" title="Quantidade maxima de mensagens na janela.">?</span>
+                    </span>
+                    <input
+                      type="number"
+                      name="anti_spam_message_limit"
+                      min="2"
+                      max="50"
+                      value="{{ current.anti_spam_message_limit }}"
+                    />
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Janela anti-spam (s)
+                      <span class="help" title="Intervalo em segundos para contar mensagens.">?</span>
+                    </span>
+                    <input
+                      type="number"
+                      name="anti_spam_window_seconds"
+                      min="2"
+                      max="120"
+                      value="{{ current.anti_spam_window_seconds }}"
+                    />
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Timeout anti-spam (min)
+                      <span class="help" title="Tempo de timeout ao detectar spam (0 desativa).">?</span>
+                    </span>
+                    <input
+                      type="number"
+                      name="anti_spam_timeout_minutes"
+                      min="0"
+                      max="1440"
+                      value="{{ current.anti_spam_timeout_minutes }}"
+                    />
+                  </label>
+                </div>
+                <div class="checks">
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      name="anti_spam_enabled"
+                      {% if current.anti_spam_enabled %}checked{% endif %}
+                    />
+                    <span>Anti-spam ativo</span>
+                    <span class="help" title="Detecta flood de mensagens.">?</span>
+                  </label>
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      name="anti_spam_delete_messages"
+                      {% if current.anti_spam_delete_messages %}checked{% endif %}
+                    />
+                    <span>Apagar mensagens</span>
+                    <span class="help" title="Remove mensagens detectadas como spam.">?</span>
+                  </label>
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      name="anti_spam_log"
+                      {% if current.anti_spam_log %}checked{% endif %}
+                    />
+                    <span>Logar spam</span>
+                    <span class="help" title="Registra o evento de spam no log.">?</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="subcard">
                 <h4>Instagram</h4>
                 <div class="grid-2">
                   <label>
