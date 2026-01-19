@@ -28,6 +28,16 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
 3) Rode o bot: `python main.py`
 4) Abra o painel em `http://PANEL_HOST:PANEL_PORT` e configure canais/cargos por guild.
 
+## Deploy (Vertra)
+- Configure no `.env`: `VERTRA_APP_ID` e `VERTRA_API_KEY`.
+- Comando unico (sync + build + deploy): `python tools/vertra_release.py --clean --root`
+- Separado:
+  - Sync: `python tools/sync_vertra_upload.py --clean --root`
+  - Build: `python tools/build_vertra_zip.py`
+  - Deploy: `python tools/vertra_deploy.py --no-build`
+- O `tools/vertra_deploy.py` carrega o `.env` automaticamente.
+- `vertra_upload/` e `vertra_upload.zip` sao gerados e nao devem ir para o git.
+
 ## Comandos
 | Comando | Descricao |
 | --- | --- |
@@ -56,3 +66,5 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
 - `db/`: banco SQLite e repositorios de configuracao por guild.
 - `panel/`: painel web (FastAPI) com login e formulario por guild.
 - `data/`: banco SQLite e arquivos locais (ignorado pelo git).
+- `tools/`: scripts de deploy para a Vertra.
+- `vertra_upload/`: pasta gerada para upload (ignorada pelo git).
