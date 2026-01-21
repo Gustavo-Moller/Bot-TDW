@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Painel - Servidor</title>
-    <link rel="stylesheet" href="/static/style.css?v=3" />
+    <link rel="stylesheet" href="/static/style.css?v=8" />
   </head>
   <body class="page page-guild">
     <div class="backdrop"></div>
@@ -13,7 +13,7 @@
         <span class="brand-dot"></span>
         <div>
           <h1>Painel TDW</h1>
-          <p>Configuracao por servidor</p>
+          <p>Configuração por servidor</p>
         </div>
       </div>
       <div class="actions">
@@ -25,9 +25,7 @@
     <main class="container">
       {% if error %}
       <div class="card alert alert-error">{{ error }}</div>
-      {% endif %}
-
-      {% if errors and errors|length %}
+      {% endif %} {% if errors and errors|length %}
       <div class="card alert alert-error">
         <strong>Erros:</strong>
         <ul>
@@ -36,14 +34,10 @@
           {% endfor %}
         </ul>
       </div>
-      {% endif %}
-
-      {% if saved %}
-      <div class="card alert alert-success">Configuracao salva.</div>
-      {% endif %}
-
-      {% if guild %}
-      {% set current = form_data if form_data is not none else config %}
+      {% endif %} {% if saved %}
+      <div class="card alert alert-success">Configuração salva.</div>
+      {% endif %} {% if guild %} {% set current = form_data if form_data is not
+      none else config %}
       <section class="card">
         <div class="guild-header">
           <div>
@@ -55,21 +49,29 @@
 
         <form method="post" class="form">
           <div class="form-section">
-            <h3>Basico</h3>
+            <h3>Básico</h3>
             <div class="grid-2">
               <label>
                 <span class="label-row">
                   Prefixo
-                  <span class="help" title="Prefixo dos comandos (ex: !).">?</span>
+                  <span class="help" title="Prefixo dos comandos (ex: !)."
+                    >?</span
+                  >
                 </span>
                 <input type="text" name="prefix" value="{{ current.prefix }}" />
               </label>
               <label>
                 <span class="label-row">
                   Idioma
-                  <span class="help" title="Idioma padrao do bot (ex: pt-BR).">?</span>
+                  <span class="help" title="Idioma padrão do bot (ex: pt-BR)."
+                    >?</span
+                  >
                 </span>
-                <input type="text" name="language" value="{{ current.language }}" />
+                <input
+                  type="text"
+                  name="language"
+                  value="{{ current.language }}"
+                />
               </label>
             </div>
           </div>
@@ -80,12 +82,21 @@
               <label>
                 <span class="label-row">
                   Canal de logs
-                  <span class="help" title="Canal fixo para logs; Auto usa canais dinamicos.">?</span>
+                  <span
+                    class="help"
+                    title="Canal fixo para logs; Auto usa canais dinamicos."
+                    >?</span
+                  >
                 </span>
                 <select name="log_channel_id">
-                  <option value="0" {% if current.log_channel_id == 0 %}selected{% endif %}>Auto / categoria</option>
+                  <option value="0" {% if current.log_channel_id == 0 %}selected{% endif %}>
+                    Auto / categoria
+                  </option>
                   {% for channel in channels %}
-                  <option value="{{ channel.id }}" {% if current.log_channel_id == channel.id %}selected{% endif %}>
+                  <option
+                    value="{{ channel.id }}"
+                    {% if current.log_channel_id == channel.id %}selected{% endif %}
+                  >
                     # {{ channel.name | replace('|', ' | ') }}
                   </option>
                   {% endfor %}
@@ -94,12 +105,21 @@
               <label>
                 <span class="label-row">
                   Categoria de logs
-                  <span class="help" title="Categoria onde criar canais de logs.">?</span>
+                  <span
+                    class="help"
+                    title="Categoria onde criar canais de logs."
+                    >?</span
+                  >
                 </span>
                 <select name="log_category_id">
-                  <option value="0" {% if current.log_category_id == 0 %}selected{% endif %}>Auto</option>
+                  <option value="0" {% if current.log_category_id == 0 %}selected{% endif %}>
+                    Auto
+                  </option>
                   {% for category in categories %}
-                  <option value="{{ category.id }}" {% if current.log_category_id == category.id %}selected{% endif %}>
+                  <option
+                    value="{{ category.id }}"
+                    {% if current.log_category_id == category.id %}selected{% endif %}
+                  >
                     {{ category.name }}
                   </option>
                   {% endfor %}
@@ -108,12 +128,24 @@
               <label>
                 <span class="label-row">
                   Canal de comandos
-                  <span class="help" title="Restringe comandos a este canal (admins ignoram).">?</span>
+                  <span
+                    class="help"
+                    title="Restringe comandos a este canal (admins ignoram)."
+                    >?</span
+                  >
                 </span>
                 <select name="command_channel_id">
-                  <option value="0" {% if current.command_channel_id == 0 %}selected{% endif %}>Qualquer canal</option>
+                  <option
+                    value="0"
+                    {% if current.command_channel_id == 0 %}selected{% endif %}
+                  >
+                    Qualquer canal
+                  </option>
                   {% for channel in channels %}
-                  <option value="{{ channel.id }}" {% if current.command_channel_id == channel.id %}selected{% endif %}>
+                  <option
+                    value="{{ channel.id }}"
+                    {% if current.command_channel_id == channel.id %}selected{% endif %}
+                  >
                     # {{ channel.name | replace('|', ' | ') }}
                   </option>
                   {% endfor %}
@@ -122,12 +154,24 @@
               <label>
                 <span class="label-row">
                   Canal de boas-vindas
-                  <span class="help" title="Canal para mensagens de boas-vindas.">?</span>
+                  <span
+                    class="help"
+                    title="Canal para mensagens de boas-vindas."
+                    >?</span
+                  >
                 </span>
                 <select name="welcome_channel_id">
-                  <option value="0" {% if current.welcome_channel_id == 0 %}selected{% endif %}>Auto</option>
+                  <option
+                    value="0"
+                    {% if current.welcome_channel_id == 0 %}selected{% endif %}
+                  >
+                    Auto
+                  </option>
                   {% for channel in channels %}
-                  <option value="{{ channel.id }}" {% if current.welcome_channel_id == channel.id %}selected{% endif %}>
+                  <option
+                    value="{{ channel.id }}"
+                    {% if current.welcome_channel_id == channel.id %}selected{% endif %}
+                  >
                     # {{ channel.name | replace('|', ' | ') }}
                   </option>
                   {% endfor %}
@@ -136,12 +180,21 @@
               <label>
                 <span class="label-row">
                   Cargo mutado
-                  <span class="help" title="Cargo usado para mutar (apenas voz).">?</span>
+                  <span
+                    class="help"
+                    title="Cargo usado para mutar (apenas voz)."
+                    >?</span
+                  >
                 </span>
                 <select name="muted_role_id">
-                  <option value="0" {% if current.muted_role_id == 0 %}selected{% endif %}>Nao definido</option>
+                  <option value="0" {% if current.muted_role_id == 0 %}selected{% endif %}>
+                    Não definido
+                  </option>
                   {% for role in roles %}
-                  <option value="{{ role.id }}" {% if current.muted_role_id == role.id %}selected{% endif %}>
+                  <option
+                    value="{{ role.id }}"
+                    {% if current.muted_role_id == role.id %}selected{% endif %}
+                  >
                     {{ role.name }}
                   </option>
                   {% endfor %}
@@ -150,12 +203,21 @@
               <label>
                 <span class="label-row">
                   Cargo castigo
-                  <span class="help" title="Cargo usado para castigo (voz e texto).">?</span>
+                  <span
+                    class="help"
+                    title="Cargo usado para castigo (voz e texto)."
+                    >?</span
+                  >
                 </span>
                 <select name="castigo_role_id">
-                  <option value="0" {% if current.castigo_role_id == 0 %}selected{% endif %}>Nao definido</option>
+                  <option value="0" {% if current.castigo_role_id == 0 %}selected{% endif %}>
+                    Não definido
+                  </option>
                   {% for role in roles %}
-                  <option value="{{ role.id }}" {% if current.castigo_role_id == role.id %}selected{% endif %}>
+                  <option
+                    value="{{ role.id }}"
+                    {% if current.castigo_role_id == role.id %}selected{% endif %}
+                  >
                     {{ role.name }}
                   </option>
                   {% endfor %}
@@ -170,40 +232,60 @@
               <label>
                 <span class="label-row">
                   Prefixo da mensagem
-                  <span class="help" title="Texto ou emoji antes da mensagem.">?</span>
+                  <span class="help" title="Texto ou emoji antes da mensagem."
+                    >?</span
+                  >
                 </span>
-                {% set prefix_value = current.welcome_message_prefix or "" %}
-                {% set ns = namespace(found=false, selected_name="", selected_url="") %}
-                {% for emoji in emoji_catalog %}
-                {% set code = '<a:' ~ emoji.name ~ ':' ~ emoji.id ~ '>' if emoji.animated else '<:' ~ emoji.name ~ ':' ~ emoji.id ~ '>' %}
-                {% if prefix_value == code %}
-                {% set ns.found = true %}
-                {% set ns.selected_name = emoji.name %}
-                {% set ns.selected_url = emoji.url %}
-                {% endif %}
-                {% endfor %}
+                {% set prefix_value = current.welcome_message_prefix or "" %} {%
+                set ns = namespace(found=false, selected_name="",
+                selected_url="") %} {% for emoji in emoji_catalog %} {% set code
+                = '<a:' ~ emoji.name ~ ':' ~ emoji.id ~ '>' if emoji.animated
+                else '<:' ~ emoji.name ~ ':' ~ emoji.id ~ '>' %} {% if
+                prefix_value == code %} {% set ns.found = true %} {% set
+                ns.selected_name = emoji.name %} {% set ns.selected_url =
+                emoji.url %} {% endif %} {% endfor %}
                 <div class="emoji-select" data-name="welcome_message_prefix">
-                  <input type="hidden" name="welcome_message_prefix" value="{{ prefix_value }}" />
-                  <button type="button" class="emoji-select-trigger" aria-haspopup="listbox" aria-expanded="false">
-                    <span class="emoji-select-label{% if not prefix_value %} muted{% endif %}">
+                  <input
+                    type="hidden"
+                    name="welcome_message_prefix"
+                    value="{{ prefix_value }}"
+                  />
+                  <button
+                    type="button"
+                    class="emoji-select-trigger"
+                    aria-haspopup="listbox"
+                    aria-expanded="false"
+                  >
+                    <span
+                      class="emoji-select-label{% if not prefix_value %} muted{% endif %}"
+                    >
                       {% if prefix_value and ns.found %}
-                      <img src="{{ ns.selected_url }}" alt="{{ ns.selected_name }}" loading="lazy" width="20" height="20" />
+                      <img
+                        src="{{ ns.selected_url }}"
+                        alt="{{ ns.selected_name }}"
+                        loading="lazy"
+                        width="20"
+                        height="20"
+                      />
                       <span class="emoji-divider">|</span>
                       <span class="emoji-title">{{ ns.selected_name }}</span>
-                      {% elif prefix_value %}
-                      Personalizado: {{ prefix_value }}
-                      {% else %}
-                      Nenhum
-                      {% endif %}
+                      {% elif prefix_value %} Personalizado: {{ prefix_value }}
+                      {% else %} Nenhum {% endif %}
                     </span>
                     <span class="emoji-select-caret">v</span>
                   </button>
                   <div class="emoji-select-menu" role="listbox">
-                    <button type="button" class="emoji-option" data-value="" data-label="Nenhum">
+                    <button
+                      type="button"
+                      class="emoji-option"
+                      data-value=""
+                      data-label="Nenhum"
+                    >
                       <span class="emoji-option-label">Nenhum</span>
                     </button>
-                    {% for emoji in emoji_catalog %}
-                    {% set code = '<a:' ~ emoji.name ~ ':' ~ emoji.id ~ '>' if emoji.animated else '<:' ~ emoji.name ~ ':' ~ emoji.id ~ '>' %}
+                    {% for emoji in emoji_catalog %} {% set code = '<a:' ~
+                    emoji.name ~ ':' ~ emoji.id ~ '>' if emoji.animated else
+                    '<:' ~ emoji.name ~ ':' ~ emoji.id ~ '>' %}
                     <button
                       type="button"
                       class="emoji-option"
@@ -211,14 +293,26 @@
                       data-name="{{ emoji.name }}"
                       data-url="{{ emoji.url }}"
                     >
-                      <img src="{{ emoji.url }}" alt="{{ emoji.name }}" loading="lazy" width="20" height="20" />
+                      <img
+                        src="{{ emoji.url }}"
+                        alt="{{ emoji.name }}"
+                        loading="lazy"
+                        width="20"
+                        height="20"
+                      />
                       <span class="emoji-divider">|</span>
                       <span class="emoji-option-label">{{ emoji.name }}</span>
                     </button>
-                    {% endfor %}
-                    {% if prefix_value and not ns.found %}
-                    <button type="button" class="emoji-option" data-value="{{ prefix_value }}" data-label="Personalizado: {{ prefix_value }}">
-                      <span class="emoji-option-label">Personalizado: {{ prefix_value }}</span>
+                    {% endfor %} {% if prefix_value and not ns.found %}
+                    <button
+                      type="button"
+                      class="emoji-option"
+                      data-value="{{ prefix_value }}"
+                      data-label="Personalizado: {{ prefix_value }}"
+                    >
+                      <span class="emoji-option-label"
+                        >Personalizado: {{ prefix_value }}</span
+                      >
                     </button>
                     {% endif %}
                   </div>
@@ -228,9 +322,17 @@
               <label>
                 <span class="label-row">
                   Texto da mensagem
-                  <span class="help" title="Mensagem exibida para novos membros.">?</span>
+                  <span
+                    class="help"
+                    title="Mensagem exibida para novos membros."
+                    >?</span
+                  >
                 </span>
-                <input type="text" name="welcome_message_text" value="{{ current.welcome_message_text }}" />
+                <input
+                  type="text"
+                  name="welcome_message_text"
+                  value="{{ current.welcome_message_text }}"
+                />
               </label>
             </div>
           </div>
@@ -241,44 +343,98 @@
               <label>
                 <span class="label-row">
                   Apagar boas-vindas (s)
-                  <span class="help" title="Tempo para apagar a mensagem de boas-vindas.">?</span>
+                  <span
+                    class="help"
+                    title="Tempo para apagar a mensagem de boas-vindas."
+                    >?</span
+                  >
                 </span>
-                <input type="number" name="welcome_delete_seconds" min="0" max="86400" value="{{ current.welcome_delete_seconds }}" />
+                <input
+                  type="number"
+                  name="welcome_delete_seconds"
+                  min="0"
+                  max="86400"
+                  value="{{ current.welcome_delete_seconds }}"
+                />
               </label>
               <label>
                 <span class="label-row">
                   Apagar comandos (s)
-                  <span class="help" title="Tempo para apagar respostas de comandos.">?</span>
+                  <span
+                    class="help"
+                    title="Tempo para apagar respostas de comandos."
+                    >?</span
+                  >
                 </span>
-                <input type="number" name="command_delete_seconds" min="0" max="86400" value="{{ current.command_delete_seconds }}" />
+                <input
+                  type="number"
+                  name="command_delete_seconds"
+                  min="0"
+                  max="86400"
+                  value="{{ current.command_delete_seconds }}"
+                />
               </label>
               <label>
                 <span class="label-row">
-                  Timeout padrao (min)
-                  <span class="help" title="Tempo padrao para timeout.">?</span>
+                  Timeout padrão (min)
+                  <span class="help" title="Tempo padrão para timeout.">?</span>
                 </span>
-                <input type="number" name="default_timeout_minutes" min="0" max="10080" value="{{ current.default_timeout_minutes }}" />
+                <input
+                  type="number"
+                  name="default_timeout_minutes"
+                  min="0"
+                  max="10080"
+                  value="{{ current.default_timeout_minutes }}"
+                />
               </label>
               <label>
                 <span class="label-row">
                   Apagar tempo em call (s)
-                  <span class="help" title="Tempo para apagar log do tempo em call.">?</span>
+                  <span
+                    class="help"
+                    title="Tempo para apagar log do tempo em call."
+                    >?</span
+                  >
                 </span>
-                <input type="number" name="call_time_delete_seconds" min="0" max="86400" value="{{ current.call_time_delete_seconds }}" />
+                <input
+                  type="number"
+                  name="call_time_delete_seconds"
+                  min="0"
+                  max="86400"
+                  value="{{ current.call_time_delete_seconds }}"
+                />
               </label>
               <label>
                 <span class="label-row">
                   Apagar top call (s)
-                  <span class="help" title="Tempo para apagar o top call.">?</span>
+                  <span class="help" title="Tempo para apagar o top call."
+                    >?</span
+                  >
                 </span>
-                <input type="number" name="top_call_delete_seconds" min="0" max="86400" value="{{ current.top_call_delete_seconds }}" />
+                <input
+                  type="number"
+                  name="top_call_delete_seconds"
+                  min="0"
+                  max="86400"
+                  value="{{ current.top_call_delete_seconds }}"
+                />
               </label>
               <label>
                 <span class="label-row">
-                  Minimo de call (s)
-                  <span class="help" title="Duracao minima para contar no ranking.">?</span>
+                  Mínimo de call (s)
+                  <span
+                    class="help"
+                    title="Duração mínima para contar no ranking."
+                    >?</span
+                  >
                 </span>
-                <input type="number" name="voice_call_min_seconds" min="0" max="86400" value="{{ current.voice_call_min_seconds }}" />
+                <input
+                  type="number"
+                  name="voice_call_min_seconds"
+                  min="0"
+                  max="86400"
+                  value="{{ current.voice_call_min_seconds }}"
+                />
               </label>
             </div>
           </div>
@@ -289,16 +445,28 @@
               <label>
                 <span class="label-row">
                   IDs de admins
-                  <span class="help" title="IDs com acesso total (separe por virgula).">?</span>
+                  <span
+                    class="help"
+                    title="IDs com acesso total (separe por virgula)."
+                    >?</span
+                  >
                 </span>
-                <input type="text" name="admin_user_ids" value="{{ (current.admin_user_ids or []) | join(', ') }}" />
+                <input
+                  type="text"
+                  name="admin_user_ids"
+                  value="{{ (current.admin_user_ids or []) | join(', ') }}"
+                />
                 <small>Separe por virgula</small>
               </label>
               <div class="role-list">
                 <div class="role-list-header">
                   <span class="label">Cargos admin</span>
                   <span class="hint">Marque os cargos com acesso total</span>
-                  <span class="help" title="Cargos com acesso total aos comandos.">?</span>
+                  <span
+                    class="help"
+                    title="Cargos com acesso total aos comandos."
+                    >?</span
+                  >
                 </div>
                 <div class="role-grid">
                   {% for role in roles %}
@@ -308,7 +476,16 @@
                       type="checkbox"
                       name="admin_role_ids"
                       value="{{ role.id }}"
-                      {% if role.id in (current.admin_role_ids or []) %}checked{% endif %}
+                      {%
+                      if
+                      role.id
+                      in
+                      (current.admin_role_ids
+                      or
+                      [])
+                      %}checked{%
+                      endif
+                      %}
                     />
                   </label>
                   {% endfor %}
@@ -318,7 +495,12 @@
           </div>
 
           <div class="form-section">
-            <h3>Modulos ativos <span class="help" title="Ative ou desative modulos por servidor.">?</span></h3>
+            <h3>
+              Modulos ativos
+              <span class="help" title="Ative ou desative modulos por servidor."
+                >?</span
+              >
+            </h3>
             <div class="checks">
               {% for mod in modules %}
               <label class="check">
@@ -326,7 +508,16 @@
                   type="checkbox"
                   name="enabled_modules"
                   value="{{ mod.id }}"
-                  {% if mod.id in (current.enabled_modules or []) %}checked{% endif %}
+                  {%
+                  if
+                  mod.id
+                  in
+                  (current.enabled_modules
+                  or
+                  [])
+                  %}checked{%
+                  endif
+                  %}
                 />
                 <span>{{ mod.label }}</span>
               </label>
@@ -335,11 +526,18 @@
           </div>
 
           <div class="form-section command-perms">
-            <h3>Permissoes de comandos <span class="help" title="Escolha quais cargos podem usar cada comando (admins sempre podem).">?</span></h3>
+            <h3>
+              Permissões de comandos
+              <span
+                class="help"
+                title="Escolha quais cargos podem usar cada comando (admins sempre podem)."
+                >?</span
+              >
+            </h3>
             <div class="stack">
-              {% if commands and commands|length %}
-              {% for cmd in commands %}
-              {% set selected_roles = (current.command_role_ids or {}).get(cmd.name, []) %}
+              {% if commands and commands|length %} {% for cmd in commands %} {%
+              set selected_roles = (current.command_role_ids or
+              {}).get(cmd.name, []) %}
               <div class="subcard command-card">
                 <div class="command-header">
                   <div class="command-title">
@@ -348,7 +546,9 @@
                     <span class="muted">{{ cmd.description }}</span>
                     {% endif %}
                   </div>
-                  <small class="hint">Deixe vazio para somente administradores.</small>
+                  <small class="hint"
+                    >Deixe vazio para somente administradores.</small
+                  >
                 </div>
                 <div class="command-body role-list">
                   <div class="role-search-row">
@@ -362,7 +562,11 @@
                   </div>
                   <div class="role-grid command-role-grid">
                     {% for role in roles if role.id in selected_roles %}
-                    <label class="role-item" title="{{ role.name }}" data-role-name="{{ role.name | lower }}">
+                    <label
+                      class="role-item"
+                      title="{{ role.name }}"
+                      data-role-name="{{ role.name | lower }}"
+                    >
                       <span class="role-name">{{ role.name }}</span>
                       <input
                         type="checkbox"
@@ -371,9 +575,13 @@
                         checked
                       />
                     </label>
-                    {% endfor %}
-                    {% for role in roles if role.id not in selected_roles %}
-                    <label class="role-item" title="{{ role.name }}" data-role-name="{{ role.name | lower }}">
+                    {% endfor %} {% for role in roles if role.id not in
+                    selected_roles %}
+                    <label
+                      class="role-item"
+                      title="{{ role.name }}"
+                      data-role-name="{{ role.name | lower }}"
+                    >
                       <span class="role-name">{{ role.name }}</span>
                       <input
                         type="checkbox"
@@ -385,8 +593,7 @@
                   </div>
                 </div>
               </div>
-              {% endfor %}
-              {% else %}
+              {% endfor %} {% else %}
               <div class="muted">Nenhum comando encontrado.</div>
               {% endif %}
             </div>
@@ -401,23 +608,49 @@
                   <label>
                     <span class="label-row">
                       Cooldown convites (s)
-                      <span class="help" title="Tempo minimo entre leituras de convites.">?</span>
+                      <span
+                        class="help"
+                        title="Tempo mínimo entre leituras de convites."
+                        >?</span
+                      >
                     </span>
-                    <input type="number" name="invites_fetch_cooldown_seconds" min="0" max="3600" value="{{ current.invites_fetch_cooldown_seconds }}" />
+                    <input
+                      type="number"
+                      name="invites_fetch_cooldown_seconds"
+                      min="0"
+                      max="3600"
+                      value="{{ current.invites_fetch_cooldown_seconds }}"
+                    />
                   </label>
                   <label>
                     <span class="label-row">
                       Cache audit log (s)
-                      <span class="help" title="Cache para auditoria geral.">?</span>
+                      <span class="help" title="Cache para auditoria geral."
+                        >?</span
+                      >
                     </span>
-                    <input type="number" name="audit_log_cache_seconds" min="0" max="3600" value="{{ current.audit_log_cache_seconds }}" />
+                    <input
+                      type="number"
+                      name="audit_log_cache_seconds"
+                      min="0"
+                      max="3600"
+                      value="{{ current.audit_log_cache_seconds }}"
+                    />
                   </label>
                   <label>
                     <span class="label-row">
                       Cache audit canais (s)
-                      <span class="help" title="Cache para auditoria de canais.">?</span>
+                      <span class="help" title="Cache para auditoria de canais."
+                        >?</span
+                      >
                     </span>
-                    <input type="number" name="channel_audit_cache_seconds" min="0" max="3600" value="{{ current.channel_audit_cache_seconds }}" />
+                    <input
+                      type="number"
+                      name="channel_audit_cache_seconds"
+                      min="0"
+                      max="3600"
+                      value="{{ current.channel_audit_cache_seconds }}"
+                    />
                   </label>
                 </div>
               </div>
@@ -428,16 +661,36 @@
                   <label>
                     <span class="label-row">
                       Delay audit voz (s)
-                      <span class="help" title="Espera antes de consultar o audit log.">?</span>
+                      <span
+                        class="help"
+                        title="Espera antes de consultar o audit log."
+                        >?</span
+                      >
                     </span>
-                    <input type="number" name="voice_audit_delay_seconds" min="0" max="60" value="{{ current.voice_audit_delay_seconds }}" />
+                    <input
+                      type="number"
+                      name="voice_audit_delay_seconds"
+                      min="0"
+                      max="60"
+                      value="{{ current.voice_audit_delay_seconds }}"
+                    />
                   </label>
                   <label>
                     <span class="label-row">
                       Max age audit voz (s)
-                      <span class="help" title="Idade maxima do evento no audit log.">?</span>
+                      <span
+                        class="help"
+                        title="Idade maxima do evento no audit log."
+                        >?</span
+                      >
                     </span>
-                    <input type="number" name="voice_audit_max_age_seconds" min="0" max="120" value="{{ current.voice_audit_max_age_seconds }}" />
+                    <input
+                      type="number"
+                      name="voice_audit_max_age_seconds"
+                      min="0"
+                      max="120"
+                      value="{{ current.voice_audit_max_age_seconds }}"
+                    />
                   </label>
                 </div>
                 <div class="checks">
@@ -445,19 +698,37 @@
                     <input
                       type="checkbox"
                       name="voice_audit_strict"
-                      {% if current.voice_audit_strict %}checked{% endif %}
+                      {%
+                      if
+                      current.voice_audit_strict
+                      %}checked{%
+                      endif
+                      %}
                     />
                     <span>Audit estrito</span>
-                    <span class="help" title="Exige correspondencia estrita no audit log.">?</span>
+                    <span
+                      class="help"
+                      title="Exige correspondencia estrita no audit log."
+                      >?</span
+                    >
                   </label>
                   <label class="check">
                     <input
                       type="checkbox"
                       name="voice_audit_allow_multi_disconnect"
-                      {% if current.voice_audit_allow_multi_disconnect %}checked{% endif %}
+                      {%
+                      if
+                      current.voice_audit_allow_multi_disconnect
+                      %}checked{%
+                      endif
+                      %}
                     />
                     <span>Permitir multi desconectar</span>
-                    <span class="help" title="Aceita multiplos disconnects no audit log.">?</span>
+                    <span
+                      class="help"
+                      title="Aceita multiplos disconnects no audit log."
+                      >?</span
+                    >
                   </label>
                 </div>
               </div>
@@ -468,63 +739,120 @@
                   <label>
                     <span class="label-row">
                       Limite limpar
-                      <span class="help" title="Maximo de mensagens por operacao.">?</span>
+                      <span
+                        class="help"
+                        title="Máximo de mensagens por operação."
+                        >?</span
+                      >
                     </span>
-                    <input type="number" name="clear_purge_limit" min="0" max="10000" value="{{ current.clear_purge_limit }}" />
+                    <input
+                      type="number"
+                      name="clear_purge_limit"
+                      min="0"
+                      max="10000"
+                      value="{{ current.clear_purge_limit }}"
+                    />
                   </label>
                   <label>
                     <span class="label-row">
                       Lote limpar
-                      <span class="help" title="Quantidade por lote de exclusao.">?</span>
+                      <span
+                        class="help"
+                        title="Quantidade por lote de exclusao."
+                        >?</span
+                      >
                     </span>
-                    <input type="number" name="clear_purge_batch_size" min="1" max="100" value="{{ current.clear_purge_batch_size }}" />
+                    <input
+                      type="number"
+                      name="clear_purge_batch_size"
+                      min="1"
+                      max="100"
+                      value="{{ current.clear_purge_batch_size }}"
+                    />
                   </label>
                   <label>
                     <span class="label-row">
                       Delay lote (s)
-                      <span class="help" title="Pausa entre lotes de exclusao.">?</span>
+                      <span class="help" title="Pausa entre lotes de exclusao."
+                        >?</span
+                      >
                     </span>
-                    <input type="number" name="clear_purge_batch_delay_seconds" min="0" max="30" value="{{ current.clear_purge_batch_delay_seconds }}" />
+                    <input
+                      type="number"
+                      name="clear_purge_batch_delay_seconds"
+                      min="0"
+                      max="30"
+                      value="{{ current.clear_purge_batch_delay_seconds }}"
+                    />
                   </label>
                 </div>
               </div>
 
               <div class="subcard">
-                <h4>Seguranca</h4>
-                <div class="checks">
+                <h4>Segurança</h4>
+                <div class="checks security-block">
                   <label class="check">
                     <input
                       type="checkbox"
                       name="anti_crash_enabled"
-                      {% if current.anti_crash_enabled %}checked{% endif %}
+                      {%
+                      if
+                      current.anti_crash_enabled
+                      %}checked{%
+                      endif
+                      %}
                     />
-                    <span>Anti-crash ativo</span>
-                    <span class="help" title="Evita erros fatais e registra falhas.">?</span>
+                    <span>Anti-crash ativado</span>
+                    <span
+                      class="help"
+                      title="Evita erros fatais e registra falhas."
+                      >?</span
+                    >
                   </label>
                   <label class="check">
                     <input
                       type="checkbox"
                       name="anti_crash_log"
-                      {% if current.anti_crash_log %}checked{% endif %}
+                      {%
+                      if
+                      current.anti_crash_log
+                      %}checked{%
+                      endif
+                      %}
                     />
-                    <span>Logar erros</span>
-                    <span class="help" title="Registra falhas no canal de logs.">?</span>
+                    <span>Registrar erros</span>
+                    <span class="help" title="Registra falhas no canal de logs."
+                      >?</span
+                    >
                   </label>
                   <label class="check">
                     <input
                       type="checkbox"
                       name="min_account_age_enabled"
-                      {% if current.min_account_age_enabled %}checked{% endif %}
+                      {%
+                      if
+                      current.min_account_age_enabled
+                      %}checked{%
+                      endif
+                      %}
                     />
                     <span>Bloquear contas novas</span>
-                    <span class="help" title="Remove contas abaixo da idade minima.">?</span>
+                    <span
+                      class="help"
+                      title="Remove contas abaixo da idade mínima."
+                      >?</span
+                    >
                   </label>
                 </div>
-                <div class="grid-3">
+                <div class="grid-3 security-block">
                   <label>
                     <span class="label-row">
-                      Limite anti-spam (msgs)
-                      <span class="help" title="Quantidade maxima de mensagens na janela.">?</span>
+                      Limite anti-spam (mensagens)
+                      <span
+                        class="help"
+                        title="Quantidade máxima de mensagens na janela."
+                        >?</span
+                      >
                     </span>
                     <input
                       type="number"
@@ -536,8 +864,12 @@
                   </label>
                   <label>
                     <span class="label-row">
-                      Janela anti-spam (s)
-                      <span class="help" title="Intervalo em segundos para contar mensagens.">?</span>
+                      Janela anti-spam (seg)
+                      <span
+                        class="help"
+                        title="Intervalo em segundos para contar mensagens."
+                        >?</span
+                      >
                     </span>
                     <input
                       type="number"
@@ -549,8 +881,12 @@
                   </label>
                   <label>
                     <span class="label-row">
-                      Bloqueio de chat (min)
-                      <span class="help" title="Tempo sem enviar mensagens ao detectar spam (0 desativa).">?</span>
+                      Bloqueio do chat (min)
+                      <span
+                        class="help"
+                        title="Tempo sem enviar mensagens ao detectar spam (0 desativa)."
+                        >?</span
+                      >
                     </span>
                     <input
                       type="number"
@@ -562,8 +898,12 @@
                   </label>
                   <label>
                     <span class="label-row">
-                      Idade minima da conta (dias)
-                      <span class="help" title="Bloqueia entrada se a conta for mais nova que este valor.">?</span>
+                      Idade mínima da conta (dias)
+                      <span
+                        class="help"
+                        title="Bloqueia entrada se a conta for mais nova que este valor."
+                        >?</span
+                      >
                     </span>
                     <input
                       type="number"
@@ -574,33 +914,56 @@
                     />
                   </label>
                 </div>
-                <div class="checks">
+                <div class="checks security-block">
                   <label class="check">
                     <input
                       type="checkbox"
                       name="anti_spam_enabled"
-                      {% if current.anti_spam_enabled %}checked{% endif %}
+                      {%
+                      if
+                      current.anti_spam_enabled
+                      %}checked{%
+                      endif
+                      %}
                     />
-                    <span>Anti-spam ativo</span>
-                    <span class="help" title="Detecta flood de mensagens.">?</span>
+                    <span>Anti-spam ativado</span>
+                    <span class="help" title="Detecta flood de mensagens."
+                      >?</span
+                    >
                   </label>
                   <label class="check">
                     <input
                       type="checkbox"
                       name="anti_spam_delete_messages"
-                      {% if current.anti_spam_delete_messages %}checked{% endif %}
+                      {%
+                      if
+                      current.anti_spam_delete_messages
+                      %}checked{%
+                      endif
+                      %}
                     />
                     <span>Apagar mensagens</span>
-                    <span class="help" title="Remove mensagens detectadas como spam.">?</span>
+                    <span
+                      class="help"
+                      title="Remove mensagens detectadas como spam."
+                      >?</span
+                    >
                   </label>
                   <label class="check">
                     <input
                       type="checkbox"
                       name="anti_spam_log"
-                      {% if current.anti_spam_log %}checked{% endif %}
+                      {%
+                      if
+                      current.anti_spam_log
+                      %}checked{%
+                      endif
+                      %}
                     />
-                    <span>Logar spam</span>
-                    <span class="help" title="Registra o evento de spam no log.">?</span>
+                    <span>Registrar spam</span>
+                    <span class="help" title="Registra o evento de spam no log."
+                      >?</span
+                    >
                   </label>
                 </div>
               </div>
@@ -611,12 +974,24 @@
                   <label>
                     <span class="label-row">
                       Canal boys
-                      <span class="help" title="Canal onde o bot reage nas fotos do boys.">?</span>
+                      <span
+                        class="help"
+                        title="Canal onde o bot reage nas fotos do boys."
+                        >?</span
+                      >
                     </span>
                     <select name="insta_boys_channel_id">
-                      <option value="0" {% if current.insta_boys_channel_id == 0 %}selected{% endif %}>Desativado</option>
+                      <option
+                        value="0"
+                        {% if current.insta_boys_channel_id == 0 %}selected{% endif %}
+                      >
+                        Desativado
+                      </option>
                       {% for channel in channels %}
-                      <option value="{{ channel.id }}" {% if current.insta_boys_channel_id == channel.id %}selected{% endif %}>
+                      <option
+                        value="{{ channel.id }}"
+                        {% if current.insta_boys_channel_id == channel.id %}selected{% endif %}
+                      >
                         # {{ channel.name | replace('|', ' | ') }}
                       </option>
                       {% endfor %}
@@ -625,12 +1000,24 @@
                   <label>
                     <span class="label-row">
                       Canal girls
-                      <span class="help" title="Canal onde o bot reage nas fotos do girls.">?</span>
+                      <span
+                        class="help"
+                        title="Canal onde o bot reage nas fotos do girls."
+                        >?</span
+                      >
                     </span>
                     <select name="insta_girls_channel_id">
-                      <option value="0" {% if current.insta_girls_channel_id == 0 %}selected{% endif %}>Desativado</option>
+                      <option
+                        value="0"
+                        {% if current.insta_girls_channel_id == 0 %}selected{% endif %}
+                      >
+                        Desativado
+                      </option>
                       {% for channel in channels %}
-                      <option value="{{ channel.id }}" {% if current.insta_girls_channel_id == channel.id %}selected{% endif %}>
+                      <option
+                        value="{{ channel.id }}"
+                        {% if current.insta_girls_channel_id == channel.id %}selected{% endif %}
+                      >
                         # {{ channel.name | replace('|', ' | ') }}
                       </option>
                       {% endfor %}
@@ -640,43 +1027,96 @@
                 <div class="grid-3">
                   <label>
                     <span class="label-row">
-                      Delay da reacao (s)
-                      <span class="help" title="Tempo de espera antes de reagir (0-10s).">?</span>
+                      Delay da reação (s)
+                      <span
+                        class="help"
+                        title="Tempo de espera antes de reagir (0-10s)."
+                        >?</span
+                      >
                     </span>
-                    <input type="number" step="0.1" name="insta_reaction_delay_seconds" min="0" max="10" value="{{ current.insta_reaction_delay_seconds }}" />
+                    <input
+                      type="number"
+                      step="0.1"
+                      name="insta_reaction_delay_seconds"
+                      min="0"
+                      max="10"
+                      value="{{ current.insta_reaction_delay_seconds }}"
+                    />
                   </label>
                   <label>
                     <span class="label-row">
-                      Intervalo minimo entre reacoes (s)
-                      <span class="help" title="Tempo minimo entre reacoes no mesmo canal.">?</span>
+                      Intervalo mínimo entre reações (s)
+                      <span
+                        class="help"
+                        title="Tempo mínimo entre reações no mesmo canal."
+                        >?</span
+                      >
                     </span>
-                    <input type="number" name="insta_reaction_min_interval_seconds" min="0" max="3600" value="{{ current.insta_reaction_min_interval_seconds }}" />
+                    <input
+                      type="number"
+                      name="insta_reaction_min_interval_seconds"
+                      min="0"
+                      max="3600"
+                      value="{{ current.insta_reaction_min_interval_seconds }}"
+                    />
                   </label>
                   <label>
                     <span class="label-row">
-                      Cache maximo
-                      <span class="help" title="Limite do cache para evitar reacoes repetidas.">?</span>
+                      Cache máximo
+                      <span
+                        class="help"
+                        title="Limite do cache para evitar reações repetidas."
+                        >?</span
+                      >
                     </span>
-                    <input type="number" name="insta_reaction_cache_max" min="100" max="10000" value="{{ current.insta_reaction_cache_max }}" />
+                    <input
+                      type="number"
+                      name="insta_reaction_cache_max"
+                      min="100"
+                      max="10000"
+                      value="{{ current.insta_reaction_cache_max }}"
+                    />
                   </label>
                 </div>
 
                 <div class="emoji-block">
                   <div class="label-row">
-                    Emojis de reacao
-                    <span class="help" title="Selecione os emojis para reacao automatica.">?</span>
+                    Emojis de reação
+                    <span
+                      class="help"
+                      title="Selecione os emojis para reação automática."
+                      >?</span
+                    >
                   </div>
-                  {% if emoji_reaction_catalog and emoji_reaction_catalog|length %}
+                  {% if emoji_reaction_catalog and emoji_reaction_catalog|length
+                  %}
                   <div class="emoji-grid emoji-select-grid">
                     {% for emoji in emoji_reaction_catalog %}
-                    <label class="emoji-card emoji-option" data-emoji-name="{{ emoji.name | lower }}" title="{{ emoji.name }} ({{ emoji.id }})">
+                    <label
+                      class="emoji-card emoji-option"
+                      data-emoji-name="{{ emoji.name | lower }}"
+                      title="{{ emoji.name }} ({{ emoji.id }})"
+                    >
                       <input
                         type="checkbox"
                         name="insta_reaction_emoji_ids"
                         value="{{ emoji.id }}"
-                        {% if emoji.id in (current.insta_reaction_emoji_ids or []) %}checked{% endif %}
+                        {%
+                        if
+                        emoji.id
+                        in
+                        (current.insta_reaction_emoji_ids
+                        or
+                        [])
+                        %}checked{%
+                        endif
+                        %}
                       />
-                      <img src="{{ emoji.url }}" alt="{{ emoji.name }}" loading="lazy" />
+                      <img
+                        src="{{ emoji.url }}"
+                        alt="{{ emoji.name }}"
+                        loading="lazy"
+                      />
                       <div class="emoji-meta">
                         <span class="emoji-name">{{ emoji.name }}</span>
                         <span class="emoji-id">{{ emoji.id }}</span>
@@ -685,7 +1125,9 @@
                     {% endfor %}
                   </div>
                   {% else %}
-                  <div class="emoji-empty">Nenhum emoji customizado neste servidor.</div>
+                  <div class="emoji-empty">
+                    Nenhum emoji customizado neste servidor.
+                  </div>
                   {% endif %}
                 </div>
               </div>
@@ -696,12 +1138,24 @@
                   <label>
                     <span class="label-row">
                       Canal do contador
-                      <span class="help" title="Canal cujo topico mostra o total de membros.">?</span>
+                      <span
+                        class="help"
+                        title="Canal cujo tópico mostra o total de membros."
+                        >?</span
+                      >
                     </span>
                     <select name="member_topic_channel_id">
-                      <option value="0" {% if current.member_topic_channel_id == 0 %}selected{% endif %}>Desativado</option>
+                      <option
+                        value="0"
+                        {% if current.member_topic_channel_id == 0 %}selected{% endif %}
+                      >
+                        Desativado
+                      </option>
                       {% for channel in channels %}
-                      <option value="{{ channel.id }}" {% if current.member_topic_channel_id == channel.id %}selected{% endif %}>
+                      <option
+                        value="{{ channel.id }}"
+                        {% if current.member_topic_channel_id == channel.id %}selected{% endif %}
+                      >
                         # {{ channel.name | replace('|', ' | ') }}
                       </option>
                       {% endfor %}
@@ -710,18 +1164,36 @@
                   <label>
                     <span class="label-row">
                       Template
-                      <span class="help" title="Use {count} para o total de membros.">?</span>
+                      <span
+                        class="help"
+                        title="Use {count} para o total de membros."
+                        >?</span
+                      >
                     </span>
-                    <input type="text" name="member_topic_template" value="{{ current.member_topic_template }}" />
+                    <input
+                      type="text"
+                      name="member_topic_template"
+                      value="{{ current.member_topic_template }}"
+                    />
                   </label>
                 </div>
                 <div class="grid-3">
                   <label>
                     <span class="label-row">
                       Cooldown (s)
-                      <span class="help" title="Tempo minimo entre atualizacoes.">?</span>
+                      <span
+                        class="help"
+                        title="Tempo mínimo entre atualizações."
+                        >?</span
+                      >
                     </span>
-                    <input type="number" name="member_topic_cooldown_seconds" min="0" max="3600" value="{{ current.member_topic_cooldown_seconds }}" />
+                    <input
+                      type="number"
+                      name="member_topic_cooldown_seconds"
+                      min="0"
+                      max="3600"
+                      value="{{ current.member_topic_cooldown_seconds }}"
+                    />
                   </label>
                 </div>
                 <div class="checks">
@@ -729,32 +1201,44 @@
                     <input
                       type="checkbox"
                       name="member_topic_use_emoji"
-                      {% if current.member_topic_use_emoji %}checked{% endif %}
+                      {%
+                      if
+                      current.member_topic_use_emoji
+                      %}checked{%
+                      endif
+                      %}
                     />
                     <span>Usar emojis no contador</span>
-                    <span class="help" title="Transforma numeros em emojis.">?</span>
+                    <span class="help" title="Transforma numeros em emojis."
+                      >?</span
+                    >
                   </label>
                 </div>
                 <label>
                   <span class="label-row">
                     Mapa de emojis (0=emoji_id)
-                    <span class="help" title="Formato: 0=emoji_id, 1=emoji_id.">?</span>
+                    <span class="help" title="Formato: 0=emoji_id, 1=emoji_id."
+                      >?</span
+                    >
                   </span>
                   <textarea
                     name="member_topic_digit_emoji_ids"
                     rows="4"
                     class="emoji-map"
                     data-autogrow="true"
-                  >{% for digit, emoji_id in (current.member_topic_digit_emoji_ids or {}).items() %}{{ digit }}={{ emoji_id }}{% if not loop.last %}{{ "\n" }}{% endif %}{% endfor %}</textarea>
+                  >
+{% for digit, emoji_id in (current.member_topic_digit_emoji_ids or {}).items() %}{{ digit }}={{ emoji_id }}{% if not loop.last %}{{ "\n" }}{% endif %}{% endfor %}</textarea
+                  >
                   <small>Exemplo: 0=123, 1=456</small>
                 </label>
               </div>
-
             </div>
           </div>
 
           <div class="form-actions">
-            <button type="submit" class="btn primary">Salvar configuracao</button>
+            <button type="submit" class="btn primary">
+              Salvar configuração
+            </button>
           </div>
         </form>
       </section>
@@ -770,7 +1254,9 @@
         el.addEventListener("input", () => autoGrow(el));
       });
 
-      const emojiSelects = Array.from(document.querySelectorAll(".emoji-select"));
+      const emojiSelects = Array.from(
+        document.querySelectorAll(".emoji-select"),
+      );
       const closeEmojiSelects = (except) => {
         emojiSelects.forEach((select) => {
           if (select === except) {
@@ -832,7 +1318,8 @@
             const value = option.getAttribute("data-value") || "";
             const name = option.getAttribute("data-name") || "";
             const url = option.getAttribute("data-url") || "";
-            const text = option.getAttribute("data-label") || option.textContent.trim();
+            const text =
+              option.getAttribute("data-label") || option.textContent.trim();
             input.value = value;
             setEmojiLabel(label, { value, name, url, text });
             select.classList.remove("open");
@@ -877,28 +1364,67 @@
         reorder();
         grid.addEventListener("change", (event) => {
           const target = event.target;
-          if (target instanceof HTMLInputElement && target.type === "checkbox") {
+          if (
+            target instanceof HTMLInputElement &&
+            target.type === "checkbox"
+          ) {
             reorder();
           }
         });
       });
 
-      document.querySelectorAll("[data-role-search='true']").forEach((input) => {
-        const wrapper = input.closest(".command-card");
-        if (!wrapper) {
-          return;
-        }
-        const items = Array.from(wrapper.querySelectorAll(".role-item"));
-        input.addEventListener("input", () => {
-          const query = input.value.trim().toLowerCase();
-          items.forEach((item) => {
-            const roleName = item.getAttribute("data-role-name") || "";
-            const visible = !query || roleName.includes(query);
-            item.style.display = visible ? "" : "none";
+      document
+        .querySelectorAll("[data-role-search='true']")
+        .forEach((input) => {
+          const wrapper = input.closest(".command-card");
+          if (!wrapper) {
+            return;
+          }
+          const items = Array.from(wrapper.querySelectorAll(".role-item"));
+          input.addEventListener("input", () => {
+            const query = input.value.trim().toLowerCase();
+            items.forEach((item) => {
+              const roleName = item.getAttribute("data-role-name") || "";
+              const visible = !query || roleName.includes(query);
+              item.style.display = visible ? "" : "none";
+            });
           });
         });
-      });
 
+      document.querySelectorAll(".command-card").forEach((card) => {
+        const grid = card.querySelector(".command-role-grid");
+        if (!grid) {
+          return;
+        }
+        const reorder = () => {
+          const items = Array.from(grid.querySelectorAll(".role-item"));
+          items.sort((a, b) => {
+            const aChecked = a.querySelector("input")?.checked;
+            const bChecked = b.querySelector("input")?.checked;
+            if (aChecked !== bChecked) {
+              return aChecked ? -1 : 1;
+            }
+            const aName = a.getAttribute("data-role-name") || "";
+            const bName = b.getAttribute("data-role-name") || "";
+            return aName.localeCompare(bName, "pt-BR");
+          });
+          items.forEach((item) => grid.appendChild(item));
+          grid.classList.remove("reordered");
+          void grid.offsetWidth;
+          grid.classList.add("reordered");
+        };
+
+        reorder();
+        grid.addEventListener("change", (event) => {
+          const target = event.target;
+          if (
+            target instanceof HTMLInputElement &&
+            target.type === "checkbox"
+          ) {
+            reorder();
+          }
+        });
+      });
     </script>
   </body>
 </html>
