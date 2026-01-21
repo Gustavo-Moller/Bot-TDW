@@ -86,7 +86,7 @@
                   <option value="0" {% if current.log_channel_id == 0 %}selected{% endif %}>Auto / categoria</option>
                   {% for channel in channels %}
                   <option value="{{ channel.id }}" {% if current.log_channel_id == channel.id %}selected{% endif %}>
-                    #{{ channel.name }}
+                    # {{ channel.name | replace('|', ' | ') }}
                   </option>
                   {% endfor %}
                 </select>
@@ -114,7 +114,7 @@
                   <option value="0" {% if current.command_channel_id == 0 %}selected{% endif %}>Qualquer canal</option>
                   {% for channel in channels %}
                   <option value="{{ channel.id }}" {% if current.command_channel_id == channel.id %}selected{% endif %}>
-                    #{{ channel.name }}
+                    # {{ channel.name | replace('|', ' | ') }}
                   </option>
                   {% endfor %}
                 </select>
@@ -128,7 +128,7 @@
                   <option value="0" {% if current.welcome_channel_id == 0 %}selected{% endif %}>Auto</option>
                   {% for channel in channels %}
                   <option value="{{ channel.id }}" {% if current.welcome_channel_id == channel.id %}selected{% endif %}>
-                    #{{ channel.name }}
+                    # {{ channel.name | replace('|', ' | ') }}
                   </option>
                   {% endfor %}
                 </select>
@@ -172,7 +172,58 @@
                   Prefixo da mensagem
                   <span class="help" title="Texto ou emoji antes da mensagem.">?</span>
                 </span>
-                <input type="text" name="welcome_message_prefix" value="{{ current.welcome_message_prefix }}" />
+                {% set prefix_value = current.welcome_message_prefix or "" %}
+                {% set ns = namespace(found=false, selected_name="", selected_url="") %}
+                {% for emoji in emoji_catalog %}
+                {% set code = '<a:' ~ emoji.name ~ ':' ~ emoji.id ~ '>' if emoji.animated else '<:' ~ emoji.name ~ ':' ~ emoji.id ~ '>' %}
+                {% if prefix_value == code %}
+                {% set ns.found = true %}
+                {% set ns.selected_name = emoji.name %}
+                {% set ns.selected_url = emoji.url %}
+                {% endif %}
+                {% endfor %}
+                <div class="emoji-select" data-name="welcome_message_prefix">
+                  <input type="hidden" name="welcome_message_prefix" value="{{ prefix_value }}" />
+                  <button type="button" class="emoji-select-trigger" aria-haspopup="listbox" aria-expanded="false">
+                    <span class="emoji-select-label{% if not prefix_value %} muted{% endif %}">
+                      {% if prefix_value and ns.found %}
+                      <img src="{{ ns.selected_url }}" alt="{{ ns.selected_name }}" loading="lazy" width="20" height="20" />
+                      <span class="emoji-divider">|</span>
+                      <span class="emoji-title">{{ ns.selected_name }}</span>
+                      {% elif prefix_value %}
+                      Personalizado: {{ prefix_value }}
+                      {% else %}
+                      Nenhum
+                      {% endif %}
+                    </span>
+                    <span class="emoji-select-caret">v</span>
+                  </button>
+                  <div class="emoji-select-menu" role="listbox">
+                    <button type="button" class="emoji-option" data-value="" data-label="Nenhum">
+                      <span class="emoji-option-label">Nenhum</span>
+                    </button>
+                    {% for emoji in emoji_catalog %}
+                    {% set code = '<a:' ~ emoji.name ~ ':' ~ emoji.id ~ '>' if emoji.animated else '<:' ~ emoji.name ~ ':' ~ emoji.id ~ '>' %}
+                    <button
+                      type="button"
+                      class="emoji-option"
+                      data-value="{{ code }}"
+                      data-name="{{ emoji.name }}"
+                      data-url="{{ emoji.url }}"
+                    >
+                      <img src="{{ emoji.url }}" alt="{{ emoji.name }}" loading="lazy" width="20" height="20" />
+                      <span class="emoji-divider">|</span>
+                      <span class="emoji-option-label">{{ emoji.name }}</span>
+                    </button>
+                    {% endfor %}
+                    {% if prefix_value and not ns.found %}
+                    <button type="button" class="emoji-option" data-value="{{ prefix_value }}" data-label="Personalizado: {{ prefix_value }}">
+                      <span class="emoji-option-label">Personalizado: {{ prefix_value }}</span>
+                    </button>
+                    {% endif %}
+                  </div>
+                </div>
+                <small>Selecione o emoji do prefixo.</small>
               </label>
               <label>
                 <span class="label-row">
@@ -486,7 +537,7 @@
                       <option value="0" {% if current.insta_boys_channel_id == 0 %}selected{% endif %}>Desativado</option>
                       {% for channel in channels %}
                       <option value="{{ channel.id }}" {% if current.insta_boys_channel_id == channel.id %}selected{% endif %}>
-                        #{{ channel.name }}
+                        # {{ channel.name | replace('|', ' | ') }}
                       </option>
                       {% endfor %}
                     </select>
@@ -500,7 +551,7 @@
                       <option value="0" {% if current.insta_girls_channel_id == 0 %}selected{% endif %}>Desativado</option>
                       {% for channel in channels %}
                       <option value="{{ channel.id }}" {% if current.insta_girls_channel_id == channel.id %}selected{% endif %}>
-                        #{{ channel.name }}
+                        # {{ channel.name | replace('|', ' | ') }}
                       </option>
                       {% endfor %}
                     </select>
@@ -535,10 +586,10 @@
                     Emojis de reacao
                     <span class="help" title="Selecione os emojis para reacao automatica.">?</span>
                   </div>
-                  {% if emoji_catalog and emoji_catalog|length %}
+                  {% if emoji_reaction_catalog and emoji_reaction_catalog|length %}
                   <div class="emoji-grid emoji-select-grid">
-                    {% for emoji in emoji_catalog %}
-                    <label class="emoji-card emoji-option" title="{{ emoji.name }} ({{ emoji.id }})">
+                    {% for emoji in emoji_reaction_catalog %}
+                    <label class="emoji-card emoji-option" data-emoji-name="{{ emoji.name | lower }}" title="{{ emoji.name }} ({{ emoji.id }})">
                       <input
                         type="checkbox"
                         name="insta_reaction_emoji_ids"
@@ -571,7 +622,7 @@
                       <option value="0" {% if current.member_topic_channel_id == 0 %}selected{% endif %}>Desativado</option>
                       {% for channel in channels %}
                       <option value="{{ channel.id }}" {% if current.member_topic_channel_id == channel.id %}selected{% endif %}>
-                        #{{ channel.name }}
+                        # {{ channel.name | replace('|', ' | ') }}
                       </option>
                       {% endfor %}
                     </select>
@@ -657,6 +708,120 @@
         autoGrow(el);
         el.addEventListener("input", () => autoGrow(el));
       });
+
+      const emojiSelects = Array.from(document.querySelectorAll(".emoji-select"));
+      const closeEmojiSelects = (except) => {
+        emojiSelects.forEach((select) => {
+          if (select === except) {
+            return;
+          }
+          select.classList.remove("open");
+          const trigger = select.querySelector(".emoji-select-trigger");
+          if (trigger) {
+            trigger.setAttribute("aria-expanded", "false");
+          }
+        });
+      };
+
+      const setEmojiLabel = (label, data) => {
+        const value = data.value || "";
+        const name = data.name || "";
+        const url = data.url || "";
+        const text = data.text || "Nenhum";
+        label.classList.toggle("muted", !value);
+        label.textContent = "";
+        if (url && name) {
+          const img = document.createElement("img");
+          img.src = url;
+          img.alt = name;
+          img.width = 20;
+          img.height = 20;
+          const divider = document.createElement("span");
+          divider.className = "emoji-divider";
+          divider.textContent = "|";
+          const title = document.createElement("span");
+          title.className = "emoji-title";
+          title.textContent = name;
+          label.append(img, divider, title);
+          return;
+        }
+        label.textContent = text;
+      };
+
+      emojiSelects.forEach((select) => {
+        const trigger = select.querySelector(".emoji-select-trigger");
+        const menu = select.querySelector(".emoji-select-menu");
+        const label = select.querySelector(".emoji-select-label");
+        const input = select.querySelector("input[type='hidden']");
+        if (!trigger || !menu || !label || !input) {
+          return;
+        }
+
+        trigger.addEventListener("click", (event) => {
+          event.preventDefault();
+          const isOpen = select.classList.toggle("open");
+          trigger.setAttribute("aria-expanded", isOpen ? "true" : "false");
+          if (isOpen) {
+            closeEmojiSelects(select);
+          }
+        });
+
+        menu.querySelectorAll(".emoji-option").forEach((option) => {
+          option.addEventListener("click", () => {
+            const value = option.getAttribute("data-value") || "";
+            const name = option.getAttribute("data-name") || "";
+            const url = option.getAttribute("data-url") || "";
+            const text = option.getAttribute("data-label") || option.textContent.trim();
+            input.value = value;
+            setEmojiLabel(label, { value, name, url, text });
+            select.classList.remove("open");
+            trigger.setAttribute("aria-expanded", "false");
+          });
+        });
+      });
+
+      document.addEventListener("click", (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) {
+          return;
+        }
+        const inside = target.closest(".emoji-select");
+        if (!inside) {
+          closeEmojiSelects();
+        }
+      });
+
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          closeEmojiSelects();
+        }
+      });
+
+      document.querySelectorAll(".emoji-select-grid").forEach((grid) => {
+        const reorder = () => {
+          const items = Array.from(grid.querySelectorAll(".emoji-card"));
+          items.sort((a, b) => {
+            const aChecked = a.querySelector("input")?.checked;
+            const bChecked = b.querySelector("input")?.checked;
+            if (aChecked !== bChecked) {
+              return aChecked ? -1 : 1;
+            }
+            const aName = a.getAttribute("data-emoji-name") || "";
+            const bName = b.getAttribute("data-emoji-name") || "";
+            return aName.localeCompare(bName, "pt-BR");
+          });
+          items.forEach((item) => grid.appendChild(item));
+        };
+
+        reorder();
+        grid.addEventListener("change", (event) => {
+          const target = event.target;
+          if (target instanceof HTMLInputElement && target.type === "checkbox") {
+            reorder();
+          }
+        });
+      });
+
     </script>
   </body>
 </html>

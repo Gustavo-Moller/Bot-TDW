@@ -68,6 +68,9 @@ async def on_ready():
     global _synced, _mute_task_started
     await warm_invites_cache(bot.guilds)
     if not _synced:
+        from app.events.command_access import apply_command_visibility
+
+        apply_command_visibility()
         try:
             if config.GUILD_ID:
                 if config.CLEAR_GLOBAL_COMMANDS:

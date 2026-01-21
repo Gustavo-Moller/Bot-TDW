@@ -207,6 +207,15 @@ def _build_emoji_previews(guild: discord.Guild, emoji_ids) -> list[dict]:
     return previews
 
 
+def _prioritize_selected_emojis(catalog: list[dict], selected_ids) -> list[dict]:
+    selected = {int(value) for value in (selected_ids or []) if str(value).isdigit()}
+    if not selected:
+        return catalog
+    chosen = [emoji for emoji in catalog if int(emoji["id"]) in selected]
+    others = [emoji for emoji in catalog if int(emoji["id"]) not in selected]
+    return chosen + others
+
+
 def _template_context(request: Request, **extra):
     context = {"request": request}
     context.update(extra)
@@ -285,6 +294,9 @@ async def guild_config_view(request: Request, guild_id: int):
     categories = sorted(guild.categories, key=lambda c: c.position)
     roles = sorted([r for r in guild.roles if not r.is_default()], key=lambda r: r.position, reverse=True)
     emoji_catalog = _build_emoji_catalog(guild)
+    emoji_reaction_catalog = _prioritize_selected_emojis(
+        emoji_catalog, config_obj.insta_reaction_emoji_ids
+    )
     insta_emoji_previews = _build_emoji_previews(guild, config_obj.insta_reaction_emoji_ids)
     return templates.TemplateResponse(
         "guild.html",
@@ -296,6 +308,7 @@ async def guild_config_view(request: Request, guild_id: int):
             categories=categories,
             roles=roles,
             emoji_catalog=emoji_catalog,
+            emoji_reaction_catalog=emoji_reaction_catalog,
             insta_emoji_previews=insta_emoji_previews,
             errors=[],
             form_data=None,
@@ -506,6 +519,7 @@ async def guild_config_update(request: Request, guild_id: int):
     categories = sorted(guild.categories, key=lambda c: c.position)
     roles = sorted([r for r in guild.roles if not r.is_default()], key=lambda r: r.position, reverse=True)
     emoji_catalog = _build_emoji_catalog(guild)
+    emoji_reaction_catalog = _prioritize_selected_emojis(emoji_catalog, insta_reaction_emoji_ids)
     insta_emoji_previews = _build_emoji_previews(guild, insta_reaction_emoji_ids)
 
     form_data = {
@@ -573,6 +587,7 @@ async def guild_config_update(request: Request, guild_id: int):
                 categories=categories,
                 roles=roles,
                 emoji_catalog=emoji_catalog,
+                emoji_reaction_catalog=emoji_reaction_catalog,
                 insta_emoji_previews=insta_emoji_previews,
                 errors=errors,
                 form_data=form_data,
