@@ -10,6 +10,10 @@ if load_dotenv:
     load_dotenv(os.path.join(_BASE_DIR, ".env"))
 
 
+# ------------------------------
+# Env helpers
+# ------------------------------
+
 def _env_bool(name: str, default: bool = False) -> bool:
     raw = os.getenv(name)
     if raw is None:
@@ -61,13 +65,26 @@ def _env_csv_strings(name: str, default: list[str]) -> list[str]:
     return parts or list(default)
 
 
+# ------------------------------
+# Core runtime
+# ------------------------------
+
 TOKEN = os.getenv("DISCORD_TOKEN", "")
 DISABLE_LOCK = _env_bool("DISABLE_LOCK", False)
+
+# ------------------------------
+# Panel
+# ------------------------------
+
 PANEL_SECRET = os.getenv("PANEL_SECRET", "")
 PANEL_HOST = os.getenv("PANEL_HOST") or os.getenv("HOST", "127.0.0.1")
 PANEL_PORT = _env_int("PANEL_PORT", _env_int("PORT", 8000))
 PANEL_COOKIE_SECURE = _env_bool("PANEL_COOKIE_SECURE", False)
 PANEL_SESSION_SECONDS = _env_int("PANEL_SESSION_SECONDS", 3600)
+
+# ------------------------------
+# Channels and logs
+# ------------------------------
 
 # Canal de boas-vindas onde o bot envia a mensagem de entrada.
 # Use 0 para o bot escolher automaticamente (canal do sistema ou primeiro canal permitido).
@@ -84,6 +101,10 @@ COMMANDS_CHANNEL_NAME = os.getenv("COMMANDS_CHANNEL_NAME", "????comandos")
 # O bot precisa de permissao para criar canais dentro dessa categoria.
 LOG_CATEGORY_ID = _env_int("LOG_CATEGORY_ID", 1421516677929242818)
 
+# ------------------------------
+# Instagram reactions
+# ------------------------------
+
 # Canais de feed do Instagram (reacoes automaticas em fotos).
 INSTA_BOYS_CHANNEL_ID = 1418321388749721680
 INSTA_GIRLS_CHANNEL_ID = 1418321446111019059
@@ -95,6 +116,10 @@ INSTA_REACTION_DELAY_SECONDS = 0.4
 INSTA_REACTION_MIN_INTERVAL_SECONDS = 10
 # Cache maximo para evitar reagir repetido.
 INSTA_REACTION_CACHE_MAX = 2000
+
+# ------------------------------
+# Member topic
+# ------------------------------
 
 # Canal cujo assunto mostra o total de membros.
 # Use o ID de um canal de texto; se for 0, essa funcionalidade fica desativada.
@@ -119,6 +144,10 @@ MEMBER_TOPIC_DIGIT_EMOJI_IDS = {
     "9": "1461018822369738793",
 }
 
+# ------------------------------
+# Runtime sync/debug
+# ------------------------------
+
 # Opcional: sincroniza comandos apenas neste servidor.
 # Isso faz os comandos aparecerem instantaneamente (sync de guild).
 GUILD_ID = 1407363296327237702
@@ -126,6 +155,11 @@ GUILD_ID = 1407363296327237702
 DEBUG = True
 # Se true, remove comandos globais ao sincronizar.
 CLEAR_GLOBAL_COMMANDS = False
+
+# ------------------------------
+# Moderation and limits
+# ------------------------------
+
 # Intervalo para checar expiracao de mute/castigo.
 MUTE_WATCH_INTERVAL_SECONDS = 2
 # Cooldown para buscar convites do servidor.
@@ -155,6 +189,10 @@ CALL_TIME_DELETE_SECONDS = 5
 # Tempo em segundos antes de apagar o top 5 call em canais.
 TOP_CALL_DELETE_SECONDS = 240
 
+# ------------------------------
+# Roles
+# ------------------------------
+
 # Cargos de castigo (sem escrever nem falar) e de mute (apenas sem falar).
 # Se o ID estiver errado, o bot tenta encontrar pelo nome.
 CASTIGO_ROLE_ID = 1460778864308392030
@@ -163,6 +201,10 @@ MUTADO_ROLE_ID = 1428512295775895622
 # Nomes usados para fallback quando o ID nao existe.
 CASTIGO_ROLE_NAME = "Castigo"
 MUTADO_ROLE_NAME = "mutadokkkj"
+
+# ------------------------------
+# Local overrides
+# ------------------------------
 
 try:
     import config_local as _config_local
@@ -173,6 +215,10 @@ if _config_local:
     for _name in dir(_config_local):
         if _name.isupper() and _name != "TOKEN":
             globals()[_name] = getattr(_config_local, _name)
+
+# ------------------------------
+# Defaults used for guild config
+# ------------------------------
 
 # Defaults usados para criar configuracoes de guild no SQLite.
 DEFAULT_PREFIX = os.getenv("DEFAULT_PREFIX", "!")

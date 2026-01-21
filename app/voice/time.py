@@ -9,6 +9,12 @@ from db.repositories import get_guild_config
 _voice_sessions: dict[tuple[int, int], float] = {}
 
 
+def _is_countable(state: discord.VoiceState | None) -> bool:
+    if state is None or state.channel is None:
+        return False
+    return not state.self_deaf and not state.deaf
+
+
 def format_duration(total_seconds: int) -> str:
     seconds = max(0, int(total_seconds))
     hours, rem = divmod(seconds, 3600)
@@ -31,6 +37,8 @@ async def seed_voice_sessions(guilds: list[discord.Guild]) -> None:
             for member in channel.members:
                 if member.bot:
                     continue
+                if not _is_countable(member.voice):
+                    continue
                 start = existing.get(member.id, now)
                 _voice_sessions[(guild.id, member.id)] = start
                 await db.upsert_voice_session(guild.id, member.id, start)
@@ -44,53 +52,68 @@ async def handle_voice_time_update(
 ):
     if member.bot:
         return
-    if before.channel == after.channel:
-        return
 
     key = (member.guild.id, member.id)
     now = time.time()
 
-    if after.channel and not before.channel:
-        _voice_sessions[key] = now
-        await db.upsert_voice_session(member.guild.id, member.id, now)
-        return
+    before_countable = _is_countable(before)
+    after_countable = _is_countable(after)
 
-    if before.channel and after.channel:
-        if key not in _voice_sessions:
+    if before.channel != after.channel:
+        if before.channel and key in _voice_sessions:
+            await _close_voice_session(member, key, now, guild_config)
+        if after_countable:
             _voice_sessions[key] = now
             await db.upsert_voice_session(member.guild.id, member.id, now)
         return
 
-    if before.channel and not after.channel:
-        if guild_config is None:
-            guild_config = await get_guild_config(member.guild.id)
-        start = _voice_sessions.pop(key, None)
-        if start is None:
-            start = await db.get_voice_session(member.guild.id, member.id)
-        await db.delete_voice_session(member.guild.id, member.id)
-        if start is None:
-            return
-        duration = int(now - start)
-        min_seconds = int(getattr(guild_config, "voice_call_min_seconds", 0) or 0)
-        if duration < max(0, min_seconds):
-            return
+    if before_countable and not after_countable:
+        await _close_voice_session(member, key, now, guild_config)
+        return
 
-        prev_total = await db.get_voice_time_total(member.guild.id, member.id)
-        new_total = prev_total + duration
-        await db.add_voice_time(member.guild.id, member.id, duration)
+    if after_countable and not before_countable:
+        _voice_sessions[key] = now
+        await db.upsert_voice_session(member.guild.id, member.id, now)
+        return
 
-        channel = await ensure_log_channel(member.guild, LOGS_TEMPO_CALL, guild_config=guild_config)
-        if channel is None:
-            return
+    if after_countable and key not in _voice_sessions:
+        _voice_sessions[key] = now
+        await db.upsert_voice_session(member.guild.id, member.id, now)
+        return
 
-        session_text = format_duration(duration)
-        total_text = format_duration(new_total)
-        embed = discord.Embed(
-            title="Tempo em call",
-            color=discord.Color.blue(),
-            timestamp=discord.utils.utcnow(),
-        )
-        embed.add_field(name="Membro:", value=member.mention, inline=False)
-        embed.add_field(name="Sessao:", value=session_text, inline=False)
-        embed.add_field(name="Total acumulado:", value=total_text, inline=False)
-        await channel.send(embed=embed)
+
+async def _close_voice_session(
+    member: discord.Member, key: tuple[int, int], now: float, guild_config=None
+):
+    if guild_config is None:
+        guild_config = await get_guild_config(member.guild.id)
+    start = _voice_sessions.pop(key, None)
+    if start is None:
+        start = await db.get_voice_session(member.guild.id, member.id)
+    await db.delete_voice_session(member.guild.id, member.id)
+    if start is None:
+        return
+    duration = int(now - start)
+    min_seconds = int(getattr(guild_config, "voice_call_min_seconds", 0) or 0)
+    if duration < max(0, min_seconds):
+        return
+
+    prev_total = await db.get_voice_time_total(member.guild.id, member.id)
+    new_total = prev_total + duration
+    await db.add_voice_time(member.guild.id, member.id, duration)
+
+    channel = await ensure_log_channel(member.guild, LOGS_TEMPO_CALL, guild_config=guild_config)
+    if channel is None:
+        return
+
+    session_text = format_duration(duration)
+    total_text = format_duration(new_total)
+    embed = discord.Embed(
+        title="Tempo em call",
+        color=discord.Color.blue(),
+        timestamp=discord.utils.utcnow(),
+    )
+    embed.add_field(name="Membro:", value=member.mention, inline=False)
+    embed.add_field(name="Sessao:", value=session_text, inline=False)
+    embed.add_field(name="Total acumulado:", value=total_text, inline=False)
+    await channel.send(embed=embed)
