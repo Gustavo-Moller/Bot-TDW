@@ -98,6 +98,32 @@ async def warm_invites_cache(guilds: list[discord.Guild]):
 @bot.event
 async def on_member_join(member: discord.Member):
     guild_config = await get_guild_config(member.guild.id)
+    min_age_enabled = bool(getattr(guild_config, "min_account_age_enabled", False))
+    min_age_days = int(getattr(guild_config, "min_account_age_days", 0) or 0)
+    if min_age_enabled and min_age_days > 0:
+        created_days = account_age_days(member)
+        if created_days < min_age_days:
+            reason = f"Conta muito nova ({created_days}d < {min_age_days}d)"
+            try:
+                await member.kick(reason=reason)
+            except discord.Forbidden:
+                pass
+            except discord.HTTPException:
+                pass
+            if module_enabled(guild_config, "logs"):
+                channel_logs = await ensure_log_channel(
+                    member.guild, LOGS_ENTRADA, guild_config=guild_config
+                )
+                if channel_logs:
+                    embed = _build_member_counter_embed(
+                        "Entrada bloqueada",
+                        discord.Color.red(),
+                        member,
+                        None,
+                    )
+                    embed.add_field(name="Motivo", value=reason, inline=False)
+                    await channel_logs.send(embed=embed)
+            return
     await update_member_topic(member.guild, guild_config=guild_config)
     if module_enabled(guild_config, "welcome"):
         channel = get_welcome_channel(member.guild, guild_config)

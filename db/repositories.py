@@ -89,6 +89,8 @@ def init_guild_config_table() -> None:
         ("anti_spam_log", "INTEGER NOT NULL", config.DEFAULT_ANTI_SPAM_LOG),
         ("anti_crash_enabled", "INTEGER NOT NULL", config.DEFAULT_ANTI_CRASH_ENABLED),
         ("anti_crash_log", "INTEGER NOT NULL", config.DEFAULT_ANTI_CRASH_LOG),
+        ("min_account_age_enabled", "INTEGER NOT NULL", config.DEFAULT_MIN_ACCOUNT_AGE_ENABLED),
+        ("min_account_age_days", "INTEGER NOT NULL", config.DEFAULT_MIN_ACCOUNT_AGE_DAYS),
         ("command_role_ids", "TEXT NOT NULL", config.DEFAULT_COMMAND_ROLE_IDS),
     ]
     column_defs = []
@@ -287,6 +289,8 @@ def _build_default_config(guild_id: int) -> GuildConfig:
         anti_spam_log=_coerce_bool(config.DEFAULT_ANTI_SPAM_LOG, True),
         anti_crash_enabled=_coerce_bool(config.DEFAULT_ANTI_CRASH_ENABLED, True),
         anti_crash_log=_coerce_bool(config.DEFAULT_ANTI_CRASH_LOG, True),
+        min_account_age_enabled=_coerce_bool(config.DEFAULT_MIN_ACCOUNT_AGE_ENABLED, False),
+        min_account_age_days=_coerce_int(config.DEFAULT_MIN_ACCOUNT_AGE_DAYS, 0),
         command_role_ids=_normalize_command_role_ids(config.DEFAULT_COMMAND_ROLE_IDS),
     )
 
@@ -344,6 +348,8 @@ def _row_to_config(row) -> GuildConfig:
         anti_spam_log,
         anti_crash_enabled,
         anti_crash_log,
+        min_account_age_enabled,
+        min_account_age_days,
         command_role_ids,
     ) = row
     config_obj = GuildConfig(
@@ -410,6 +416,8 @@ def _row_to_config(row) -> GuildConfig:
         anti_spam_log=_coerce_bool(anti_spam_log, True),
         anti_crash_enabled=_coerce_bool(anti_crash_enabled, True),
         anti_crash_log=_coerce_bool(anti_crash_log, True),
+        min_account_age_enabled=_coerce_bool(min_account_age_enabled, False),
+        min_account_age_days=_coerce_int(min_account_age_days, 0),
         command_role_ids=_normalize_command_role_ids(
             _deserialize_json_dict(command_role_ids, {})
         ),
@@ -495,8 +503,10 @@ def _insert_config(config_obj: GuildConfig) -> None:
             anti_spam_log,
             anti_crash_enabled,
             anti_crash_log,
+            min_account_age_enabled,
+            min_account_age_days,
             command_role_ids
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             int(config_obj.guild_id),
@@ -550,6 +560,8 @@ def _insert_config(config_obj: GuildConfig) -> None:
             1 if config_obj.anti_spam_log else 0,
             1 if config_obj.anti_crash_enabled else 0,
             1 if config_obj.anti_crash_log else 0,
+            1 if config_obj.min_account_age_enabled else 0,
+            int(config_obj.min_account_age_days),
             json.dumps(config_obj.command_role_ids),
         ),
     )
@@ -610,6 +622,8 @@ def _fetch_config(guild_id: int) -> GuildConfig | None:
             anti_spam_log,
             anti_crash_enabled,
             anti_crash_log,
+            min_account_age_enabled,
+            min_account_age_days,
             command_role_ids
         FROM guild_configs
         WHERE guild_id = ?
@@ -727,6 +741,8 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
     config_obj.anti_spam_log = _coerce_bool(config_obj.anti_spam_log, True)
     config_obj.anti_crash_enabled = _coerce_bool(config_obj.anti_crash_enabled, True)
     config_obj.anti_crash_log = _coerce_bool(config_obj.anti_crash_log, True)
+    config_obj.min_account_age_enabled = _coerce_bool(config_obj.min_account_age_enabled, False)
+    config_obj.min_account_age_days = _clamp_int(config_obj.min_account_age_days, 0, 3650)
     config_obj.command_role_ids = _normalize_command_role_ids(config_obj.command_role_ids)
 
     database.execute(
@@ -782,6 +798,8 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             anti_spam_log = ?,
             anti_crash_enabled = ?,
             anti_crash_log = ?,
+            min_account_age_enabled = ?,
+            min_account_age_days = ?,
             command_role_ids = ?
         WHERE guild_id = ?
         """,
@@ -836,6 +854,8 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             1 if config_obj.anti_spam_log else 0,
             1 if config_obj.anti_crash_enabled else 0,
             1 if config_obj.anti_crash_log else 0,
+            1 if config_obj.min_account_age_enabled else 0,
+            int(config_obj.min_account_age_days),
             json.dumps(config_obj.command_role_ids),
             int(config_obj.guild_id),
         ),

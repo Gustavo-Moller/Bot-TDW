@@ -56,5 +56,7 @@ class GuildConfig:
     anti_spam_log: bool = True
     anti_crash_enabled: bool = True
     anti_crash_log: bool = True
+    min_account_age_enabled: bool = False
+    min_account_age_days: int = 0
     # Mapa nome_comando -> lista de role_ids autorizados (admins sempre podem)
     command_role_ids: dict[str, list[int]] = field(default_factory=dict)

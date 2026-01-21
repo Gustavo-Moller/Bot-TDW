@@ -510,6 +510,15 @@
                     <span>Logar erros</span>
                     <span class="help" title="Registra falhas no canal de logs.">?</span>
                   </label>
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      name="min_account_age_enabled"
+                      {% if current.min_account_age_enabled %}checked{% endif %}
+                    />
+                    <span>Bloquear contas novas</span>
+                    <span class="help" title="Remove contas abaixo da idade minima.">?</span>
+                  </label>
                 </div>
                 <div class="grid-3">
                   <label>
@@ -549,6 +558,19 @@
                       min="0"
                       max="1440"
                       value="{{ current.anti_spam_timeout_minutes }}"
+                    />
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Idade minima da conta (dias)
+                      <span class="help" title="Bloqueia entrada se a conta for mais nova que este valor.">?</span>
+                    </span>
+                    <input
+                      type="number"
+                      name="min_account_age_days"
+                      min="0"
+                      max="3650"
+                      value="{{ current.min_account_age_days }}"
                     />
                   </label>
                 </div>

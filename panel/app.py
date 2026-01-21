@@ -508,6 +508,12 @@ async def guild_config_update(request: Request, guild_id: int):
     anti_spam_log = bool(form.get("anti_spam_log"))
     anti_crash_enabled = bool(form.get("anti_crash_enabled"))
     anti_crash_log = bool(form.get("anti_crash_log"))
+    min_account_age_enabled = bool(form.get("min_account_age_enabled"))
+    min_account_age_days, err = _parse_limited_int(
+        form.get("min_account_age_days"), 0, 3650
+    )
+    if err:
+        errors.append(f"min_account_age_days: {err}")
     command_role_ids = {}
     for cmd in commands:
         key = f"command_roles_{cmd['name']}"
@@ -602,6 +608,8 @@ async def guild_config_update(request: Request, guild_id: int):
         "anti_spam_log": anti_spam_log,
         "anti_crash_enabled": anti_crash_enabled,
         "anti_crash_log": anti_crash_log,
+        "min_account_age_enabled": min_account_age_enabled,
+        "min_account_age_days": min_account_age_days,
         "command_role_ids": command_role_ids,
     }
 
@@ -678,6 +686,8 @@ async def guild_config_update(request: Request, guild_id: int):
         "anti_spam_log": anti_spam_log,
         "anti_crash_enabled": anti_crash_enabled,
         "anti_crash_log": anti_crash_log,
+        "min_account_age_enabled": min_account_age_enabled,
+        "min_account_age_days": min_account_age_days,
         "command_role_ids": command_role_ids,
     }
     config_obj = await update_guild_config(guild.id, updates)

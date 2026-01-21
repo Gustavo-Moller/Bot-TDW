@@ -876,16 +876,12 @@ async def unban(
 @app_commands.describe(quantidade="Quantidade de mensagens (1-200)")
 @command_logger("limpar")
 async def limpar(interaction: discord.Interaction, quantidade: app_commands.Range[int, 1, 200]):
+    await safe_defer(interaction)
     guild_config = await get_guild_config_for_interaction(interaction)
     if not await ensure_module_enabled(interaction, "moderation", guild_config):
         return
     if not await ensure_command_channel(interaction, guild_config):
         return
-    if not interaction.response.is_done():
-        try:
-            await interaction.response.defer(ephemeral=True)
-        except (discord.NotFound, discord.HTTPException):
-            pass
     command_name = getattr(interaction.command, "name", "")
     if not (
         has_command_role(interaction.user, guild_config, command_name)
@@ -904,33 +900,43 @@ async def limpar(interaction: discord.Interaction, quantidade: app_commands.Rang
     try:
         while remaining > 0:
             batch_size = min(remaining, batch_size)
-            deleted = await interaction.channel.purge(limit=batch_size)
+            try:
+                deleted = await interaction.channel.purge(limit=batch_size)
+            except discord.NotFound:
+                deleted = []
             total_deleted += len(deleted)
             remaining -= batch_size
             if remaining > 0:
                 await asyncio.sleep(delay_seconds)
     except discord.Forbidden:
-        await interaction.followup.send("Sem permissao para apagar mensagens neste canal.", ephemeral=True)
+        try:
+            await interaction.followup.send(
+                "Sem permissao para apagar mensagens neste canal.", ephemeral=True
+            )
+        except (discord.NotFound, discord.HTTPException):
+            pass
         return
     except discord.NotFound:
-        await interaction.followup.send("Algumas mensagens ja foram apagadas.", ephemeral=True)
+        try:
+            await interaction.followup.send("Algumas mensagens ja foram apagadas.", ephemeral=True)
+        except (discord.NotFound, discord.HTTPException):
+            pass
         return
-    await interaction.followup.send(f"Apagadas {total_deleted} mensagens.", ephemeral=True)
+    try:
+        await interaction.followup.send(f"Apagadas {total_deleted} mensagens.", ephemeral=True)
+    except (discord.NotFound, discord.HTTPException):
+        pass
 
 
 @bot.tree.command(name="limparall", description="Limpar todas as mensagens do canal")
 @command_logger("limparall")
 async def limparall(interaction: discord.Interaction):
+    await safe_defer(interaction)
     guild_config = await get_guild_config_for_interaction(interaction)
     if not await ensure_module_enabled(interaction, "moderation", guild_config):
         return
     if not await ensure_command_channel(interaction, guild_config):
         return
-    if not interaction.response.is_done():
-        try:
-            await interaction.response.defer(ephemeral=True)
-        except (discord.NotFound, discord.HTTPException):
-            pass
     command_name = getattr(interaction.command, "name", "")
     if not (
         has_command_role(interaction.user, guild_config, command_name)
@@ -943,7 +949,10 @@ async def limparall(interaction: discord.Interaction):
     total_deleted = 0
     try:
         while True:
-            deleted = await interaction.channel.purge(limit=batch_size)
+            try:
+                deleted = await interaction.channel.purge(limit=batch_size)
+            except discord.NotFound:
+                deleted = []
             if not deleted:
                 break
             total_deleted += len(deleted)
@@ -951,15 +960,29 @@ async def limparall(interaction: discord.Interaction):
                 break
             await asyncio.sleep(delay_seconds)
     except discord.Forbidden:
-        await interaction.followup.send("Sem permissao para apagar mensagens neste canal.", ephemeral=True)
+        try:
+            await interaction.followup.send(
+                "Sem permissao para apagar mensagens neste canal.", ephemeral=True
+            )
+        except (discord.NotFound, discord.HTTPException):
+            pass
         return
     except discord.NotFound:
-        await interaction.followup.send("Algumas mensagens ja foram apagadas.", ephemeral=True)
+        try:
+            await interaction.followup.send("Algumas mensagens ja foram apagadas.", ephemeral=True)
+        except (discord.NotFound, discord.HTTPException):
+            pass
         return
     except discord.HTTPException:
-        await interaction.followup.send("Falha ao apagar mensagens.", ephemeral=True)
+        try:
+            await interaction.followup.send("Falha ao apagar mensagens.", ephemeral=True)
+        except (discord.NotFound, discord.HTTPException):
+            pass
         return
-    await interaction.followup.send(f"Apagadas {total_deleted} mensagens.", ephemeral=True)
+    try:
+        await interaction.followup.send(f"Apagadas {total_deleted} mensagens.", ephemeral=True)
+    except (discord.NotFound, discord.HTTPException):
+        pass
 
 
 @bot.tree.command(name="purge", description="Apagar suas mensagens no canal")
@@ -973,6 +996,7 @@ async def purge(
     quantidade: app_commands.Range[int, 1, 10000] | None = None,
     dias: app_commands.Range[int, 1, 30] | None = None,
 ):
+    await safe_defer(interaction)
     guild_config = await get_guild_config_for_interaction(interaction)
     if not await ensure_module_enabled(interaction, "moderation", guild_config):
         return
@@ -997,11 +1021,6 @@ async def purge(
         if not bot_perms.manage_messages:
             await _send_ephemeral(interaction, "Bot sem permissao para apagar mensagens.")
             return
-    if not interaction.response.is_done():
-        try:
-            await interaction.response.defer(ephemeral=True)
-        except (discord.NotFound, discord.HTTPException):
-            pass
     now = discord.utils.utcnow()
     after = None
     if dias is not None:
@@ -1030,6 +1049,8 @@ async def purge(
                         "Sem permissao para apagar mensagens neste canal.", ephemeral=True
                     )
                     return
+                except discord.NotFound:
+                    continue
                 except discord.HTTPException:
                     await interaction.followup.send("Falha ao apagar mensagens.", ephemeral=True)
                     return
@@ -1038,12 +1059,18 @@ async def purge(
             if max_to_delete is not None and deleted_total + len(bulk) >= max_to_delete:
                 remaining = max_to_delete - deleted_total
                 to_delete = bulk[:remaining]
-                await interaction.channel.delete_messages(to_delete)
+                try:
+                    await interaction.channel.delete_messages(to_delete)
+                except discord.NotFound:
+                    to_delete = []
                 deleted_total += len(to_delete)
                 bulk.clear()
                 break
             if len(bulk) >= 100:
-                await interaction.channel.delete_messages(bulk)
+                try:
+                    await interaction.channel.delete_messages(bulk)
+                except discord.NotFound:
+                    bulk = []
                 deleted_total += len(bulk)
                 bulk.clear()
         if bulk:
@@ -1051,7 +1078,10 @@ async def purge(
                 remaining = max_to_delete - deleted_total
                 bulk = bulk[:remaining]
             if bulk:
-                await interaction.channel.delete_messages(bulk)
+                try:
+                    await interaction.channel.delete_messages(bulk)
+                except discord.NotFound:
+                    bulk = []
                 deleted_total += len(bulk)
                 bulk.clear()
     except discord.Forbidden:

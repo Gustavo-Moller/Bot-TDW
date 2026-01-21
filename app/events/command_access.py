@@ -31,7 +31,15 @@ async def _interaction_check(interaction: discord.Interaction) -> bool:
     guild_config = await get_guild_config_for_interaction(interaction)
     if is_config_admin(interaction.user, guild_config):
         return True
-    return has_command_role(interaction.user, guild_config, command.name)
+    allowed = has_command_role(interaction.user, guild_config, command.name)
+    if not allowed and not interaction.response.is_done():
+        try:
+            await interaction.response.send_message(
+                "Sem permissao para usar este comando.", ephemeral=True
+            )
+        except (discord.HTTPException, discord.NotFound):
+            pass
+    return allowed
 
 
 bot.tree.interaction_check = _interaction_check
