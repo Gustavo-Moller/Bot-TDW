@@ -1,7 +1,7 @@
 import discord
 
 from app.bot_instance import bot
-from app.utils import get_guild_config_for_interaction
+from app.utils import get_guild_config_for_interaction, has_command_role
 from utils.permissions import is_config_admin
 
 PUBLIC_COMMANDS = {"tempo-call", "top-call", "perfil"}
@@ -9,10 +9,7 @@ PUBLIC_COMMANDS = {"tempo-call", "top-call", "perfil"}
 
 def apply_command_visibility() -> None:
     for command in bot.tree.walk_commands():
-        if command.name in PUBLIC_COMMANDS:
-            command.default_permissions = None
-        else:
-            command.default_permissions = discord.Permissions(administrator=True)
+        command.default_permissions = None
 
 
 _previous_check = bot.tree.interaction_check
@@ -34,7 +31,7 @@ async def _interaction_check(interaction: discord.Interaction) -> bool:
     guild_config = await get_guild_config_for_interaction(interaction)
     if is_config_admin(interaction.user, guild_config):
         return True
-    return False
+    return has_command_role(interaction.user, guild_config, command.name)
 
 
 bot.tree.interaction_check = _interaction_check

@@ -8,7 +8,14 @@ from discord import app_commands
 import config
 from app import db
 from app.bot_instance import bot
-from app.discord_helpers import LOGS_CANAIS, ensure_command_channel, ensure_log_channel, ensure_punishment_role, log_punishment
+from app.discord_helpers import (
+    LOGS_CANAIS,
+    LOGS_CARGOS,
+    ensure_command_channel,
+    ensure_log_channel,
+    ensure_punishment_role,
+    log_punishment,
+)
 from app.utils import (
     can_use_ban_command,
     can_use_kick_command,
@@ -20,6 +27,7 @@ from app.utils import (
     command_logger,
     ensure_module_enabled,
     get_guild_config_for_interaction,
+    has_command_role,
     hierarchy_blocked,
     mark_skip_command_log,
     parse_duration_to_seconds,
@@ -100,7 +108,11 @@ def _get_clear_settings(guild_config) -> tuple[int, int, int]:
 async def _ensure_mod_access(
     interaction: discord.Interaction, target: discord.Member, guild_config
 ) -> bool:
-    if not can_use_mod_commands(interaction.user, guild_config):
+    command_name = getattr(interaction.command, "name", "")
+    if not (
+        has_command_role(interaction.user, guild_config, command_name)
+        or can_use_mod_commands(interaction.user, guild_config)
+    ):
         await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
         return False
     bot_member = interaction.guild.me
@@ -113,7 +125,11 @@ async def _ensure_mod_access(
 async def _ensure_ban_access(
     interaction: discord.Interaction, target: discord.Member, guild_config
 ) -> bool:
-    if not can_use_ban_command(interaction.user, guild_config):
+    command_name = getattr(interaction.command, "name", "")
+    if not (
+        has_command_role(interaction.user, guild_config, command_name)
+        or can_use_ban_command(interaction.user, guild_config)
+    ):
         await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
         return False
     bot_member = interaction.guild.me
@@ -126,7 +142,11 @@ async def _ensure_ban_access(
 async def _ensure_kick_access(
     interaction: discord.Interaction, target: discord.Member, guild_config
 ) -> bool:
-    if not can_use_kick_command(interaction.user, guild_config):
+    command_name = getattr(interaction.command, "name", "")
+    if not (
+        has_command_role(interaction.user, guild_config, command_name)
+        or can_use_kick_command(interaction.user, guild_config)
+    ):
         await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
         return False
     bot_member = interaction.guild.me
@@ -137,14 +157,22 @@ async def _ensure_kick_access(
 
 
 async def _ensure_unban_access(interaction: discord.Interaction, guild_config) -> bool:
-    if not can_use_ban_command(interaction.user, guild_config):
+    command_name = getattr(interaction.command, "name", "")
+    if not (
+        has_command_role(interaction.user, guild_config, command_name)
+        or can_use_ban_command(interaction.user, guild_config)
+    ):
         await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
         return False
     return True
 
 
 async def _ensure_lock_access(interaction: discord.Interaction, guild_config) -> bool:
-    if not can_manage_channels(interaction.user, guild_config):
+    command_name = getattr(interaction.command, "name", "")
+    if not (
+        has_command_role(interaction.user, guild_config, command_name)
+        or can_manage_channels(interaction.user, guild_config)
+    ):
         await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
         return False
     return True
@@ -153,7 +181,11 @@ async def _ensure_lock_access(interaction: discord.Interaction, guild_config) ->
 async def _ensure_role_access(
     interaction: discord.Interaction, target: discord.Member, role: discord.Role, guild_config
 ) -> bool:
-    if not can_manage_roles(interaction.user, guild_config):
+    command_name = getattr(interaction.command, "name", "")
+    if not (
+        has_command_role(interaction.user, guild_config, command_name)
+        or can_manage_roles(interaction.user, guild_config)
+    ):
         await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
         return False
     bot_member = interaction.guild.me
@@ -560,9 +592,12 @@ async def addcargo(
     )
     await interaction.followup.send(embed=embed)
 
-    log_channel = await ensure_log_channel(interaction.guild, LOGS_CARGOS, guild_config=guild_config)
-    if log_channel:
-        await log_channel.send(embed=embed)
+    try:
+        log_channel = await ensure_log_channel(interaction.guild, LOGS_CARGOS, guild_config=guild_config)
+        if log_channel:
+            await log_channel.send(embed=embed)
+    except (discord.Forbidden, discord.HTTPException):
+        pass
 
 
 @bot.tree.command(name="removercargo", description="Remover cargo do usuario")
@@ -615,9 +650,12 @@ async def removercargo(
     )
     await interaction.followup.send(embed=embed)
 
-    log_channel = await ensure_log_channel(interaction.guild, LOGS_CARGOS, guild_config=guild_config)
-    if log_channel:
-        await log_channel.send(embed=embed)
+    try:
+        log_channel = await ensure_log_channel(interaction.guild, LOGS_CARGOS, guild_config=guild_config)
+        if log_channel:
+            await log_channel.send(embed=embed)
+    except (discord.Forbidden, discord.HTTPException):
+        pass
 
 
 @bot.tree.command(name="lock", description="Bloquear canal de voz")
@@ -848,7 +886,11 @@ async def limpar(interaction: discord.Interaction, quantidade: app_commands.Rang
             await interaction.response.defer(ephemeral=True)
         except (discord.NotFound, discord.HTTPException):
             pass
-    if not can_manage_messages(interaction.user, guild_config):
+    command_name = getattr(interaction.command, "name", "")
+    if not (
+        has_command_role(interaction.user, guild_config, command_name)
+        or can_manage_messages(interaction.user, guild_config)
+    ):
         await interaction.followup.send("Sem permissao para limpar mensagens.", ephemeral=True)
         return
     limit, batch_size, delay_seconds = _get_clear_settings(guild_config)
@@ -889,7 +931,11 @@ async def limparall(interaction: discord.Interaction):
             await interaction.response.defer(ephemeral=True)
         except (discord.NotFound, discord.HTTPException):
             pass
-    if not can_manage_messages(interaction.user, guild_config):
+    command_name = getattr(interaction.command, "name", "")
+    if not (
+        has_command_role(interaction.user, guild_config, command_name)
+        or can_manage_messages(interaction.user, guild_config)
+    ):
         await interaction.followup.send("Sem permissao para limpar mensagens.", ephemeral=True)
         return
     _, batch_size, delay_seconds = _get_clear_settings(guild_config)
@@ -932,7 +978,11 @@ async def purge(
         return
     if not await ensure_command_channel(interaction, guild_config):
         return
-    if not can_manage_messages(interaction.user, guild_config):
+    command_name = getattr(interaction.command, "name", "")
+    if not (
+        has_command_role(interaction.user, guild_config, command_name)
+        or can_manage_messages(interaction.user, guild_config)
+    ):
         await _send_ephemeral(interaction, "Sem permissao para limpar mensagens.")
         return
     if not isinstance(interaction.channel, (discord.TextChannel, discord.Thread)):

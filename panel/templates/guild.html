@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Painel - Servidor</title>
-    <link rel="stylesheet" href="/static/style.css" />
+    <link rel="stylesheet" href="/static/style.css?v=3" />
   </head>
   <body class="page page-guild">
     <div class="backdrop"></div>
@@ -331,6 +331,64 @@
                 <span>{{ mod.label }}</span>
               </label>
               {% endfor %}
+            </div>
+          </div>
+
+          <div class="form-section command-perms">
+            <h3>Permissoes de comandos <span class="help" title="Escolha quais cargos podem usar cada comando (admins sempre podem).">?</span></h3>
+            <div class="stack">
+              {% if commands and commands|length %}
+              {% for cmd in commands %}
+              {% set selected_roles = (current.command_role_ids or {}).get(cmd.name, []) %}
+              <div class="subcard command-card">
+                <div class="command-header">
+                  <div class="command-title">
+                    <span class="cmd-name">/{{ cmd.name }}</span>
+                    {% if cmd.description %}
+                    <span class="muted">{{ cmd.description }}</span>
+                    {% endif %}
+                  </div>
+                  <small class="hint">Deixe vazio para somente administradores.</small>
+                </div>
+                <div class="command-body role-list">
+                  <div class="role-search-row">
+                    <label class="label">Cargos autorizados</label>
+                    <input
+                      type="text"
+                      class="role-search"
+                      placeholder="Buscar cargo..."
+                      data-role-search="true"
+                    />
+                  </div>
+                  <div class="role-grid command-role-grid">
+                    {% for role in roles if role.id in selected_roles %}
+                    <label class="role-item" title="{{ role.name }}" data-role-name="{{ role.name | lower }}">
+                      <span class="role-name">{{ role.name }}</span>
+                      <input
+                        type="checkbox"
+                        name="command_roles_{{ cmd.name }}"
+                        value="{{ role.id }}"
+                        checked
+                      />
+                    </label>
+                    {% endfor %}
+                    {% for role in roles if role.id not in selected_roles %}
+                    <label class="role-item" title="{{ role.name }}" data-role-name="{{ role.name | lower }}">
+                      <span class="role-name">{{ role.name }}</span>
+                      <input
+                        type="checkbox"
+                        name="command_roles_{{ cmd.name }}"
+                        value="{{ role.id }}"
+                      />
+                    </label>
+                    {% endfor %}
+                  </div>
+                </div>
+              </div>
+              {% endfor %}
+              {% else %}
+              <div class="muted">Nenhum comando encontrado.</div>
+              {% endif %}
             </div>
           </div>
 
@@ -819,6 +877,22 @@
           if (target instanceof HTMLInputElement && target.type === "checkbox") {
             reorder();
           }
+        });
+      });
+
+      document.querySelectorAll("[data-role-search='true']").forEach((input) => {
+        const wrapper = input.closest(".command-card");
+        if (!wrapper) {
+          return;
+        }
+        const items = Array.from(wrapper.querySelectorAll(".role-item"));
+        input.addEventListener("input", () => {
+          const query = input.value.trim().toLowerCase();
+          items.forEach((item) => {
+            const roleName = item.getAttribute("data-role-name") || "";
+            const visible = !query || roleName.includes(query);
+            item.style.display = visible ? "" : "none";
+          });
         });
       });
 

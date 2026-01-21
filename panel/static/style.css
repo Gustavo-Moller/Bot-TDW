@@ -462,6 +462,22 @@ h3 {
   max-height: 220px;
 }
 
+.command-perms .role-search-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.command-perms .role-search-row .label {
+  margin: 0;
+}
+
+.command-perms .role-search {
+  width: 220px;
+  margin: 0;
+}
+
 .emoji-card img {
   width: 28px;
   height: 28px;

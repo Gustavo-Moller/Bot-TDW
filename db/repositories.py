@@ -89,6 +89,7 @@ def init_guild_config_table() -> None:
         ("anti_spam_log", "INTEGER NOT NULL", config.DEFAULT_ANTI_SPAM_LOG),
         ("anti_crash_enabled", "INTEGER NOT NULL", config.DEFAULT_ANTI_CRASH_ENABLED),
         ("anti_crash_log", "INTEGER NOT NULL", config.DEFAULT_ANTI_CRASH_LOG),
+        ("command_role_ids", "TEXT NOT NULL", config.DEFAULT_COMMAND_ROLE_IDS),
     ]
     column_defs = []
     for name, sql_type, default in columns:
@@ -213,6 +214,18 @@ def _normalize_digit_emoji_ids(values) -> dict[str, str]:
     return mapping
 
 
+def _normalize_command_role_ids(values) -> dict[str, list[int]]:
+    normalized = {}
+    if not isinstance(values, dict):
+        return normalized
+    for name, roles in values.items():
+        key = str(name).strip()
+        if not key:
+            continue
+        normalized[key] = _normalize_ids(roles)
+    return normalized
+
+
 def _build_default_config(guild_id: int) -> GuildConfig:
     return GuildConfig(
         guild_id=guild_id,
@@ -274,6 +287,7 @@ def _build_default_config(guild_id: int) -> GuildConfig:
         anti_spam_log=_coerce_bool(config.DEFAULT_ANTI_SPAM_LOG, True),
         anti_crash_enabled=_coerce_bool(config.DEFAULT_ANTI_CRASH_ENABLED, True),
         anti_crash_log=_coerce_bool(config.DEFAULT_ANTI_CRASH_LOG, True),
+        command_role_ids=_normalize_command_role_ids(config.DEFAULT_COMMAND_ROLE_IDS),
     )
 
 
@@ -330,6 +344,7 @@ def _row_to_config(row) -> GuildConfig:
         anti_spam_log,
         anti_crash_enabled,
         anti_crash_log,
+        command_role_ids,
     ) = row
     config_obj = GuildConfig(
         guild_id=int(guild_id),
@@ -395,6 +410,9 @@ def _row_to_config(row) -> GuildConfig:
         anti_spam_log=_coerce_bool(anti_spam_log, True),
         anti_crash_enabled=_coerce_bool(anti_crash_enabled, True),
         anti_crash_log=_coerce_bool(anti_crash_log, True),
+        command_role_ids=_normalize_command_role_ids(
+            _deserialize_json_dict(command_role_ids, {})
+        ),
     )
     return config_obj
 
@@ -476,8 +494,9 @@ def _insert_config(config_obj: GuildConfig) -> None:
             anti_spam_delete_messages,
             anti_spam_log,
             anti_crash_enabled,
-            anti_crash_log
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            anti_crash_log,
+            command_role_ids
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             int(config_obj.guild_id),
@@ -531,6 +550,7 @@ def _insert_config(config_obj: GuildConfig) -> None:
             1 if config_obj.anti_spam_log else 0,
             1 if config_obj.anti_crash_enabled else 0,
             1 if config_obj.anti_crash_log else 0,
+            json.dumps(config_obj.command_role_ids),
         ),
     )
 
@@ -589,7 +609,8 @@ def _fetch_config(guild_id: int) -> GuildConfig | None:
             anti_spam_delete_messages,
             anti_spam_log,
             anti_crash_enabled,
-            anti_crash_log
+            anti_crash_log,
+            command_role_ids
         FROM guild_configs
         WHERE guild_id = ?
         """,
@@ -706,6 +727,7 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
     config_obj.anti_spam_log = _coerce_bool(config_obj.anti_spam_log, True)
     config_obj.anti_crash_enabled = _coerce_bool(config_obj.anti_crash_enabled, True)
     config_obj.anti_crash_log = _coerce_bool(config_obj.anti_crash_log, True)
+    config_obj.command_role_ids = _normalize_command_role_ids(config_obj.command_role_ids)
 
     database.execute(
         """
@@ -759,7 +781,8 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             anti_spam_delete_messages = ?,
             anti_spam_log = ?,
             anti_crash_enabled = ?,
-            anti_crash_log = ?
+            anti_crash_log = ?,
+            command_role_ids = ?
         WHERE guild_id = ?
         """,
         (
@@ -813,6 +836,7 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             1 if config_obj.anti_spam_log else 0,
             1 if config_obj.anti_crash_enabled else 0,
             1 if config_obj.anti_crash_log else 0,
+            json.dumps(config_obj.command_role_ids),
             int(config_obj.guild_id),
         ),
     )

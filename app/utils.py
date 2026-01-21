@@ -76,6 +76,17 @@ def is_admin(member: discord.Member, guild_config=None) -> bool:
     return _is_admin(member, guild_config)
 
 
+def has_command_role(member: discord.Member, guild_config, command_name: str) -> bool:
+    if not isinstance(member, discord.Member) or guild_config is None:
+        return False
+    mapping = getattr(guild_config, "command_role_ids", {}) or {}
+    allowed = mapping.get(command_name, [])
+    if not allowed:
+        return False
+    member_role_ids = {role.id for role in member.roles}
+    return any(role_id in member_role_ids for role_id in allowed)
+
+
 async def get_guild_config_for_interaction(interaction: discord.Interaction):
     if interaction.guild is None:
         return None

@@ -268,3 +268,5 @@ DEFAULT_ANTI_SPAM_DELETE_MESSAGES = _env_bool("DEFAULT_ANTI_SPAM_DELETE_MESSAGES
 DEFAULT_ANTI_SPAM_LOG = _env_bool("DEFAULT_ANTI_SPAM_LOG", True)
 DEFAULT_ANTI_CRASH_ENABLED = _env_bool("DEFAULT_ANTI_CRASH_ENABLED", True)
 DEFAULT_ANTI_CRASH_LOG = _env_bool("DEFAULT_ANTI_CRASH_LOG", True)
+# Controle de cargos por comando (nome -> lista de role IDs)
+DEFAULT_COMMAND_ROLE_IDS: dict[str, list[int]] = {}

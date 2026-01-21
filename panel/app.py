@@ -44,6 +44,19 @@ MODULE_OPTIONS = [
 ALLOWED_MODULES = [option["id"] for option in MODULE_OPTIONS]
 
 
+def _list_commands() -> list[dict]:
+    commands = []
+    for cmd in bot.tree.walk_commands():
+        commands.append(
+            {
+                "name": cmd.name,
+                "description": getattr(cmd, "description", "") or "",
+            }
+        )
+    commands.sort(key=lambda c: c["name"])
+    return commands
+
+
 def _parse_optional_int(raw):
     if raw is None:
         return 0, None
@@ -298,6 +311,7 @@ async def guild_config_view(request: Request, guild_id: int):
         emoji_catalog, config_obj.insta_reaction_emoji_ids
     )
     insta_emoji_previews = _build_emoji_previews(guild, config_obj.insta_reaction_emoji_ids)
+    commands = _list_commands()
     return templates.TemplateResponse(
         "guild.html",
         _template_context(
@@ -314,6 +328,7 @@ async def guild_config_view(request: Request, guild_id: int):
             form_data=None,
             saved=saved,
             modules=MODULE_OPTIONS,
+            commands=commands,
         ),
     )
 
@@ -335,6 +350,7 @@ async def guild_config_update(request: Request, guild_id: int):
             "guild.html",
             _template_context(request, error="Servidor nao encontrado."),
         )
+    commands = _list_commands()
     guild_emoji_ids = {int(emoji.id) for emoji in guild.emojis}
     form = await request.form()
     errors = []
@@ -492,6 +508,19 @@ async def guild_config_update(request: Request, guild_id: int):
     anti_spam_log = bool(form.get("anti_spam_log"))
     anti_crash_enabled = bool(form.get("anti_crash_enabled"))
     anti_crash_log = bool(form.get("anti_crash_log"))
+    command_role_ids = {}
+    for cmd in commands:
+        key = f"command_roles_{cmd['name']}"
+        selected = []
+        for rid in form.getlist(key):
+            raw = str(rid).strip()
+            if not raw.isdigit():
+                continue
+            role = guild.get_role(int(raw))
+            if role:
+                selected.append(int(role.id))
+        if selected:
+            command_role_ids[cmd["name"]] = sorted(set(selected))
 
     admin_user_ids = _parse_csv_ids(form.get("admin_user_ids"))
     admin_role_ids = [rid for rid in form.getlist("admin_role_ids") if str(rid).isdigit()]
@@ -573,6 +602,7 @@ async def guild_config_update(request: Request, guild_id: int):
         "anti_spam_log": anti_spam_log,
         "anti_crash_enabled": anti_crash_enabled,
         "anti_crash_log": anti_crash_log,
+        "command_role_ids": command_role_ids,
     }
 
     if errors:
@@ -593,6 +623,7 @@ async def guild_config_update(request: Request, guild_id: int):
                 form_data=form_data,
                 saved=False,
                 modules=MODULE_OPTIONS,
+                commands=commands,
             ),
         )
 
@@ -647,6 +678,7 @@ async def guild_config_update(request: Request, guild_id: int):
         "anti_spam_log": anti_spam_log,
         "anti_crash_enabled": anti_crash_enabled,
         "anti_crash_log": anti_crash_log,
+        "command_role_ids": command_role_ids,
     }
     config_obj = await update_guild_config(guild.id, updates)
     insta_emoji_previews = _build_emoji_previews(guild, config_obj.insta_reaction_emoji_ids)
