@@ -78,19 +78,8 @@ def _get_castigo_role_id(guild_config) -> int:
             return role_id
     return int(getattr(config, "DEFAULT_CASTIGO_ROLE_ID", 0) or 0)
 
-
-def _get_muted_role_name(guild_config) -> str:
-    name = str(getattr(guild_config, "muted_role_name", "") or "").strip() if guild_config else ""
-    if name:
-        return name
-    return str(getattr(config, "DEFAULT_MUTED_ROLE_NAME", "mutadokkkj") or "mutadokkkj")
-
-
-def _get_castigo_role_name(guild_config) -> str:
-    name = str(getattr(guild_config, "castigo_role_name", "") or "").strip() if guild_config else ""
-    if name:
-        return name
-    return str(getattr(config, "DEFAULT_CASTIGO_ROLE_NAME", "Castigo") or "Castigo")
+_CASTIGO_ROLE_FALLBACK = "Castigo"
+_MUTED_ROLE_FALLBACK = "mutadokkkj"
 
 
 def _get_clear_settings(guild_config) -> tuple[int, int, int]:
@@ -326,7 +315,7 @@ async def castigo(
 
     castigo_role_id = _get_castigo_role_id(guild_config)
     role = await ensure_punishment_role(
-        interaction.guild, _get_castigo_role_name(guild_config), castigo_role_id, "castigo"
+        interaction.guild, _CASTIGO_ROLE_FALLBACK, castigo_role_id, "castigo"
     )
     if role in usuario.roles:
         await interaction.followup.send("Este usuario ja esta em castigo.", ephemeral=True)
@@ -393,7 +382,7 @@ async def mutar(
 
     muted_role_id = _get_muted_role_id(guild_config)
     role = await ensure_punishment_role(
-        interaction.guild, _get_muted_role_name(guild_config), muted_role_id, "mutado"
+        interaction.guild, _MUTED_ROLE_FALLBACK, muted_role_id, "mutado"
     )
     if role not in usuario.roles:
         reason = motivo.strip()
@@ -454,11 +443,11 @@ async def unmute(interaction: discord.Interaction, usuario: discord.Member, moti
 
     castigo_role_id = _get_castigo_role_id(guild_config)
     role_castigo = await ensure_punishment_role(
-        interaction.guild, _get_castigo_role_name(guild_config), castigo_role_id, "castigo"
+        interaction.guild, _CASTIGO_ROLE_FALLBACK, castigo_role_id, "castigo"
     )
     muted_role_id = _get_muted_role_id(guild_config)
     role_mutado = await ensure_punishment_role(
-        interaction.guild, _get_muted_role_name(guild_config), muted_role_id, "mutado"
+        interaction.guild, _MUTED_ROLE_FALLBACK, muted_role_id, "mutado"
     )
     removed_roles = []
     reason = motivo or "Sem motivo"

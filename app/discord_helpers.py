@@ -111,8 +111,6 @@ async def apply_punishment_overwrites(channel: discord.abc.GuildChannel, role: d
 async def ensure_punishment_role(guild: discord.Guild, role_name: str, role_id: int, mode: str):
     role = guild.get_role(role_id) if role_id else None
     if role is None:
-        role = discord.utils.get(guild.roles, name=role_name)
-    if role is None:
         if mode == "castigo":
             perms = discord.Permissions(
                 send_messages=False,
@@ -133,8 +131,6 @@ def get_cached_punishment_role(guild: discord.Guild, mode: str, guild_config=Non
     role_id = cache.get(mode)
     default_castigo_id = int(getattr(config, "DEFAULT_CASTIGO_ROLE_ID", 0) or 0)
     default_mutado_id = int(getattr(config, "DEFAULT_MUTED_ROLE_ID", 0) or 0)
-    default_castigo_name = str(getattr(config, "DEFAULT_CASTIGO_ROLE_NAME", "Castigo") or "Castigo")
-    default_mutado_name = str(getattr(config, "DEFAULT_MUTED_ROLE_NAME", "mutadokkkj") or "mutadokkkj")
     if role_id and guild_config is not None:
         if mode == "mutado":
             expected_id = int(getattr(guild_config, "muted_role_id", 0) or 0) or default_mutado_id
@@ -148,22 +144,12 @@ def get_cached_punishment_role(guild: discord.Guild, mode: str, guild_config=Non
         if role:
             return role
     config_role_id = default_castigo_id if mode == "castigo" else default_mutado_id
-    config_role_name = default_castigo_name if mode == "castigo" else default_mutado_name
     if guild_config is not None:
         if mode == "mutado":
             config_role_id = int(getattr(guild_config, "muted_role_id", 0) or 0) or config_role_id
-            config_role_name = (
-                str(getattr(guild_config, "muted_role_name", "") or "").strip() or config_role_name
-            )
         else:
             config_role_id = int(getattr(guild_config, "castigo_role_id", 0) or 0) or config_role_id
-            config_role_name = (
-                str(getattr(guild_config, "castigo_role_name", "") or "").strip()
-                or config_role_name
-            )
     role = guild.get_role(config_role_id) if config_role_id else None
-    if role is None:
-        role = discord.utils.get(guild.roles, name=config_role_name)
     if role:
         punishment_role_cache.setdefault(guild.id, {})[mode] = role.id
     return role

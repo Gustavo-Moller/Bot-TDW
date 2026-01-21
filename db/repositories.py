@@ -43,8 +43,6 @@ def init_guild_config_table() -> None:
         ("enabled_modules", "TEXT NOT NULL", config.DEFAULT_ENABLED_MODULES),
         ("welcome_message_text", "TEXT NOT NULL", config.DEFAULT_WELCOME_MESSAGE_TEXT),
         ("welcome_message_prefix", "TEXT NOT NULL", config.DEFAULT_WELCOME_MESSAGE_PREFIX),
-        ("castigo_role_name", "TEXT NOT NULL", config.DEFAULT_CASTIGO_ROLE_NAME),
-        ("muted_role_name", "TEXT NOT NULL", config.DEFAULT_MUTED_ROLE_NAME),
         ("invites_fetch_cooldown_seconds", "INTEGER NOT NULL", config.DEFAULT_INVITES_FETCH_COOLDOWN_SECONDS),
         ("audit_log_cache_seconds", "INTEGER NOT NULL", config.DEFAULT_AUDIT_LOG_CACHE_SECONDS),
         ("channel_audit_cache_seconds", "INTEGER NOT NULL", config.DEFAULT_CHANNEL_AUDIT_CACHE_SECONDS),
@@ -248,8 +246,6 @@ def _build_default_config(guild_id: int) -> GuildConfig:
         welcome_message_text=str(config.DEFAULT_WELCOME_MESSAGE_TEXT or "").strip()
         or "Bem Vindo(a) a TDW",
         welcome_message_prefix=str(config.DEFAULT_WELCOME_MESSAGE_PREFIX or "").strip(),
-        castigo_role_name=str(config.DEFAULT_CASTIGO_ROLE_NAME or "").strip() or "Castigo",
-        muted_role_name=str(config.DEFAULT_MUTED_ROLE_NAME or "").strip() or "mutadokkkj",
         invites_fetch_cooldown_seconds=config.DEFAULT_INVITES_FETCH_COOLDOWN_SECONDS,
         audit_log_cache_seconds=config.DEFAULT_AUDIT_LOG_CACHE_SECONDS,
         channel_audit_cache_seconds=config.DEFAULT_CHANNEL_AUDIT_CACHE_SECONDS,
@@ -314,8 +310,6 @@ def _row_to_config(row) -> GuildConfig:
         enabled_modules,
         welcome_message_text,
         welcome_message_prefix,
-        castigo_role_name,
-        muted_role_name,
         invites_fetch_cooldown_seconds,
         audit_log_cache_seconds,
         channel_audit_cache_seconds,
@@ -373,8 +367,6 @@ def _row_to_config(row) -> GuildConfig:
         welcome_message_text=str(welcome_message_text or "").strip()
         or "Bem Vindo(a) a TDW",
         welcome_message_prefix=str(welcome_message_prefix or "").strip(),
-        castigo_role_name=str(castigo_role_name or "").strip() or "Castigo",
-        muted_role_name=str(muted_role_name or "").strip() or "mutadokkkj",
         invites_fetch_cooldown_seconds=_coerce_int(invites_fetch_cooldown_seconds, 15),
         audit_log_cache_seconds=_coerce_int(audit_log_cache_seconds, 5),
         channel_audit_cache_seconds=_coerce_int(channel_audit_cache_seconds, 10),
@@ -469,8 +461,6 @@ def _insert_config(config_obj: GuildConfig) -> None:
             enabled_modules,
             welcome_message_text,
             welcome_message_prefix,
-            castigo_role_name,
-            muted_role_name,
             invites_fetch_cooldown_seconds,
             audit_log_cache_seconds,
             channel_audit_cache_seconds,
@@ -506,7 +496,7 @@ def _insert_config(config_obj: GuildConfig) -> None:
             min_account_age_enabled,
             min_account_age_days,
             command_role_ids
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             int(config_obj.guild_id),
@@ -526,8 +516,6 @@ def _insert_config(config_obj: GuildConfig) -> None:
             json.dumps(config_obj.enabled_modules),
             str(config_obj.welcome_message_text or ""),
             str(config_obj.welcome_message_prefix or ""),
-            str(config_obj.castigo_role_name or ""),
-            str(config_obj.muted_role_name or ""),
             int(config_obj.invites_fetch_cooldown_seconds),
             int(config_obj.audit_log_cache_seconds),
             int(config_obj.channel_audit_cache_seconds),
@@ -588,8 +576,6 @@ def _fetch_config(guild_id: int) -> GuildConfig | None:
             enabled_modules,
             welcome_message_text,
             welcome_message_prefix,
-            castigo_role_name,
-            muted_role_name,
             invites_fetch_cooldown_seconds,
             audit_log_cache_seconds,
             channel_audit_cache_seconds,
@@ -677,16 +663,6 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
         or "Bem Vindo(a) a TDW"
     )
     config_obj.welcome_message_prefix = str(config_obj.welcome_message_prefix or "").strip()
-    config_obj.castigo_role_name = (
-        str(config_obj.castigo_role_name or "").strip()
-        or str(config.DEFAULT_CASTIGO_ROLE_NAME or "").strip()
-        or "Castigo"
-    )
-    config_obj.muted_role_name = (
-        str(config_obj.muted_role_name or "").strip()
-        or str(config.DEFAULT_MUTED_ROLE_NAME or "").strip()
-        or "mutadokkkj"
-    )
     config_obj.invites_fetch_cooldown_seconds = _clamp_int(
         config_obj.invites_fetch_cooldown_seconds, 0, 3600
     )
@@ -764,8 +740,6 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             enabled_modules = ?,
             welcome_message_text = ?,
             welcome_message_prefix = ?,
-            castigo_role_name = ?,
-            muted_role_name = ?,
             invites_fetch_cooldown_seconds = ?,
             audit_log_cache_seconds = ?,
             channel_audit_cache_seconds = ?,
@@ -820,8 +794,6 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             json.dumps(config_obj.enabled_modules),
             str(config_obj.welcome_message_text or ""),
             str(config_obj.welcome_message_prefix or ""),
-            str(config_obj.castigo_role_name or ""),
-            str(config_obj.muted_role_name or ""),
             int(config_obj.invites_fetch_cooldown_seconds),
             int(config_obj.audit_log_cache_seconds),
             int(config_obj.channel_audit_cache_seconds),

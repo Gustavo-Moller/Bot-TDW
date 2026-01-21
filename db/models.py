@@ -22,8 +22,6 @@ class GuildConfig:
     enabled_modules: list[str] = field(default_factory=lambda: list(DEFAULT_ENABLED_MODULES))
     welcome_message_text: str = "Bem Vindo(a) a TDW"
     welcome_message_prefix: str = ""
-    castigo_role_name: str = "Castigo"
-    muted_role_name: str = "mutadokkkj"
     invites_fetch_cooldown_seconds: int = 15
     audit_log_cache_seconds: int = 5
     channel_audit_cache_seconds: int = 10

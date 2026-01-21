@@ -15,6 +15,28 @@ from db.repositories import get_guild_config
 
 _synced = False
 _mute_task_started = False
+_loop_handler_installed = False
+_CASTIGO_ROLE_FALLBACK = "Castigo"
+_MUTED_ROLE_FALLBACK = "mutadokkkj"
+
+
+def _install_loop_exception_handler() -> None:
+    global _loop_handler_installed
+    if _loop_handler_installed:
+        return
+    loop = asyncio.get_running_loop()
+
+    def _handler(loop, context):
+        exc = context.get("exception")
+        if exc and str(exc) == "Invalid Date":
+            return
+        message = context.get("message")
+        if isinstance(message, str) and message.strip() == "Invalid Date":
+            return
+        loop.default_exception_handler(context)
+
+    loop.set_exception_handler(_handler)
+    _loop_handler_installed = True
 
 
 async def _mute_watcher():
@@ -30,25 +52,17 @@ async def _mute_watcher():
             guild_config = await get_guild_config(guild.id)
             default_castigo_id = int(getattr(config, "DEFAULT_CASTIGO_ROLE_ID", 0) or 0)
             default_muted_id = int(getattr(config, "DEFAULT_MUTED_ROLE_ID", 0) or 0)
-            default_castigo_name = str(getattr(config, "DEFAULT_CASTIGO_ROLE_NAME", "Castigo") or "Castigo")
-            default_muted_name = str(getattr(config, "DEFAULT_MUTED_ROLE_NAME", "mutadokkkj") or "mutadokkkj")
             castigo_role_id = (
                 int(getattr(guild_config, "castigo_role_id", 0) or 0) or default_castigo_id
             )
-            castigo_role_name = (
-                str(getattr(guild_config, "castigo_role_name", "") or "").strip() or default_castigo_name
-            )
             role_castigo = await ensure_punishment_role(
-                guild, castigo_role_name, castigo_role_id, "castigo"
+                guild, _CASTIGO_ROLE_FALLBACK, castigo_role_id, "castigo"
             )
             muted_role_id = (
                 int(getattr(guild_config, "muted_role_id", 0) or 0) or default_muted_id
             )
-            muted_role_name = (
-                str(getattr(guild_config, "muted_role_name", "") or "").strip() or default_muted_name
-            )
             role_mutado = await ensure_punishment_role(
-                guild, muted_role_name, muted_role_id, "mutado"
+                guild, _MUTED_ROLE_FALLBACK, muted_role_id, "mutado"
             )
             role = role_castigo if role_type == "castigo" else role_mutado
             member = guild.get_member(int(user_id))
@@ -66,6 +80,7 @@ async def _mute_watcher():
 @bot.event
 async def on_ready():
     global _synced, _mute_task_started
+    _install_loop_exception_handler()
     await warm_invites_cache(bot.guilds)
     if not _synced:
         from app.events.command_access import apply_command_visibility

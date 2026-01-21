@@ -543,8 +543,6 @@ async def guild_config_update(request: Request, guild_id: int):
 
     welcome_message_text = str(form.get("welcome_message_text") or "").strip()
     welcome_message_prefix = str(form.get("welcome_message_prefix") or "").strip()
-    castigo_role_name = str(form.get("castigo_role_name") or "").strip()
-    muted_role_name = str(form.get("muted_role_name") or "").strip()
     member_topic_template = str(form.get("member_topic_template") or "").strip()
     voice_audit_strict = bool(form.get("voice_audit_strict"))
     voice_audit_allow_multi_disconnect = bool(form.get("voice_audit_allow_multi_disconnect"))
@@ -574,8 +572,6 @@ async def guild_config_update(request: Request, guild_id: int):
         "enabled_modules": enabled_modules,
         "welcome_message_text": welcome_message_text,
         "welcome_message_prefix": welcome_message_prefix,
-        "castigo_role_name": castigo_role_name,
-        "muted_role_name": muted_role_name,
         "invites_fetch_cooldown_seconds": invites_fetch_cooldown_seconds,
         "audit_log_cache_seconds": audit_log_cache_seconds,
         "channel_audit_cache_seconds": channel_audit_cache_seconds,
@@ -652,8 +648,6 @@ async def guild_config_update(request: Request, guild_id: int):
         "enabled_modules": enabled_modules,
         "welcome_message_text": welcome_message_text,
         "welcome_message_prefix": welcome_message_prefix,
-        "castigo_role_name": castigo_role_name,
-        "muted_role_name": muted_role_name,
         "invites_fetch_cooldown_seconds": invites_fetch_cooldown_seconds,
         "audit_log_cache_seconds": audit_log_cache_seconds,
         "channel_audit_cache_seconds": channel_audit_cache_seconds,
