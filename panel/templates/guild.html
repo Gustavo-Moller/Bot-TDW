@@ -12,7 +12,7 @@
       <div class="brand compact">
         <span class="brand-dot"></span>
         <div>
-          <h1>Painel TDW</h1>
+          <h1>Painel {{ guild.name if guild else "TDW" }}</h1>
           <p>Configuração por servidor</p>
         </div>
       </div>
@@ -964,6 +964,153 @@
                     <span class="help" title="Registra o evento de spam no log."
                       >?</span
                     >
+                  </label>
+                </div>
+              </div>
+
+              <div class="subcard">
+                <h4>XP</h4>
+                <div class="checks">
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      name="xp_enabled"
+                      {%
+                      if
+                      current.xp_enabled
+                      %}checked{%
+                      endif
+                      %}
+                    />
+                    <span>XP ativado</span>
+                    <span class="help" title="Habilita o sistema de XP."
+                      >?</span
+                    >
+                  </label>
+                </div>
+                <div class="grid-3">
+                  <label>
+                    <span class="label-row">
+                      Pontos por mensagem
+                      <span class="help" title="XP ganho por mensagem."
+                        >?</span
+                      >
+                    </span>
+                    <input
+                      type="number"
+                      name="xp_message_points"
+                      min="0"
+                      max="1000"
+                      value="{{ current.xp_message_points }}"
+                    />
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Mensagens por ganho
+                      <span
+                        class="help"
+                        title="Quantidade de mensagens para ganhar o bonus."
+                        >?</span
+                      >
+                    </span>
+                    <input
+                      type="number"
+                      name="xp_message_batch_size"
+                      min="1"
+                      max="1000"
+                      value="{{ current.xp_message_batch_size }}"
+                    />
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Pontos por lote
+                      <span
+                        class="help"
+                        title="XP ganho ao atingir o numero de mensagens."
+                        >?</span
+                      >
+                    </span>
+                    <input
+                      type="number"
+                      name="xp_message_batch_points"
+                      min="0"
+                      max="1000"
+                      value="{{ current.xp_message_batch_points }}"
+                    />
+                  </label>
+                </div>
+                <div class="grid-2">
+                  <label>
+                    <span class="label-row">
+                      Cooldown mensagens (s)
+                      <span
+                        class="help"
+                        title="Tempo mínimo entre ganhos de XP por mensagens."
+                        >?</span
+                      >
+                    </span>
+                    <input
+                      type="number"
+                      name="xp_message_cooldown_seconds"
+                      min="0"
+                      max="3600"
+                      value="{{ current.xp_message_cooldown_seconds }}"
+                    />
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Pontos por hora em call
+                      <span class="help" title="XP ganho por hora em call."
+                        >?</span
+                      >
+                    </span>
+                    <input
+                      type="number"
+                      name="xp_voice_points_per_hour"
+                      min="0"
+                      max="10000"
+                      value="{{ current.xp_voice_points_per_hour }}"
+                    />
+                  </label>
+                </div>
+                <small>Tempo em call respeita o mínimo configurado.</small>
+              </div>
+
+              <div class="subcard">
+                <h4>Limpeza do chat em call</h4>
+                <div class="checks">
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      name="voice_chat_cleanup_enabled"
+                      {%
+                      if
+                      current.voice_chat_cleanup_enabled
+                      %}checked{%
+                      endif
+                      %}
+                    />
+                    <span>Ativar limpeza diária</span>
+                    <span
+                      class="help"
+                      title="Apaga o chat dos canais de voz no horário definido."
+                      >?</span
+                    >
+                  </label>
+                </div>
+                <div class="grid-2">
+                  <label>
+                    <span class="label-row">
+                      Horário (HH:MM)
+                      <span class="help" title="Horário local do servidor."
+                        >?</span
+                      >
+                    </span>
+                    <input
+                      type="time"
+                      name="voice_chat_cleanup_time"
+                      value="{{ current.voice_chat_cleanup_time }}"
+                    />
                   </label>
                 </div>
               </div>

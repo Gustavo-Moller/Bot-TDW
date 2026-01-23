@@ -4,7 +4,7 @@ import discord
 
 import config
 from db.repositories import get_guild_config
-from app.utils import get_log_category, get_inviter_text, is_admin, mark_skip_command_log, user_tag
+from app.utils import get_log_category, is_admin, mark_skip_command_log
 from utils.permissions import module_enabled as _module_enabled
 
 LOGS_ENTRADA = "logs-entrada"
@@ -308,11 +308,3 @@ async def find_recent_voice_actor(
     except discord.Forbidden:
         return None
     return None
-
-
-def inviter_text(inviter: discord.User | None):
-    return get_inviter_text(inviter)
-
-
-def member_tag(member: discord.Member):
-    return user_tag(member)

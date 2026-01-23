@@ -134,6 +134,7 @@ h3 {
 .form {
   display: grid;
   gap: 22px;
+  margin-top: 15px;
 }
 
 .form label {

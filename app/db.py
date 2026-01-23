@@ -142,6 +142,16 @@ def init_db():
         )
         """
     )
+    _db_execute(
+        """
+        CREATE TABLE IF NOT EXISTS xp_totals (
+            guild_id INTEGER NOT NULL,
+            user_id INTEGER NOT NULL,
+            total_xp INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (guild_id, user_id)
+        )
+        """
+    )
     guild_repositories.init_guild_config_table()
     _migrate_json_data()
 
@@ -278,6 +288,17 @@ async def get_top_voice_time(guild_id: int, limit: int = 5):
     return await asyncio.to_thread(_get_top_voice_time, guild_id, limit)
 
 
+def _reset_voice_time(guild_id: int, user_id: int):
+    _db_execute(
+        "DELETE FROM voice_time WHERE guild_id = ? AND user_id = ?",
+        (guild_id, user_id),
+    )
+
+
+async def reset_voice_time(guild_id: int, user_id: int):
+    await asyncio.to_thread(_reset_voice_time, guild_id, user_id)
+
+
 def _upsert_voice_session(guild_id: int, user_id: int, started_at: float):
     _db_execute(
         """
@@ -327,3 +348,61 @@ def _delete_voice_session(guild_id: int, user_id: int):
 
 async def delete_voice_session(guild_id: int, user_id: int):
     await asyncio.to_thread(_delete_voice_session, guild_id, user_id)
+
+
+def _add_xp(guild_id: int, user_id: int, points: int):
+    if points <= 0:
+        return
+    _db_execute(
+        """
+        INSERT INTO xp_totals (guild_id, user_id, total_xp)
+        VALUES (?, ?, ?)
+        ON CONFLICT(guild_id, user_id) DO UPDATE SET
+            total_xp = total_xp + excluded.total_xp
+        """,
+        (guild_id, user_id, int(points)),
+    )
+
+
+async def add_xp(guild_id: int, user_id: int, points: int):
+    await asyncio.to_thread(_add_xp, guild_id, user_id, points)
+
+
+def _get_xp_total(guild_id: int, user_id: int) -> int:
+    row = _db_fetchone(
+        "SELECT total_xp FROM xp_totals WHERE guild_id = ? AND user_id = ?",
+        (guild_id, user_id),
+    )
+    return int(row[0]) if row else 0
+
+
+async def get_xp_total(guild_id: int, user_id: int) -> int:
+    return await asyncio.to_thread(_get_xp_total, guild_id, user_id)
+
+
+def _get_top_xp(guild_id: int, limit: int = 10):
+    return _db_fetchall(
+        """
+        SELECT user_id, total_xp
+        FROM xp_totals
+        WHERE guild_id = ?
+        ORDER BY total_xp DESC
+        LIMIT ?
+        """,
+        (guild_id, int(limit)),
+    )
+
+
+async def get_top_xp(guild_id: int, limit: int = 10):
+    return await asyncio.to_thread(_get_top_xp, guild_id, limit)
+
+
+def _reset_xp(guild_id: int, user_id: int):
+    _db_execute(
+        "DELETE FROM xp_totals WHERE guild_id = ? AND user_id = ?",
+        (guild_id, user_id),
+    )
+
+
+async def reset_xp(guild_id: int, user_id: int):
+    await asyncio.to_thread(_reset_xp, guild_id, user_id)

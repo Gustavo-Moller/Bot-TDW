@@ -1,5 +1,7 @@
 import asyncio
 import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import discord
 
@@ -8,16 +10,58 @@ from app import db
 from app.bot_instance import bot
 from app.discord_helpers import ensure_punishment_role
 from app.events.member_topic import update_member_topic
+from app.events.member_helpers import warm_invites_cache
+from app.voice.cleanup import cleanup_voice_chat
 from app.voice.time import seed_voice_sessions
-from app.events.members import warm_invites_cache
 from app.utils import set_voice_mute
 from db.repositories import get_guild_config
 
 _synced = False
 _mute_task_started = False
 _loop_handler_installed = False
+_cleanup_task_started = False
 _CASTIGO_ROLE_FALLBACK = "Castigo"
 _MUTED_ROLE_FALLBACK = "mutadokkkj"
+_voice_chat_last_run: dict[int, str] = {}
+
+
+def _get_default_role_ids(guild_config) -> tuple[int, int]:
+    default_castigo_id = int(getattr(config, "DEFAULT_CASTIGO_ROLE_ID", 0) or 0)
+    default_muted_id = int(getattr(config, "DEFAULT_MUTED_ROLE_ID", 0) or 0)
+    castigo_role_id = int(getattr(guild_config, "castigo_role_id", 0) or 0) or default_castigo_id
+    muted_role_id = int(getattr(guild_config, "muted_role_id", 0) or 0) or default_muted_id
+    return castigo_role_id, muted_role_id
+
+
+def _parse_cleanup_time(raw: str) -> int | None:
+    parts = raw.split(":")
+    if len(parts) != 2 or not parts[0].isdigit() or not parts[1].isdigit():
+        return None
+    target_minutes = int(parts[0]) * 60 + int(parts[1])
+    if target_minutes < 0 or target_minutes > 1439:
+        return None
+    return target_minutes
+
+
+def _cleanup_target_minutes(guild_config) -> int | None:
+    enabled = bool(
+        getattr(
+            guild_config,
+            "voice_chat_cleanup_enabled",
+            config.DEFAULT_VOICE_CHAT_CLEANUP_ENABLED,
+        )
+    )
+    if not enabled:
+        return None
+    target_time = str(
+        getattr(
+            guild_config,
+            "voice_chat_cleanup_time",
+            config.DEFAULT_VOICE_CHAT_CLEANUP_TIME,
+        )
+        or "03:00"
+    ).strip()
+    return _parse_cleanup_time(target_time)
 
 
 def _install_loop_exception_handler() -> None:
@@ -50,16 +94,9 @@ async def _mute_watcher():
                 await db.delete_mute(guild_id, user_id)
                 continue
             guild_config = await get_guild_config(guild.id)
-            default_castigo_id = int(getattr(config, "DEFAULT_CASTIGO_ROLE_ID", 0) or 0)
-            default_muted_id = int(getattr(config, "DEFAULT_MUTED_ROLE_ID", 0) or 0)
-            castigo_role_id = (
-                int(getattr(guild_config, "castigo_role_id", 0) or 0) or default_castigo_id
-            )
+            castigo_role_id, muted_role_id = _get_default_role_ids(guild_config)
             role_castigo = await ensure_punishment_role(
                 guild, _CASTIGO_ROLE_FALLBACK, castigo_role_id, "castigo"
-            )
-            muted_role_id = (
-                int(getattr(guild_config, "muted_role_id", 0) or 0) or default_muted_id
             )
             role_mutado = await ensure_punishment_role(
                 guild, _MUTED_ROLE_FALLBACK, muted_role_id, "mutado"
@@ -77,9 +114,36 @@ async def _mute_watcher():
         await asyncio.sleep(max(1, config.MUTE_WATCH_INTERVAL_SECONDS))
 
 
+async def _voice_chat_cleanup_watcher():
+    await bot.wait_until_ready()
+    while not bot.is_closed():
+        tz_name = getattr(
+            config, "DEFAULT_VOICE_CHAT_CLEANUP_TIMEZONE", "America/Sao_Paulo"
+        )
+        try:
+            now_dt = datetime.now(ZoneInfo(tz_name))
+        except Exception:
+            now_dt = datetime.now()
+        today_key = now_dt.strftime("%Y-%m-%d")
+        current_minutes = now_dt.hour * 60 + now_dt.minute
+        for guild in bot.guilds:
+            guild_config = await get_guild_config(guild.id)
+            target_minutes = _cleanup_target_minutes(guild_config)
+            if target_minutes is None:
+                continue
+            if current_minutes < target_minutes:
+                continue
+            last_key = _voice_chat_last_run.get(guild.id)
+            if last_key == today_key:
+                continue
+            await cleanup_voice_chat(guild)
+            _voice_chat_last_run[guild.id] = today_key
+        await asyncio.sleep(30)
+
+
 @bot.event
 async def on_ready():
-    global _synced, _mute_task_started
+    global _synced, _mute_task_started, _cleanup_task_started
     _install_loop_exception_handler()
     await warm_invites_cache(bot.guilds)
     if not _synced:
@@ -114,4 +178,7 @@ async def on_ready():
     if not _mute_task_started:
         bot.loop.create_task(_mute_watcher())
         _mute_task_started = True
+    if not _cleanup_task_started:
+        bot.loop.create_task(_voice_chat_cleanup_watcher())
+        _cleanup_task_started = True
     print(f"Logado como {bot.user}")

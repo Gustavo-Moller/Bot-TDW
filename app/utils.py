@@ -9,17 +9,7 @@ from discord import app_commands
 
 import config
 from db.repositories import get_guild_config
-from utils.permissions import (
-    can_manage_channels as _can_manage_channels,
-    can_manage_messages as _can_manage_messages,
-    can_manage_roles as _can_manage_roles,
-    can_use_ban_command as _can_use_ban_command,
-    can_use_kick_command as _can_use_kick_command,
-    can_use_mod_commands as _can_use_mod_commands,
-    is_admin as _is_admin,
-    module_enabled as _module_enabled,
-)
-from utils.timeparse import parse_duration_to_seconds
+from utils import permissions
 
 
 def user_tag(member: discord.Member) -> str:
@@ -33,12 +23,14 @@ def account_age_days(member: discord.Member) -> int:
     return (now - member.created_at).days
 
 
-def get_welcome_channel(guild: discord.Guild, guild_config=None):
-    channel_id = 0
+def _get_config_id(guild_config, config_attr: str, default_attr: str) -> int:
     if guild_config is not None:
-        channel_id = int(getattr(guild_config, "welcome_channel_id", 0) or 0)
-    else:
-        channel_id = int(getattr(config, "DEFAULT_WELCOME_CHANNEL_ID", 0) or 0)
+        return int(getattr(guild_config, config_attr, 0) or 0)
+    return int(getattr(config, default_attr, 0) or 0)
+
+
+def get_welcome_channel(guild: discord.Guild, guild_config=None):
+    channel_id = _get_config_id(guild_config, "welcome_channel_id", "DEFAULT_WELCOME_CHANNEL_ID")
     if channel_id:
         channel = guild.get_channel(channel_id)
         if isinstance(channel, discord.TextChannel):
@@ -53,11 +45,7 @@ def get_welcome_channel(guild: discord.Guild, guild_config=None):
 
 
 def get_log_category(guild: discord.Guild, guild_config=None):
-    category_id = 0
-    if guild_config is not None:
-        category_id = int(getattr(guild_config, "log_category_id", 0) or 0)
-    else:
-        category_id = int(getattr(config, "DEFAULT_LOG_CATEGORY_ID", 0) or 0)
+    category_id = _get_config_id(guild_config, "log_category_id", "DEFAULT_LOG_CATEGORY_ID")
     category = guild.get_channel(category_id) if category_id else None
     if isinstance(category, discord.CategoryChannel):
         return category
@@ -72,8 +60,7 @@ def get_inviter_text(inviter: discord.User | None):
     return inviter.mention
 
 
-def is_admin(member: discord.Member, guild_config=None) -> bool:
-    return _is_admin(member, guild_config)
+is_admin = permissions.is_admin
 
 
 def has_command_role(member: discord.Member, guild_config, command_name: str) -> bool:
@@ -100,7 +87,7 @@ async def ensure_module_enabled(
         return True
     if guild_config is None:
         guild_config = await get_guild_config(interaction.guild.id)
-    if _module_enabled(guild_config, module_name):
+    if permissions.module_enabled(guild_config, module_name):
         return True
     mark_skip_command_log(interaction)
     content = f"Modulo {module_name} desativado."
@@ -111,28 +98,12 @@ async def ensure_module_enabled(
     return False
 
 
-def can_use_mod_commands(member: discord.Member, guild_config=None) -> bool:
-    return _can_use_mod_commands(member, guild_config)
-
-
-def can_use_ban_command(member: discord.Member, guild_config=None) -> bool:
-    return _can_use_ban_command(member, guild_config)
-
-
-def can_use_kick_command(member: discord.Member, guild_config=None) -> bool:
-    return _can_use_kick_command(member, guild_config)
-
-
-def can_manage_channels(member: discord.Member, guild_config=None) -> bool:
-    return _can_manage_channels(member, guild_config)
-
-
-def can_manage_roles(member: discord.Member, guild_config=None) -> bool:
-    return _can_manage_roles(member, guild_config)
-
-
-def can_manage_messages(member: discord.Member, guild_config=None) -> bool:
-    return _can_manage_messages(member, guild_config)
+can_use_mod_commands = permissions.can_use_mod_commands
+can_use_ban_command = permissions.can_use_ban_command
+can_use_kick_command = permissions.can_use_kick_command
+can_manage_channels = permissions.can_manage_channels
+can_manage_roles = permissions.can_manage_roles
+can_manage_messages = permissions.can_manage_messages
 
 
 def hierarchy_blocked(actor: discord.Member, target: discord.Member, bot_member: discord.Member):
@@ -154,11 +125,11 @@ async def set_voice_mute(member: discord.Member, muted: bool):
         pass
 
 
-async def safe_defer(interaction: discord.Interaction):
+async def safe_defer(interaction: discord.Interaction, ephemeral: bool = False):
     if interaction.response.is_done():
         return False
     try:
-        await interaction.response.defer()
+        await interaction.response.defer(ephemeral=ephemeral)
         return True
     except (discord.NotFound, discord.HTTPException):
         return False

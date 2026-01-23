@@ -5,293 +5,208 @@ from datetime import timedelta
 import discord
 from discord import app_commands
 
-import config
 from app import db
 from app.bot_instance import bot
 from app.discord_helpers import (
     LOGS_CANAIS,
     LOGS_CARGOS,
-    ensure_command_channel,
     ensure_log_channel,
     ensure_punishment_role,
     log_punishment,
 )
+from app.commands.guard_helpers import ensure_command_ready
+from app.commands.moderation_helpers import (
+    CASTIGO_ROLE_FALLBACK as _CASTIGO_ROLE_FALLBACK,
+    MUTED_ROLE_FALLBACK as _MUTED_ROLE_FALLBACK,
+    autocomplete_addcargo as _autocomplete_addcargo,
+    autocomplete_removercargo as _autocomplete_removercargo,
+    build_embed as _build_embed,
+    ensure_ban_access as _ensure_ban_access,
+    ensure_kick_access as _ensure_kick_access,
+    ensure_lock_access as _ensure_lock_access,
+    ensure_mod_access as _ensure_mod_access,
+    ensure_role_access as _ensure_role_access,
+    ensure_unban_access as _ensure_unban_access,
+    get_castigo_role_id as _get_castigo_role_id,
+    get_clear_settings as _get_clear_settings,
+    get_muted_role_id as _get_muted_role_id,
+    get_voice_channel as _get_voice_channel,
+    resolve_role as _resolve_role,
+    send_ephemeral as _send_ephemeral,
+    send_ephemeral_embed as _send_ephemeral_embed,
+)
 from app.utils import (
-    can_use_ban_command,
-    can_use_kick_command,
-    can_manage_channels,
     can_manage_messages,
-    can_manage_roles,
-    can_use_mod_commands,
     CommandLogError,
     command_logger,
-    ensure_module_enabled,
     get_guild_config_for_interaction,
     has_command_role,
-    hierarchy_blocked,
-    mark_skip_command_log,
-    parse_duration_to_seconds,
     safe_defer,
     set_voice_mute,
     user_tag,
 )
+from utils.timeparse import parse_duration_to_seconds
 
 
-async def _send_ephemeral(interaction: discord.Interaction, content: str) -> None:
-    mark_skip_command_log(interaction)
-    if interaction.response.is_done():
-        await interaction.followup.send(content, ephemeral=True)
-    else:
-        await interaction.response.send_message(content, ephemeral=True)
+async def _require_reason(interaction: discord.Interaction, motivo: str | None) -> str:
+    reason = (motivo or "").strip()
+    if not reason:
+        await _send_ephemeral(interaction, "Motivo obrigatorio.")
+        raise CommandLogError("Motivo obrigatorio.")
+    return reason
 
 
-async def _send_ephemeral_embed(interaction: discord.Interaction, embed: discord.Embed) -> None:
-    if interaction.response.is_done():
-        await interaction.followup.send(embed=embed, ephemeral=True)
-    else:
-        await interaction.response.send_message(embed=embed, ephemeral=True)
-
-
-def _build_embed(title: str, color: discord.Color, fields: list[tuple[str, str]]) -> discord.Embed:
-    embed = discord.Embed(
-        title=title,
-        color=color,
-        timestamp=discord.utils.utcnow(),
-    )
-    for name, value in fields:
-        embed.add_field(name=name, value=value, inline=False)
-    return embed
-
-
-def _get_muted_role_id(guild_config) -> int:
-    if guild_config is not None:
-        role_id = int(getattr(guild_config, "muted_role_id", 0) or 0)
-        if role_id:
-            return role_id
-    return int(getattr(config, "DEFAULT_MUTED_ROLE_ID", 0) or 0)
-
-
-def _get_castigo_role_id(guild_config) -> int:
-    if guild_config is not None:
-        role_id = int(getattr(guild_config, "castigo_role_id", 0) or 0)
-        if role_id:
-            return role_id
-    return int(getattr(config, "DEFAULT_CASTIGO_ROLE_ID", 0) or 0)
-
-_CASTIGO_ROLE_FALLBACK = "Castigo"
-_MUTED_ROLE_FALLBACK = "mutadokkkj"
-
-
-def _get_clear_settings(guild_config) -> tuple[int, int, int]:
-    default_limit = int(getattr(config, "DEFAULT_CLEAR_PURGE_LIMIT", 0) or 0)
-    default_batch_size = int(getattr(config, "DEFAULT_CLEAR_PURGE_BATCH_SIZE", 30) or 30)
-    default_delay = int(getattr(config, "DEFAULT_CLEAR_PURGE_BATCH_DELAY_SECONDS", 2) or 2)
-    limit = int(getattr(guild_config, "clear_purge_limit", default_limit) or default_limit)
-    batch_size = int(getattr(guild_config, "clear_purge_batch_size", default_batch_size) or default_batch_size)
-    delay_seconds = int(
-        getattr(guild_config, "clear_purge_batch_delay_seconds", default_delay) or default_delay
-    )
-    return max(0, limit), max(1, batch_size), max(0, delay_seconds)
-
-
-async def _ensure_mod_access(
-    interaction: discord.Interaction, target: discord.Member, guild_config
-) -> bool:
+async def _ensure_clear_access(interaction: discord.Interaction, guild_config) -> bool:
     command_name = getattr(interaction.command, "name", "")
-    if not (
-        has_command_role(interaction.user, guild_config, command_name)
-        or can_use_mod_commands(interaction.user, guild_config)
+    if has_command_role(interaction.user, guild_config, command_name) or can_manage_messages(
+        interaction.user, guild_config
     ):
-        await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
-        return False
-    bot_member = interaction.guild.me
-    if hierarchy_blocked(interaction.user, target, bot_member):
-        await _send_ephemeral(interaction, "Nao posso mutar este usuario.")
-        return False
-    return True
+        return True
+    await _send_ephemeral(interaction, "Sem permissao para limpar mensagens.")
+    return False
 
 
-async def _ensure_ban_access(
-    interaction: discord.Interaction, target: discord.Member, guild_config
-) -> bool:
-    command_name = getattr(interaction.command, "name", "")
-    if not (
-        has_command_role(interaction.user, guild_config, command_name)
-        or can_use_ban_command(interaction.user, guild_config)
-    ):
-        await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
-        return False
-    bot_member = interaction.guild.me
-    if hierarchy_blocked(interaction.user, target, bot_member):
-        await _send_ephemeral(interaction, "Nao posso banir este usuario.")
-        return False
-    return True
-
-
-async def _ensure_kick_access(
-    interaction: discord.Interaction, target: discord.Member, guild_config
-) -> bool:
-    command_name = getattr(interaction.command, "name", "")
-    if not (
-        has_command_role(interaction.user, guild_config, command_name)
-        or can_use_kick_command(interaction.user, guild_config)
-    ):
-        await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
-        return False
-    bot_member = interaction.guild.me
-    if hierarchy_blocked(interaction.user, target, bot_member):
-        await _send_ephemeral(interaction, "Nao posso expulsar este usuario.")
-        return False
-    return True
-
-
-async def _ensure_unban_access(interaction: discord.Interaction, guild_config) -> bool:
-    command_name = getattr(interaction.command, "name", "")
-    if not (
-        has_command_role(interaction.user, guild_config, command_name)
-        or can_use_ban_command(interaction.user, guild_config)
-    ):
-        await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
-        return False
-    return True
-
-
-async def _ensure_lock_access(interaction: discord.Interaction, guild_config) -> bool:
-    command_name = getattr(interaction.command, "name", "")
-    if not (
-        has_command_role(interaction.user, guild_config, command_name)
-        or can_manage_channels(interaction.user, guild_config)
-    ):
-        await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
-        return False
-    return True
-
-
-async def _ensure_role_access(
-    interaction: discord.Interaction, target: discord.Member, role: discord.Role, guild_config
-) -> bool:
-    command_name = getattr(interaction.command, "name", "")
-    if not (
-        has_command_role(interaction.user, guild_config, command_name)
-        or can_manage_roles(interaction.user, guild_config)
-    ):
-        await _send_ephemeral(interaction, "Sem permissao para usar este comando.")
-        return False
-    bot_member = interaction.guild.me
-    if not bot_member or not bot_member.guild_permissions.manage_roles:
-        await _send_ephemeral(interaction, "Bot sem permissao para gerenciar cargos.")
-        return False
-    if interaction.guild.owner_id != interaction.user.id and target.id == interaction.guild.owner_id:
-        await _send_ephemeral(interaction, "Nao posso alterar cargos do dono do servidor.")
-        return False
-    if hierarchy_blocked(interaction.user, target, bot_member):
-        await _send_ephemeral(interaction, "Nao posso alterar cargos deste usuario.")
-        return False
-    if role.is_default():
-        await _send_ephemeral(interaction, "Cargo invalido.")
-        return False
-    if role.managed:
-        await _send_ephemeral(interaction, "Nao posso alterar cargos gerenciados.")
-        return False
-    if role >= bot_member.top_role:
-        await _send_ephemeral(interaction, "Meu cargo precisa estar acima desse cargo.")
-        return False
-    if interaction.guild.owner_id != interaction.user.id and role >= interaction.user.top_role:
-        await _send_ephemeral(interaction, "Seu cargo precisa estar acima desse cargo.")
-        return False
-    return True
-
-
-def _get_option_value(interaction: discord.Interaction, name: str):
-    data = interaction.data or {}
-    options = data.get("options", [])
-    if options and isinstance(options[0], dict) and "options" in options[0]:
-        options = options[0].get("options", [])
-    for option in options:
-        if option.get("name") == name:
-            return option.get("value")
-    return None
-
-
-def _get_autocomplete_member(interaction: discord.Interaction) -> discord.Member | None:
-    if interaction.guild is None:
+async def _get_moderation_config(interaction: discord.Interaction):
+    guild_config = await get_guild_config_for_interaction(interaction)
+    if not await ensure_command_ready(interaction, "moderation", guild_config):
         return None
-    raw = _get_option_value(interaction, "usuario")
+    return guild_config
+
+
+async def _safe_followup(interaction: discord.Interaction, content: str, ephemeral: bool = True) -> None:
     try:
-        member_id = int(raw)
-    except (TypeError, ValueError):
-        return None
-    return interaction.guild.get_member(member_id)
+        await interaction.followup.send(content, ephemeral=ephemeral)
+    except (discord.NotFound, discord.HTTPException):
+        pass
 
 
-def _iter_manageable_roles(interaction: discord.Interaction) -> list[discord.Role]:
+async def _resolve_role_or_reply(
+    interaction: discord.Interaction, cargo: str
+) -> discord.Role | None:
     if interaction.guild is None:
-        return []
-    roles = [role for role in interaction.guild.roles if not role.is_default() and not role.managed]
-    bot_member = interaction.guild.me
-    if bot_member:
-        roles = [role for role in roles if role < bot_member.top_role]
-    if isinstance(interaction.user, discord.Member) and interaction.guild.owner_id != interaction.user.id:
-        roles = [role for role in roles if role < interaction.user.top_role]
-    return sorted(roles, key=lambda r: r.position, reverse=True)
+        await _send_ephemeral(interaction, "Comando disponivel apenas em servidor.")
+        return None
+    role = _resolve_role(interaction.guild, cargo)
+    if role is None:
+        await _send_ephemeral(interaction, "Cargo invalido.")
+        return None
+    return role
 
 
-def _build_role_choices(roles: list[discord.Role], current: str):
-    current = (current or "").lower().strip()
-    choices = []
-    for role in roles:
-        if current and current not in role.name.lower():
-            continue
-        choices.append(app_commands.Choice(name=role.name, value=str(role.id)))
-        if len(choices) >= 25:
-            break
-    return choices
+def _normalize_reason(motivo: str | None, default: str) -> str:
+    return (motivo or default).strip() or default
 
 
-async def _autocomplete_addcargo(interaction: discord.Interaction, current: str):
-    roles = _iter_manageable_roles(interaction)
-    member = _get_autocomplete_member(interaction)
-    if member:
-        roles = [role for role in roles if role not in member.roles]
-    return _build_role_choices(roles, current)
+def _format_duration_text(tempo: str | None, duration_seconds: int | None) -> str:
+    return tempo if duration_seconds else "Permanente"
 
 
-async def _autocomplete_removercargo(interaction: discord.Interaction, current: str):
-    roles = _iter_manageable_roles(interaction)
-    member = _get_autocomplete_member(interaction)
-    if member:
-        roles = [role for role in roles if role in member.roles]
-    return _build_role_choices(roles, current)
+async def _parse_duration_or_reply(
+    interaction: discord.Interaction, tempo: str | None
+) -> tuple[int | None, bool]:
+    duration_seconds = parse_duration_to_seconds(tempo)
+    if tempo and duration_seconds is None:
+        await interaction.followup.send("Tempo invalido. Use 10m, 2h, 1d.", ephemeral=True)
+        return None, False
+    return duration_seconds, True
 
 
-def _resolve_role(guild: discord.Guild, value: str) -> discord.Role | None:
-    raw = (value or "").strip()
-    if raw.startswith("<@&") and raw.endswith(">"):
-        raw = raw[3:-1]
-    if raw.isdigit():
-        role = guild.get_role(int(raw))
-        if role:
-            return role
-    role = discord.utils.get(guild.roles, name=raw)
-    if role:
-        return role
-    raw_lower = raw.lower()
-    for role in guild.roles:
-        if role.name.lower() == raw_lower:
-            return role
-    return None
+def _build_role_action_embed(
+    title: str, color: discord.Color, usuario: discord.Member, role: discord.Role, reason: str
+) -> discord.Embed:
+    return _build_embed(
+        title,
+        color,
+        [
+            ("Usuario", f"{usuario.mention} ({user_tag(usuario)})"),
+            ("Cargo", role.mention),
+            ("Motivo", reason),
+        ],
+    )
 
 
-def _get_voice_channel(
-    interaction: discord.Interaction, canal: discord.VoiceChannel | discord.StageChannel | None
-):
-    if canal is not None:
-        return canal
-    member = interaction.user
-    if isinstance(member, discord.Member) and member.voice and member.voice.channel:
-        if isinstance(member.voice.channel, (discord.VoiceChannel, discord.StageChannel)):
-            return member.voice.channel
-    return None
+def _parse_user_id(raw: str) -> int | None:
+    cleaned = raw.strip().lstrip("<@!").rstrip(">")
+    if not cleaned.isdigit():
+        return None
+    return int(cleaned)
+
+
+async def _ensure_text_channel(
+    interaction: discord.Interaction,
+) -> discord.TextChannel | None:
+    if interaction.guild is None or not isinstance(interaction.channel, discord.TextChannel):
+        await _send_ephemeral(interaction, "Comando disponivel apenas em canais de texto.")
+        return None
+    return interaction.channel
+
+
+async def _apply_role_change(
+    interaction: discord.Interaction,
+    member: discord.Member,
+    role: discord.Role,
+    reason: str,
+    *,
+    add: bool,
+    forbidden_message: str,
+    error_message: str,
+) -> bool:
+    try:
+        if add:
+            await member.add_roles(role, reason=reason)
+        else:
+            await member.remove_roles(role, reason=reason)
+    except discord.Forbidden:
+        await interaction.followup.send(forbidden_message, ephemeral=True)
+        return False
+    except discord.HTTPException:
+        await interaction.followup.send(error_message, ephemeral=True)
+        return False
+    return True
+
+
+async def _ensure_manage_channel_access(
+    interaction: discord.Interaction, channel: discord.abc.GuildChannel
+) -> bool:
+    bot_member = interaction.guild.me if interaction.guild else None
+    if not bot_member or not channel.permissions_for(bot_member).manage_channels:
+        await _send_ephemeral(interaction, "Sem permissao para gerenciar este canal.")
+        return False
+    return True
+
+
+async def _toggle_voice_connect(
+    interaction: discord.Interaction,
+    channel: discord.VoiceChannel | discord.StageChannel,
+    connect: bool,
+    already_message: str,
+    forbid_message: str,
+    fail_message: str,
+    reason: str,
+) -> bool:
+    overwrite = channel.overwrites_for(channel.guild.default_role)
+    if overwrite.connect is connect:
+        await _send_ephemeral(interaction, already_message)
+        return False
+    overwrite.connect = connect
+    try:
+        await channel.set_permissions(channel.guild.default_role, overwrite=overwrite, reason=reason)
+    except discord.Forbidden:
+        await _send_ephemeral(interaction, forbid_message)
+        return False
+    except discord.HTTPException:
+        await _send_ephemeral(interaction, fail_message)
+        return False
+    return True
+
+
+async def _try_send_role_log(guild: discord.Guild, embed: discord.Embed, guild_config) -> None:
+    try:
+        log_channel = await ensure_log_channel(guild, LOGS_CARGOS, guild_config=guild_config)
+        if log_channel:
+            await log_channel.send(embed=embed)
+    except (discord.Forbidden, discord.HTTPException):
+        pass
 
 
 @bot.tree.command(name="castigo", description="Castigo: nao escrever e nao falar")
@@ -300,17 +215,12 @@ def _get_voice_channel(
 async def castigo(
     interaction: discord.Interaction, usuario: discord.Member, tempo: str | None = None, motivo: str = ""
 ):
-    guild_config = await get_guild_config_for_interaction(interaction)
-    if not await ensure_module_enabled(interaction, "moderation", guild_config):
-        return
-    if not await ensure_command_channel(interaction, guild_config):
+    guild_config = await _get_moderation_config(interaction)
+    if guild_config is None:
         return
     if not await _ensure_mod_access(interaction, usuario, guild_config):
         return
-    reason = motivo.strip()
-    if not reason:
-        await _send_ephemeral(interaction, "Motivo obrigatorio.")
-        raise CommandLogError("Motivo obrigatorio.")
+    reason = await _require_reason(interaction, motivo)
     await safe_defer(interaction)
 
     castigo_role_id = _get_castigo_role_id(guild_config)
@@ -326,12 +236,10 @@ async def castigo(
         await interaction.followup.send("Este usuario ja esta em castigo.", ephemeral=True)
         return
 
-    duration_seconds = parse_duration_to_seconds(tempo)
-    if tempo and duration_seconds is None:
-        await interaction.followup.send("Tempo invalido. Use 10m, 2h, 1d.", ephemeral=True)
+    duration_seconds, ok = await _parse_duration_or_reply(interaction, tempo)
+    if not ok:
         return
 
-    reason = motivo.strip()
     await usuario.add_roles(role, reason=reason)
     if usuario.voice and usuario.voice.channel:
         await set_voice_mute(usuario, True)
@@ -339,7 +247,7 @@ async def castigo(
     expires_at = time.time() + duration_seconds if duration_seconds else None
     await db.upsert_mute(interaction.guild.id, usuario.id, "castigo", expires_at, reason)
 
-    tempo_text = tempo if duration_seconds else "Permanente"
+    tempo_text = _format_duration_text(tempo, duration_seconds)
     embed = _build_embed(
         "Usuario em castigo",
         discord.Color.orange(),
@@ -367,17 +275,12 @@ async def castigo(
 async def mutar(
     interaction: discord.Interaction, usuario: discord.Member, tempo: str | None = None, motivo: str = ""
 ):
-    guild_config = await get_guild_config_for_interaction(interaction)
-    if not await ensure_module_enabled(interaction, "moderation", guild_config):
-        return
-    if not await ensure_command_channel(interaction, guild_config):
+    guild_config = await _get_moderation_config(interaction)
+    if guild_config is None:
         return
     if not await _ensure_mod_access(interaction, usuario, guild_config):
         return
-    reason = motivo.strip()
-    if not reason:
-        await _send_ephemeral(interaction, "Motivo obrigatorio.")
-        raise CommandLogError("Motivo obrigatorio.")
+    reason = await _require_reason(interaction, motivo)
     await safe_defer(interaction)
 
     muted_role_id = _get_muted_role_id(guild_config)
@@ -385,10 +288,8 @@ async def mutar(
         interaction.guild, _MUTED_ROLE_FALLBACK, muted_role_id, "mutado"
     )
     if role not in usuario.roles:
-        reason = motivo.strip()
-        duration_seconds = parse_duration_to_seconds(tempo)
-        if tempo and duration_seconds is None:
-            await interaction.followup.send("Tempo invalido. Use 10m, 2h, 1d.", ephemeral=True)
+        duration_seconds, ok = await _parse_duration_or_reply(interaction, tempo)
+        if not ok:
             return
 
         existing = await db.get_mute(interaction.guild.id, usuario.id)
@@ -403,7 +304,7 @@ async def mutar(
         expires_at = time.time() + duration_seconds if duration_seconds else None
         await db.upsert_mute(interaction.guild.id, usuario.id, "mutado", expires_at, reason)
 
-        tempo_text = tempo if duration_seconds else "Permanente"
+        tempo_text = _format_duration_text(tempo, duration_seconds)
         embed = _build_embed(
             "Usuario mutado",
             discord.Color.orange(),
@@ -432,10 +333,8 @@ async def mutar(
 @app_commands.describe(usuario="Usuario a ser desmutado", motivo="Motivo")
 @command_logger("unmute")
 async def unmute(interaction: discord.Interaction, usuario: discord.Member, motivo: str | None = None):
-    guild_config = await get_guild_config_for_interaction(interaction)
-    if not await ensure_module_enabled(interaction, "moderation", guild_config):
-        return
-    if not await ensure_command_channel(interaction, guild_config):
+    guild_config = await _get_moderation_config(interaction)
+    if guild_config is None:
         return
     if not await _ensure_mod_access(interaction, usuario, guild_config):
         return
@@ -490,17 +389,12 @@ async def unmute(interaction: discord.Interaction, usuario: discord.Member, moti
 @app_commands.describe(usuario="Usuario a ser expulso", motivo="Motivo")
 @command_logger("kick")
 async def kick(interaction: discord.Interaction, usuario: discord.Member, motivo: str = ""):
-    guild_config = await get_guild_config_for_interaction(interaction)
-    if not await ensure_module_enabled(interaction, "moderation", guild_config):
-        return
-    if not await ensure_command_channel(interaction, guild_config):
+    guild_config = await _get_moderation_config(interaction)
+    if guild_config is None:
         return
     if not await _ensure_kick_access(interaction, usuario, guild_config):
         return
-    reason = motivo.strip()
-    if not reason:
-        await _send_ephemeral(interaction, "Motivo obrigatorio.")
-        raise CommandLogError("Motivo obrigatorio.")
+    reason = await _require_reason(interaction, motivo)
     await safe_defer(interaction)
 
     try:
@@ -541,17 +435,11 @@ async def addcargo(
     cargo: str,
     motivo: str | None = None,
 ):
-    guild_config = await get_guild_config_for_interaction(interaction)
-    if not await ensure_module_enabled(interaction, "moderation", guild_config):
+    guild_config = await _get_moderation_config(interaction)
+    if guild_config is None:
         return
-    if not await ensure_command_channel(interaction, guild_config):
-        return
-    if interaction.guild is None:
-        await _send_ephemeral(interaction, "Comando disponivel apenas em servidor.")
-        return
-    role = _resolve_role(interaction.guild, cargo)
+    role = await _resolve_role_or_reply(interaction, cargo)
     if role is None:
-        await _send_ephemeral(interaction, "Cargo invalido.")
         return
     if not await _ensure_role_access(interaction, usuario, role, guild_config):
         return
@@ -560,33 +448,28 @@ async def addcargo(
         return
     await safe_defer(interaction)
 
-    reason = (motivo or "Sem motivo").strip() or "Sem motivo"
-    try:
-        await usuario.add_roles(role, reason=reason)
-    except discord.Forbidden:
-        await interaction.followup.send("Sem permissao para adicionar este cargo.", ephemeral=True)
-        return
-    except discord.HTTPException:
-        await interaction.followup.send("Falha ao adicionar o cargo.", ephemeral=True)
+    reason = _normalize_reason(motivo, "Sem motivo")
+    if not await _apply_role_change(
+        interaction,
+        usuario,
+        role,
+        reason,
+        add=True,
+        forbidden_message="Sem permissao para adicionar este cargo.",
+        error_message="Falha ao adicionar o cargo.",
+    ):
         return
 
-    embed = _build_embed(
+    embed = _build_role_action_embed(
         "Cargo adicionado",
         discord.Color.green(),
-        [
-            ("Usuario", f"{usuario.mention} ({user_tag(usuario)})"),
-            ("Cargo", role.mention),
-            ("Motivo", reason),
-        ],
+        usuario,
+        role,
+        reason,
     )
     await interaction.followup.send(embed=embed)
 
-    try:
-        log_channel = await ensure_log_channel(interaction.guild, LOGS_CARGOS, guild_config=guild_config)
-        if log_channel:
-            await log_channel.send(embed=embed)
-    except (discord.Forbidden, discord.HTTPException):
-        pass
+    await _try_send_role_log(interaction.guild, embed, guild_config)
 
 
 @bot.tree.command(name="removercargo", description="Remover cargo do usuario")
@@ -599,17 +482,11 @@ async def removercargo(
     cargo: str,
     motivo: str | None = None,
 ):
-    guild_config = await get_guild_config_for_interaction(interaction)
-    if not await ensure_module_enabled(interaction, "moderation", guild_config):
+    guild_config = await _get_moderation_config(interaction)
+    if guild_config is None:
         return
-    if not await ensure_command_channel(interaction, guild_config):
-        return
-    if interaction.guild is None:
-        await _send_ephemeral(interaction, "Comando disponivel apenas em servidor.")
-        return
-    role = _resolve_role(interaction.guild, cargo)
+    role = await _resolve_role_or_reply(interaction, cargo)
     if role is None:
-        await _send_ephemeral(interaction, "Cargo invalido.")
         return
     if not await _ensure_role_access(interaction, usuario, role, guild_config):
         return
@@ -618,33 +495,28 @@ async def removercargo(
         return
     await safe_defer(interaction)
 
-    reason = (motivo or "Sem motivo").strip() or "Sem motivo"
-    try:
-        await usuario.remove_roles(role, reason=reason)
-    except discord.Forbidden:
-        await interaction.followup.send("Sem permissao para remover este cargo.", ephemeral=True)
-        return
-    except discord.HTTPException:
-        await interaction.followup.send("Falha ao remover o cargo.", ephemeral=True)
+    reason = _normalize_reason(motivo, "Sem motivo")
+    if not await _apply_role_change(
+        interaction,
+        usuario,
+        role,
+        reason,
+        add=False,
+        forbidden_message="Sem permissao para remover este cargo.",
+        error_message="Falha ao remover o cargo.",
+    ):
         return
 
-    embed = _build_embed(
+    embed = _build_role_action_embed(
         "Cargo removido",
         discord.Color.red(),
-        [
-            ("Usuario", f"{usuario.mention} ({user_tag(usuario)})"),
-            ("Cargo", role.mention),
-            ("Motivo", reason),
-        ],
+        usuario,
+        role,
+        reason,
     )
     await interaction.followup.send(embed=embed)
 
-    try:
-        log_channel = await ensure_log_channel(interaction.guild, LOGS_CARGOS, guild_config=guild_config)
-        if log_channel:
-            await log_channel.send(embed=embed)
-    except (discord.Forbidden, discord.HTTPException):
-        pass
+    await _try_send_role_log(interaction.guild, embed, guild_config)
 
 
 @bot.tree.command(name="lock", description="Bloquear canal de voz")
@@ -654,10 +526,8 @@ async def lock(
     interaction: discord.Interaction,
     canal: discord.VoiceChannel | discord.StageChannel | None = None,
 ):
-    guild_config = await get_guild_config_for_interaction(interaction)
-    if not await ensure_module_enabled(interaction, "moderation", guild_config):
-        return
-    if not await ensure_command_channel(interaction, guild_config):
+    guild_config = await _get_moderation_config(interaction)
+    if guild_config is None:
         return
     if not await _ensure_lock_access(interaction, guild_config):
         return
@@ -665,23 +535,18 @@ async def lock(
     if channel is None:
         await _send_ephemeral(interaction, "Entre em uma call ou informe o canal de voz.")
         return
-    bot_member = interaction.guild.me if interaction.guild else None
-    if not bot_member or not channel.permissions_for(bot_member).manage_channels:
-        await _send_ephemeral(interaction, "Sem permissao para gerenciar este canal.")
+    if not await _ensure_manage_channel_access(interaction, channel):
         return
 
-    overwrite = channel.overwrites_for(channel.guild.default_role)
-    if overwrite.connect is False:
-        await _send_ephemeral(interaction, "Canal ja esta bloqueado.")
-        return
-    overwrite.connect = False
-    try:
-        await channel.set_permissions(channel.guild.default_role, overwrite=overwrite, reason="Lock canal de voz")
-    except discord.Forbidden:
-        await _send_ephemeral(interaction, "Sem permissao para bloquear este canal.")
-        return
-    except discord.HTTPException:
-        await _send_ephemeral(interaction, "Falha ao bloquear o canal.")
+    if not await _toggle_voice_connect(
+        interaction,
+        channel,
+        False,
+        "Canal ja esta bloqueado.",
+        "Sem permissao para bloquear este canal.",
+        "Falha ao bloquear o canal.",
+        "Lock canal de voz",
+    ):
         return
 
     embed = _build_embed(
@@ -706,10 +571,8 @@ async def unlok(
     interaction: discord.Interaction,
     canal: discord.VoiceChannel | discord.StageChannel | None = None,
 ):
-    guild_config = await get_guild_config_for_interaction(interaction)
-    if not await ensure_module_enabled(interaction, "moderation", guild_config):
-        return
-    if not await ensure_command_channel(interaction, guild_config):
+    guild_config = await _get_moderation_config(interaction)
+    if guild_config is None:
         return
     if not await _ensure_lock_access(interaction, guild_config):
         return
@@ -717,23 +580,18 @@ async def unlok(
     if channel is None:
         await _send_ephemeral(interaction, "Entre em uma call ou informe o canal de voz.")
         return
-    bot_member = interaction.guild.me if interaction.guild else None
-    if not bot_member or not channel.permissions_for(bot_member).manage_channels:
-        await _send_ephemeral(interaction, "Sem permissao para gerenciar este canal.")
+    if not await _ensure_manage_channel_access(interaction, channel):
         return
 
-    overwrite = channel.overwrites_for(channel.guild.default_role)
-    if overwrite.connect is True:
-        await _send_ephemeral(interaction, "Canal ja esta desbloqueado.")
-        return
-    overwrite.connect = True
-    try:
-        await channel.set_permissions(channel.guild.default_role, overwrite=overwrite, reason="Unlock canal de voz")
-    except discord.Forbidden:
-        await _send_ephemeral(interaction, "Sem permissao para desbloquear este canal.")
-        return
-    except discord.HTTPException:
-        await _send_ephemeral(interaction, "Falha ao desbloquear o canal.")
+    if not await _toggle_voice_connect(
+        interaction,
+        channel,
+        True,
+        "Canal ja esta desbloqueado.",
+        "Sem permissao para desbloquear este canal.",
+        "Falha ao desbloquear o canal.",
+        "Unlock canal de voz",
+    ):
         return
 
     embed = _build_embed(
@@ -760,17 +618,12 @@ async def ban(
     motivo: str = "",
     apagar_mensagens: app_commands.Range[int, 0, 7] = 0,
 ):
-    guild_config = await get_guild_config_for_interaction(interaction)
-    if not await ensure_module_enabled(interaction, "moderation", guild_config):
-        return
-    if not await ensure_command_channel(interaction, guild_config):
+    guild_config = await _get_moderation_config(interaction)
+    if guild_config is None:
         return
     if not await _ensure_ban_access(interaction, usuario, guild_config):
         return
-    reason = motivo.strip()
-    if not reason:
-        await _send_ephemeral(interaction, "Motivo obrigatorio.")
-        raise CommandLogError("Motivo obrigatorio.")
+    reason = await _require_reason(interaction, motivo)
     await safe_defer(interaction)
 
     await interaction.guild.ban(usuario, reason=reason, delete_message_days=apagar_mensagens)
@@ -804,23 +657,18 @@ async def unban(
     usuario_id: str,
     motivo: str = "",
 ):
-    guild_config = await get_guild_config_for_interaction(interaction)
-    if not await ensure_module_enabled(interaction, "moderation", guild_config):
-        return
-    if not await ensure_command_channel(interaction, guild_config):
+    guild_config = await _get_moderation_config(interaction)
+    if guild_config is None:
         return
     if not await _ensure_unban_access(interaction, guild_config):
         return
-    reason = motivo.strip()
-    if not reason:
-        await _send_ephemeral(interaction, "Motivo obrigatorio.")
-        raise CommandLogError("Motivo obrigatorio.")
+    reason = await _require_reason(interaction, motivo)
     await safe_defer(interaction)
-    raw_id = usuario_id.strip().lstrip("<@!").rstrip(">")
-    if not raw_id.isdigit():
+    parsed_id = _parse_user_id(usuario_id)
+    if parsed_id is None:
         await interaction.followup.send("ID invalido. Use apenas numeros.", ephemeral=True)
         return
-    user_obj = discord.Object(id=int(raw_id))
+    user_obj = discord.Object(id=parsed_id)
     try:
         ban_entry = await interaction.guild.fetch_ban(user_obj)
     except discord.NotFound:
@@ -865,23 +713,16 @@ async def unban(
 @app_commands.describe(quantidade="Quantidade de mensagens (1-200)")
 @command_logger("limpar")
 async def limpar(interaction: discord.Interaction, quantidade: app_commands.Range[int, 1, 200]):
-    await safe_defer(interaction)
-    guild_config = await get_guild_config_for_interaction(interaction)
-    if not await ensure_module_enabled(interaction, "moderation", guild_config):
+    await safe_defer(interaction, ephemeral=True)
+    guild_config = await _get_moderation_config(interaction)
+    if guild_config is None:
         return
-    if not await ensure_command_channel(interaction, guild_config):
-        return
-    command_name = getattr(interaction.command, "name", "")
-    if not (
-        has_command_role(interaction.user, guild_config, command_name)
-        or can_manage_messages(interaction.user, guild_config)
-    ):
-        await interaction.followup.send("Sem permissao para limpar mensagens.", ephemeral=True)
+    if not await _ensure_clear_access(interaction, guild_config):
         return
     limit, batch_size, delay_seconds = _get_clear_settings(guild_config)
     if limit and quantidade > limit:
-        await interaction.followup.send(
-            f"Limite maximo por operacao: {limit} mensagens.", ephemeral=True
+        await _safe_followup(
+            interaction, f"Limite maximo por operacao: {limit} mensagens."
         )
         return
     remaining = quantidade
@@ -898,40 +739,22 @@ async def limpar(interaction: discord.Interaction, quantidade: app_commands.Rang
             if remaining > 0:
                 await asyncio.sleep(delay_seconds)
     except discord.Forbidden:
-        try:
-            await interaction.followup.send(
-                "Sem permissao para apagar mensagens neste canal.", ephemeral=True
-            )
-        except (discord.NotFound, discord.HTTPException):
-            pass
+        await _safe_followup(interaction, "Sem permissao para apagar mensagens neste canal.")
         return
     except discord.NotFound:
-        try:
-            await interaction.followup.send("Algumas mensagens ja foram apagadas.", ephemeral=True)
-        except (discord.NotFound, discord.HTTPException):
-            pass
+        await _safe_followup(interaction, "Algumas mensagens ja foram apagadas.")
         return
-    try:
-        await interaction.followup.send(f"Apagadas {total_deleted} mensagens.", ephemeral=True)
-    except (discord.NotFound, discord.HTTPException):
-        pass
+    await _safe_followup(interaction, f"Apagadas {total_deleted} mensagens.")
 
 
 @bot.tree.command(name="limparall", description="Limpar todas as mensagens do canal")
 @command_logger("limparall")
 async def limparall(interaction: discord.Interaction):
-    await safe_defer(interaction)
-    guild_config = await get_guild_config_for_interaction(interaction)
-    if not await ensure_module_enabled(interaction, "moderation", guild_config):
+    await safe_defer(interaction, ephemeral=True)
+    guild_config = await _get_moderation_config(interaction)
+    if guild_config is None:
         return
-    if not await ensure_command_channel(interaction, guild_config):
-        return
-    command_name = getattr(interaction.command, "name", "")
-    if not (
-        has_command_role(interaction.user, guild_config, command_name)
-        or can_manage_messages(interaction.user, guild_config)
-    ):
-        await interaction.followup.send("Sem permissao para limpar mensagens.", ephemeral=True)
+    if not await _ensure_clear_access(interaction, guild_config):
         return
     _, batch_size, delay_seconds = _get_clear_settings(guild_config)
     delay_seconds = max(1, int(delay_seconds))
@@ -949,29 +772,15 @@ async def limparall(interaction: discord.Interaction):
                 break
             await asyncio.sleep(delay_seconds)
     except discord.Forbidden:
-        try:
-            await interaction.followup.send(
-                "Sem permissao para apagar mensagens neste canal.", ephemeral=True
-            )
-        except (discord.NotFound, discord.HTTPException):
-            pass
+        await _safe_followup(interaction, "Sem permissao para apagar mensagens neste canal.")
         return
     except discord.NotFound:
-        try:
-            await interaction.followup.send("Algumas mensagens ja foram apagadas.", ephemeral=True)
-        except (discord.NotFound, discord.HTTPException):
-            pass
+        await _safe_followup(interaction, "Algumas mensagens ja foram apagadas.")
         return
     except discord.HTTPException:
-        try:
-            await interaction.followup.send("Falha ao apagar mensagens.", ephemeral=True)
-        except (discord.NotFound, discord.HTTPException):
-            pass
+        await _safe_followup(interaction, "Falha ao apagar mensagens.")
         return
-    try:
-        await interaction.followup.send(f"Apagadas {total_deleted} mensagens.", ephemeral=True)
-    except (discord.NotFound, discord.HTTPException):
-        pass
+    await _safe_followup(interaction, f"Apagadas {total_deleted} mensagens.")
 
 
 @bot.tree.command(name="purge", description="Apagar suas mensagens no canal")
@@ -986,17 +795,10 @@ async def purge(
     dias: app_commands.Range[int, 1, 30] | None = None,
 ):
     await safe_defer(interaction)
-    guild_config = await get_guild_config_for_interaction(interaction)
-    if not await ensure_module_enabled(interaction, "moderation", guild_config):
+    guild_config = await _get_moderation_config(interaction)
+    if guild_config is None:
         return
-    if not await ensure_command_channel(interaction, guild_config):
-        return
-    command_name = getattr(interaction.command, "name", "")
-    if not (
-        has_command_role(interaction.user, guild_config, command_name)
-        or can_manage_messages(interaction.user, guild_config)
-    ):
-        await _send_ephemeral(interaction, "Sem permissao para limpar mensagens.")
+    if not await _ensure_clear_access(interaction, guild_config):
         return
     if not isinstance(interaction.channel, (discord.TextChannel, discord.Thread)):
         await _send_ephemeral(interaction, "Comando disponivel apenas em canais de texto.")
@@ -1090,25 +892,19 @@ async def purge(
 @app_commands.describe(motivo="Motivo opcional")
 @command_logger("nuke")
 async def nuke(interaction: discord.Interaction, motivo: str | None = None):
-    guild_config = await get_guild_config_for_interaction(interaction)
-    if not await ensure_module_enabled(interaction, "moderation", guild_config):
-        return
-    if not await ensure_command_channel(interaction, guild_config):
+    guild_config = await _get_moderation_config(interaction)
+    if guild_config is None:
         return
     if not await _ensure_lock_access(interaction, guild_config):
         return
-    if interaction.guild is None or not isinstance(interaction.channel, discord.TextChannel):
-        await _send_ephemeral(interaction, "Comando disponivel apenas em canais de texto.")
+    channel = await _ensure_text_channel(interaction)
+    if channel is None:
         return
-
-    channel = interaction.channel
-    bot_member = interaction.guild.me
-    if not bot_member or not channel.permissions_for(bot_member).manage_channels:
-        await _send_ephemeral(interaction, "Sem permissao para gerenciar este canal.")
+    if not await _ensure_manage_channel_access(interaction, channel):
         return
 
     await safe_defer(interaction)
-    reason = (motivo or "Nuke").strip() or "Nuke"
+    reason = _normalize_reason(motivo, "Nuke")
 
     try:
         new_channel = await channel.clone(reason=reason)

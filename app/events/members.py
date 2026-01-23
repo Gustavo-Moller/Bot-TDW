@@ -1,6 +1,4 @@
 import asyncio
-import time
-
 import discord
 
 import config
@@ -13,16 +11,17 @@ from app.discord_helpers import (
     LOGS_SAIDA,
     ensure_log_channel,
     find_role_moderator,
-    inviter_text,
-    member_tag,
 )
 from app.events.member_topic import update_member_topic
-from app.utils import account_age_days, format_roles, get_welcome_channel
+from app.events.member_helpers import (
+    record_invite_create,
+    record_invite_delete,
+    resolve_inviter,
+)
+from app.utils import account_age_days, format_roles, get_inviter_text, get_welcome_channel, user_tag
 from db.repositories import get_guild_config
+from utils.audit import can_view_audit_log
 from utils.permissions import module_enabled
-
-invites_cache = {}
-_invites_last_fetch = {}
 
 def _excluded_role_ids(guild_config) -> set[int]:
     castigo_role_id = int(getattr(guild_config, "castigo_role_id", 0) or 0)
@@ -53,77 +52,108 @@ def _build_member_counter_embed(
 ) -> discord.Embed:
     created_str = member.created_at.strftime("%d/%m/%Y")
     created_days = account_age_days(member)
+    inviter_text = _moderator_text(inviter)
     embed = discord.Embed(
         title=title,
         color=color,
         timestamp=discord.utils.utcnow(),
     )
-    embed.add_field(name="Membro:", value=f"{member.mention} ({member_tag(member)})", inline=False)
+    embed.add_field(name="Membro:", value=f"{member.mention} ({user_tag(member)})", inline=False)
     embed.add_field(name="Criado h :", value=f"{created_days} dias ({created_str})", inline=False)
-    embed.add_field(name="Convidado por:", value=inviter_text(inviter), inline=False)
+    embed.add_field(name="Convidado por:", value=inviter_text, inline=False)
     return embed
 
 
-def _can_view_audit_log(guild: discord.Guild) -> bool:
-    me = guild.me or guild.get_member(bot.user.id) if bot.user else None
-    return bool(me and me.guild_permissions.view_audit_log)
+def _build_role_change_embed(
+    title: str,
+    color: discord.Color,
+    member: discord.Member,
+    roles: list[discord.Role],
+    role_label: str,
+    moderator_text: str,
+) -> discord.Embed:
+    embed = discord.Embed(
+        title=title,
+        color=color,
+        timestamp=discord.utils.utcnow(),
+    )
+    embed.add_field(name="Membro:", value=f"{member.mention} ({user_tag(member)})", inline=False)
+    embed.add_field(name=role_label, value=format_roles(roles), inline=False)
+    embed.add_field(name="Moderador:", value=moderator_text, inline=False)
+    return embed
 
 
-def _can_fetch_invites(guild_id: int, cooldown_seconds: int) -> bool:
-    cooldown = max(0, int(cooldown_seconds))
-    if cooldown == 0:
-        return True
-    now = time.monotonic()
-    last = _invites_last_fetch.get(guild_id, 0.0)
-    return now - last >= cooldown
+def _format_counter_footer(counter: dict) -> str:
+    return f"FAKES {counter['fakes']} | SAIDAS {counter['total_leaves']} | TOTAL {counter['total_joins']}"
 
 
-def _mark_invites_fetch(guild_id: int) -> None:
-    _invites_last_fetch[guild_id] = time.monotonic()
+async def _send_member_counter_log(
+    guild: discord.Guild,
+    guild_config,
+    log_id: str,
+    title: str,
+    color: discord.Color,
+    member: discord.Member,
+    inviter: discord.User | None,
+    counter: dict,
+) -> None:
+    channel_logs = await ensure_log_channel(guild, log_id, guild_config=guild_config)
+    if not channel_logs:
+        return
+    embed = _build_member_counter_embed(title, color, member, inviter)
+    embed.set_footer(text=_format_counter_footer(counter))
+    await channel_logs.send(embed=embed)
 
 
-async def warm_invites_cache(guilds: list[discord.Guild]):
-    for guild in guilds:
-        if guild.me and guild.me.guild_permissions.manage_guild:
-            try:
-                invites = await guild.invites()
-                invites_cache[guild.id] = {invite.code: invite.uses for invite in invites}
-            except discord.Forbidden:
-                invites_cache[guild.id] = {}
-            _mark_invites_fetch(guild.id)
-        else:
-            invites_cache[guild.id] = {}
+async def _send_boost_log(
+    guild: discord.Guild,
+    guild_config,
+    title: str,
+    color: discord.Color,
+    description: str,
+) -> None:
+    channel_boost = await ensure_log_channel(guild, LOGS_BOOST, guild_config=guild_config)
+    if not channel_boost:
+        return
+    embed = discord.Embed(
+        title=title,
+        color=color,
+        timestamp=discord.utils.utcnow(),
+        description=description,
+    )
+    await channel_boost.send(embed=embed)
+
+
+def _moderator_text(moderator: discord.User | None) -> str:
+    return get_inviter_text(moderator) if moderator else "Desconhecido"
 
 
 @bot.event
 async def on_member_join(member: discord.Member):
     guild_config = await get_guild_config(member.guild.id)
+    created_days = account_age_days(member)
     min_age_enabled = bool(getattr(guild_config, "min_account_age_enabled", False))
     min_age_days = int(getattr(guild_config, "min_account_age_days", 0) or 0)
-    if min_age_enabled and min_age_days > 0:
-        created_days = account_age_days(member)
-        if created_days < min_age_days:
-            reason = f"Conta muito nova ({created_days}d < {min_age_days}d)"
-            try:
-                await member.kick(reason=reason)
-            except discord.Forbidden:
-                pass
-            except discord.HTTPException:
-                pass
-            if module_enabled(guild_config, "logs"):
-                channel_logs = await ensure_log_channel(
-                    member.guild, LOGS_ENTRADA, guild_config=guild_config
+    if min_age_enabled and min_age_days > 0 and created_days < min_age_days:
+        reason = f"Conta muito nova ({created_days}d < {min_age_days}d)"
+        try:
+            await member.kick(reason=reason)
+        except (discord.Forbidden, discord.HTTPException):
+            pass
+        if module_enabled(guild_config, "logs"):
+            channel_logs = await ensure_log_channel(
+                member.guild, LOGS_ENTRADA, guild_config=guild_config
+            )
+            if channel_logs:
+                embed = _build_member_counter_embed(
+                    "Entrada bloqueada",
+                    discord.Color.red(),
+                    member,
+                    None,
                 )
-                if channel_logs:
-                    embed = _build_member_counter_embed(
-                        "Entrada bloqueada",
-                        discord.Color.red(),
-                        member,
-                        None,
-                    )
-                    embed.add_field(name="Motivo", value=reason, inline=False)
-                    await channel_logs.send(embed=embed)
-            return
+                embed.add_field(name="Motivo", value=reason, inline=False)
+                await channel_logs.send(embed=embed)
+        return
     await update_member_topic(member.guild, guild_config=guild_config)
     if module_enabled(guild_config, "welcome"):
         channel = get_welcome_channel(member.guild, guild_config)
@@ -140,35 +170,23 @@ async def on_member_join(member: discord.Member):
     inviter = None
     if module_enabled(guild_config, "logs") and member.guild.me:
         invites_cooldown = int(getattr(guild_config, "invites_fetch_cooldown_seconds", 0) or 0)
-        if member.guild.me.guild_permissions.manage_guild and _can_fetch_invites(
-            member.guild.id, invites_cooldown
-        ):
-            try:
-                invites = await member.guild.invites()
-                cached = invites_cache.get(member.guild.id, {})
-                new_cache = {}
-                for invite in invites:
-                    new_cache[invite.code] = invite.uses
-                    if invite.code in cached and invite.uses > cached[invite.code]:
-                        inviter = invite.inviter
-                invites_cache[member.guild.id] = new_cache
-            except discord.Forbidden:
-                inviter = None
-                invites_cache[member.guild.id] = {}
-            _mark_invites_fetch(member.guild.id)
+        inviter = await resolve_inviter(member, invites_cooldown)
 
     joins = 1
-    fakes = 1 if account_age_days(member) < 7 else 0
+    fakes = 1 if created_days < 7 else 0
     await db.increment_counters(member.guild.id, member.id, joins=joins, fakes=fakes)
     counter = await db.get_counter_values(member.guild.id, member.id)
 
-    channel_logs = await ensure_log_channel(member.guild, LOGS_ENTRADA, guild_config=guild_config)
-    if channel_logs:
-        embed = _build_member_counter_embed("Entrou no servidor", discord.Color.green(), member, inviter)
-        embed.set_footer(
-            text=(f"FAKES {counter['fakes']} | SAIDAS {counter['total_leaves']} | TOTAL {counter['total_joins']}")
-        )
-        await channel_logs.send(embed=embed)
+    await _send_member_counter_log(
+        member.guild,
+        guild_config,
+        LOGS_ENTRADA,
+        "Entrou no servidor",
+        discord.Color.green(),
+        member,
+        inviter,
+        counter,
+    )
 
 
 @bot.event
@@ -178,13 +196,16 @@ async def on_member_remove(member: discord.Member):
     await db.increment_counters(member.guild.id, member.id, leaves=1)
     counter = await db.get_counter_values(member.guild.id, member.id)
 
-    channel_logs = await ensure_log_channel(member.guild, LOGS_SAIDA, guild_config=guild_config)
-    if channel_logs:
-        embed = _build_member_counter_embed("Saiu do servidor", discord.Color.red(), member, None)
-        embed.set_footer(
-            text=(f"FAKES {counter['fakes']} | SAIDAS {counter['total_leaves']} | TOTAL {counter['total_joins']}")
-        )
-        await channel_logs.send(embed=embed)
+    await _send_member_counter_log(
+        member.guild,
+        guild_config,
+        LOGS_SAIDA,
+        "Saiu do servidor",
+        discord.Color.red(),
+        member,
+        None,
+        counter,
+    )
 
 
 @bot.event
@@ -213,64 +234,56 @@ async def on_member_update(before: discord.Member, after: discord.Member):
         return
 
     moderator = None
-    if _can_view_audit_log(after.guild):
+    if can_view_audit_log(after.guild):
         audit_cache = int(getattr(guild_config, "audit_log_cache_seconds", 0) or 0)
         moderator = await find_role_moderator(after.guild, after.id, cache_ttl_seconds=audit_cache)
-    moderator_text = inviter_text(moderator) if moderator else "Desconhecido"
+    moderator_text = _moderator_text(moderator)
 
     if added:
-        embed = discord.Embed(
-            title="Cargo adicionado",
-            color=discord.Color.green(),
-            timestamp=discord.utils.utcnow(),
+        embed = _build_role_change_embed(
+            "Cargo adicionado",
+            discord.Color.green(),
+            after,
+            added,
+            "Cargos adicionados:",
+            moderator_text,
         )
-        embed.add_field(name="Membro:", value=f"{after.mention} ({member_tag(after)})", inline=False)
-        embed.add_field(name="Cargos adicionados:", value=format_roles(added), inline=False)
-        embed.add_field(name="Moderador:", value=moderator_text, inline=False)
         await channel_logs.send(embed=embed)
 
     if removed:
-        embed = discord.Embed(
-            title="Cargo removido",
-            color=discord.Color.red(),
-            timestamp=discord.utils.utcnow(),
+        embed = _build_role_change_embed(
+            "Cargo removido",
+            discord.Color.red(),
+            after,
+            removed,
+            "Cargos removidos:",
+            moderator_text,
         )
-        embed.add_field(name="Membro:", value=f"{after.mention} ({member_tag(after)})", inline=False)
-        embed.add_field(name="Cargos removidos:", value=format_roles(removed), inline=False)
-        embed.add_field(name="Moderador:", value=moderator_text, inline=False)
         await channel_logs.send(embed=embed)
 
     if before.premium_since is None and after.premium_since is not None:
-        channel_boost = await ensure_log_channel(after.guild, LOGS_BOOST, guild_config=guild_config)
-        if channel_boost:
-            embed = discord.Embed(
-                title="Boost no servidor",
-                color=discord.Color.magenta(),
-                timestamp=discord.utils.utcnow(),
-                description=f"{after.mention} acabou de impulsionar o servidor!",
-            )
-            await channel_boost.send(embed=embed)
+        await _send_boost_log(
+            after.guild,
+            guild_config,
+            "Boost no servidor",
+            discord.Color.magenta(),
+            f"{after.mention} acabou de impulsionar o servidor!",
+        )
     elif before.premium_since is not None and after.premium_since is None:
-        channel_boost = await ensure_log_channel(after.guild, LOGS_BOOST, guild_config=guild_config)
-        if channel_boost:
-            embed = discord.Embed(
-                title="Boost removido",
-                color=discord.Color.red(),
-                timestamp=discord.utils.utcnow(),
-                description=f"{after.mention} removeu o boost do servidor.",
-            )
-            await channel_boost.send(embed=embed)
+        await _send_boost_log(
+            after.guild,
+            guild_config,
+            "Boost removido",
+            discord.Color.red(),
+            f"{after.mention} removeu o boost do servidor.",
+        )
 
 
 @bot.event
 async def on_invite_create(invite: discord.Invite):
-    cache = invites_cache.get(invite.guild.id, {})
-    cache[invite.code] = invite.uses or 0
-    invites_cache[invite.guild.id] = cache
+    record_invite_create(invite)
 
 
 @bot.event
 async def on_invite_delete(invite: discord.Invite):
-    cache = invites_cache.get(invite.guild.id, {})
-    cache.pop(invite.code, None)
-    invites_cache[invite.guild.id] = cache
+    record_invite_delete(invite)

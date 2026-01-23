@@ -1,18 +1,21 @@
 import discord
 
 from app.bot_instance import bot
-from app.discord_helpers import ensure_command_channel
-from app.utils import command_logger, ensure_module_enabled, get_guild_config_for_interaction
+from app.commands.guard_helpers import get_ready_config
+from app.utils import command_logger
 
 
 @bot.tree.command(name="help", description="Mostrar menu de ajuda")
 @command_logger("help")
 async def help_command(interaction: discord.Interaction):
-    guild_config = await get_guild_config_for_interaction(interaction)
-    if not await ensure_module_enabled(interaction, "utilities", guild_config):
+    guild_config = await get_ready_config(interaction, "utilities")
+    if guild_config is None:
         return
-    if not await ensure_command_channel(interaction, guild_config):
-        return
+    embed = _build_help_embed()
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
+def _build_help_embed() -> discord.Embed:
     embed = discord.Embed(
         title="Ajuda - Menu de Comandos",
         color=discord.Color.blurple(),
@@ -50,6 +53,7 @@ async def help_command(interaction: discord.Interaction):
             "**/unlok** canal(opc) - desbloquear entrada na call\n"
             "**/tempo-call** - seu tempo em call\n"
             "**/top-call** - top 5 tempo em call\n"
+            "**/reset-call** usuario(opc) - resetar tempo em call\n"
             "Se nao informar canal, usa a call onde voce esta."
         ),
         inline=False,
@@ -58,7 +62,10 @@ async def help_command(interaction: discord.Interaction):
         name="Utilidade",
         value=(
             "**/health** usar_db(opc) - status e latencia\n"
-            "**/perfil** usuario(opc) - mostrar perfil"
+            "**/perfil** usuario(opc) - mostrar perfil\n"
+            "**/rank** usuario(opc) - ver XP e nivel\n"
+            "**/top-xp** - ranking de XP\n"
+            "**/reset-xp** usuario(opc) - resetar XP"
         ),
         inline=False,
     )
@@ -82,4 +89,4 @@ async def help_command(interaction: discord.Interaction):
         ),
         inline=False,
     )
-    await interaction.response.send_message(embed=embed, ephemeral=True)
+    return embed

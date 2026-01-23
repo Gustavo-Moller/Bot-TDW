@@ -56,5 +56,13 @@ class GuildConfig:
     anti_crash_log: bool = True
     min_account_age_enabled: bool = False
     min_account_age_days: int = 0
+    xp_enabled: bool = False
+    xp_message_points: int = 5
+    xp_message_batch_size: int = 5
+    xp_message_batch_points: int = 10
+    xp_message_cooldown_seconds: int = 30
+    xp_voice_points_per_hour: int = 60
+    voice_chat_cleanup_enabled: bool = False
+    voice_chat_cleanup_time: str = "03:00"
     # Mapa nome_comando -> lista de role_ids autorizados (admins sempre podem)
     command_role_ids: dict[str, list[int]] = field(default_factory=dict)

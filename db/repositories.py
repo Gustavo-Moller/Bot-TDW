@@ -5,23 +5,40 @@ import threading
 
 import config
 from db import database
-from db.models import DEFAULT_ENABLED_MODULES, GuildConfig
+from db.config_utils import (
+    _clamp_int,
+    _coerce_bool,
+    _coerce_float,
+    _coerce_int,
+    _deserialize_json_dict,
+    _deserialize_json_list,
+    _normalize_command_role_ids,
+    _normalize_digit_emoji_ids,
+    _normalize_hhmm,
+    _normalize_ids,
+    _normalize_modules,
+    _sql_literal,
+)
+from db.models import GuildConfig
 
 CACHE_TTL_SECONDS = 60
 _cache: dict[int, tuple[GuildConfig, float]] = {}
 _cache_lock = threading.Lock()
 
-_ALLOWED_MODULES = set(DEFAULT_ENABLED_MODULES)
+
+def _normalize_columns(columns):
+    normalized = []
+    for name, sql_type, default in columns:
+        if default is None:
+            definition = f"{name} {sql_type}"
+        else:
+            definition = f"{name} {sql_type} DEFAULT {_sql_literal(default)}"
+        normalized.append((name, definition))
+    return normalized
 
 
-def _sql_literal(value) -> str:
-    if isinstance(value, bool):
-        return "1" if value else "0"
-    if isinstance(value, (int, float)):
-        return str(value)
-    if isinstance(value, (list, tuple, dict)):
-        value = json.dumps(value)
-    return "'" + str(value).replace("'", "''") + "'"
+def _normalize_guild_id(value) -> int:
+    return int(value)
 
 
 def init_guild_config_table() -> None:
@@ -89,14 +106,34 @@ def init_guild_config_table() -> None:
         ("anti_crash_log", "INTEGER NOT NULL", config.DEFAULT_ANTI_CRASH_LOG),
         ("min_account_age_enabled", "INTEGER NOT NULL", config.DEFAULT_MIN_ACCOUNT_AGE_ENABLED),
         ("min_account_age_days", "INTEGER NOT NULL", config.DEFAULT_MIN_ACCOUNT_AGE_DAYS),
+        ("xp_enabled", "INTEGER NOT NULL", config.DEFAULT_XP_ENABLED),
+        ("xp_message_points", "INTEGER NOT NULL", config.DEFAULT_XP_MESSAGE_POINTS),
+        ("xp_message_batch_size", "INTEGER NOT NULL", config.DEFAULT_XP_MESSAGE_BATCH_SIZE),
+        ("xp_message_batch_points", "INTEGER NOT NULL", config.DEFAULT_XP_MESSAGE_BATCH_POINTS),
+        (
+            "xp_message_cooldown_seconds",
+            "INTEGER NOT NULL",
+            config.DEFAULT_XP_MESSAGE_COOLDOWN_SECONDS,
+        ),
+        (
+            "xp_voice_points_per_hour",
+            "INTEGER NOT NULL",
+            config.DEFAULT_XP_VOICE_POINTS_PER_HOUR,
+        ),
+        (
+            "voice_chat_cleanup_enabled",
+            "INTEGER NOT NULL",
+            config.DEFAULT_VOICE_CHAT_CLEANUP_ENABLED,
+        ),
+        (
+            "voice_chat_cleanup_time",
+            "TEXT NOT NULL",
+            config.DEFAULT_VOICE_CHAT_CLEANUP_TIME,
+        ),
         ("command_role_ids", "TEXT NOT NULL", config.DEFAULT_COMMAND_ROLE_IDS),
     ]
-    column_defs = []
-    for name, sql_type, default in columns:
-        if default is None:
-            column_defs.append(f"{name} {sql_type}")
-        else:
-            column_defs.append(f"{name} {sql_type} DEFAULT {_sql_literal(default)}")
+    normalized = _normalize_columns(columns)
+    column_defs = [definition for _, definition in normalized]
     database.execute(
         f"""
         CREATE TABLE IF NOT EXISTS guild_configs (
@@ -105,125 +142,13 @@ def init_guild_config_table() -> None:
         """
     )
     existing = {row[1] for row in database.fetchall("PRAGMA table_info(guild_configs)")}
-    for name, sql_type, default in columns:
+    for name, definition in normalized:
         if name in existing:
             continue
-        if default is None:
-            definition = f"{name} {sql_type}"
-        else:
-            definition = f"{name} {sql_type} DEFAULT {_sql_literal(default)}"
         database.execute(f"ALTER TABLE guild_configs ADD COLUMN {definition}")
 
 
-def _coerce_int(value, default: int = 0) -> int:
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return default
 
-
-def _coerce_float(value, default: float = 0.0) -> float:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return default
-
-
-def _coerce_bool(value, default: bool = False) -> bool:
-    if isinstance(value, bool):
-        return value
-    if value is None:
-        return default
-    if isinstance(value, (int, float)):
-        return bool(value)
-    raw = str(value).strip().lower()
-    if raw in {"1", "true", "yes", "on"}:
-        return True
-    if raw in {"0", "false", "no", "off"}:
-        return False
-    return default
-
-
-def _clamp_int(value, minimum: int, maximum: int) -> int:
-    return max(minimum, min(maximum, _coerce_int(value, minimum)))
-
-
-def _normalize_ids(values) -> list[int]:
-    ids = []
-    for value in values or []:
-        raw = str(value).strip()
-        if not raw:
-            continue
-        if raw.isdigit():
-            ids.append(int(raw))
-    return sorted(set(ids))
-
-
-def _normalize_modules(values, default_to_all: bool) -> list[str]:
-    modules = []
-    for value in values or []:
-        name = str(value).strip().lower()
-        if name in _ALLOWED_MODULES and name not in modules:
-            modules.append(name)
-    if not modules and default_to_all:
-        return list(DEFAULT_ENABLED_MODULES)
-    return modules
-
-
-def _deserialize_json_list(value, default):
-    if value is None:
-        return list(default)
-    if isinstance(value, (list, tuple, set)):
-        return list(value)
-    try:
-        loaded = json.loads(value)
-    except (TypeError, json.JSONDecodeError):
-        return list(default)
-    if isinstance(loaded, list):
-        return loaded
-    return list(default)
-
-
-def _deserialize_json_dict(value, default):
-    if value is None:
-        return dict(default)
-    if isinstance(value, dict):
-        return dict(value)
-    try:
-        loaded = json.loads(value)
-    except (TypeError, json.JSONDecodeError):
-        return dict(default)
-    if isinstance(loaded, dict):
-        return loaded
-    return dict(default)
-
-
-def _normalize_digit_emoji_ids(values) -> dict[str, str]:
-    mapping = {}
-    if isinstance(values, dict):
-        items = values.items()
-    elif isinstance(values, (list, tuple)):
-        items = values
-    else:
-        return mapping
-    for key, value in items:
-        digit = str(key).strip()
-        emoji_id = str(value).strip()
-        if digit in "0123456789" and emoji_id.isdigit():
-            mapping[digit] = emoji_id
-    return mapping
-
-
-def _normalize_command_role_ids(values) -> dict[str, list[int]]:
-    normalized = {}
-    if not isinstance(values, dict):
-        return normalized
-    for name, roles in values.items():
-        key = str(name).strip()
-        if not key:
-            continue
-        normalized[key] = _normalize_ids(roles)
-    return normalized
 
 
 def _build_default_config(guild_id: int) -> GuildConfig:
@@ -287,6 +212,22 @@ def _build_default_config(guild_id: int) -> GuildConfig:
         anti_crash_log=_coerce_bool(config.DEFAULT_ANTI_CRASH_LOG, True),
         min_account_age_enabled=_coerce_bool(config.DEFAULT_MIN_ACCOUNT_AGE_ENABLED, False),
         min_account_age_days=_coerce_int(config.DEFAULT_MIN_ACCOUNT_AGE_DAYS, 0),
+        xp_enabled=_coerce_bool(config.DEFAULT_XP_ENABLED, False),
+        xp_message_points=_coerce_int(config.DEFAULT_XP_MESSAGE_POINTS, 5),
+        xp_message_batch_size=_coerce_int(config.DEFAULT_XP_MESSAGE_BATCH_SIZE, 5),
+        xp_message_batch_points=_coerce_int(config.DEFAULT_XP_MESSAGE_BATCH_POINTS, 10),
+        xp_message_cooldown_seconds=_coerce_int(
+            config.DEFAULT_XP_MESSAGE_COOLDOWN_SECONDS, 30
+        ),
+        xp_voice_points_per_hour=_coerce_int(
+            config.DEFAULT_XP_VOICE_POINTS_PER_HOUR, 60
+        ),
+        voice_chat_cleanup_enabled=_coerce_bool(
+            config.DEFAULT_VOICE_CHAT_CLEANUP_ENABLED, False
+        ),
+        voice_chat_cleanup_time=_normalize_hhmm(
+            config.DEFAULT_VOICE_CHAT_CLEANUP_TIME, "03:00"
+        ),
         command_role_ids=_normalize_command_role_ids(config.DEFAULT_COMMAND_ROLE_IDS),
     )
 
@@ -344,6 +285,14 @@ def _row_to_config(row) -> GuildConfig:
         anti_crash_log,
         min_account_age_enabled,
         min_account_age_days,
+        xp_enabled,
+        xp_message_points,
+        xp_message_batch_size,
+        xp_message_batch_points,
+        xp_message_cooldown_seconds,
+        xp_voice_points_per_hour,
+        voice_chat_cleanup_enabled,
+        voice_chat_cleanup_time,
         command_role_ids,
     ) = row
     config_obj = GuildConfig(
@@ -410,6 +359,14 @@ def _row_to_config(row) -> GuildConfig:
         anti_crash_log=_coerce_bool(anti_crash_log, True),
         min_account_age_enabled=_coerce_bool(min_account_age_enabled, False),
         min_account_age_days=_coerce_int(min_account_age_days, 0),
+        xp_enabled=_coerce_bool(xp_enabled, False),
+        xp_message_points=_coerce_int(xp_message_points, 5),
+        xp_message_batch_size=_coerce_int(xp_message_batch_size, 5),
+        xp_message_batch_points=_coerce_int(xp_message_batch_points, 10),
+        xp_message_cooldown_seconds=_coerce_int(xp_message_cooldown_seconds, 30),
+        xp_voice_points_per_hour=_coerce_int(xp_voice_points_per_hour, 60),
+        voice_chat_cleanup_enabled=_coerce_bool(voice_chat_cleanup_enabled, False),
+        voice_chat_cleanup_time=_normalize_hhmm(voice_chat_cleanup_time, "03:00"),
         command_role_ids=_normalize_command_role_ids(
             _deserialize_json_dict(command_role_ids, {})
         ),
@@ -419,25 +376,30 @@ def _row_to_config(row) -> GuildConfig:
 
 def _set_cache(config_obj: GuildConfig) -> None:
     with _cache_lock:
-        _cache[config_obj.guild_id] = (config_obj, time.monotonic())
+        _cache[_cache_key(config_obj.guild_id)] = (config_obj, time.monotonic())
+
+
+def _cache_key(guild_id: int) -> int:
+    return _normalize_guild_id(guild_id)
 
 
 def _get_cached(guild_id: int) -> GuildConfig | None:
+    key = _cache_key(guild_id)
     with _cache_lock:
-        cached = _cache.get(int(guild_id))
+        cached = _cache.get(key)
     if not cached:
         return None
     config_obj, ts = cached
     if time.monotonic() - ts <= CACHE_TTL_SECONDS:
         return config_obj
     with _cache_lock:
-        _cache.pop(int(guild_id), None)
+        _cache.pop(key, None)
     return None
 
 
 def invalidate_guild_cache(guild_id: int) -> None:
     with _cache_lock:
-        _cache.pop(int(guild_id), None)
+        _cache.pop(_cache_key(guild_id), None)
 
 
 def _insert_config(config_obj: GuildConfig) -> None:
@@ -495,8 +457,16 @@ def _insert_config(config_obj: GuildConfig) -> None:
             anti_crash_log,
             min_account_age_enabled,
             min_account_age_days,
+            xp_enabled,
+            xp_message_points,
+            xp_message_batch_size,
+            xp_message_batch_points,
+            xp_message_cooldown_seconds,
+            xp_voice_points_per_hour,
+            voice_chat_cleanup_enabled,
+            voice_chat_cleanup_time,
             command_role_ids
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             int(config_obj.guild_id),
@@ -550,6 +520,14 @@ def _insert_config(config_obj: GuildConfig) -> None:
             1 if config_obj.anti_crash_log else 0,
             1 if config_obj.min_account_age_enabled else 0,
             int(config_obj.min_account_age_days),
+            1 if config_obj.xp_enabled else 0,
+            int(config_obj.xp_message_points),
+            int(config_obj.xp_message_batch_size),
+            int(config_obj.xp_message_batch_points),
+            int(config_obj.xp_message_cooldown_seconds),
+            int(config_obj.xp_voice_points_per_hour),
+            1 if config_obj.voice_chat_cleanup_enabled else 0,
+            str(config_obj.voice_chat_cleanup_time or "03:00"),
             json.dumps(config_obj.command_role_ids),
         ),
     )
@@ -610,11 +588,19 @@ def _fetch_config(guild_id: int) -> GuildConfig | None:
             anti_crash_log,
             min_account_age_enabled,
             min_account_age_days,
+            xp_enabled,
+            xp_message_points,
+            xp_message_batch_size,
+            xp_message_batch_points,
+            xp_message_cooldown_seconds,
+            xp_voice_points_per_hour,
+            voice_chat_cleanup_enabled,
+            voice_chat_cleanup_time,
             command_role_ids
         FROM guild_configs
         WHERE guild_id = ?
         """,
-        (int(guild_id),),
+        (_normalize_guild_id(guild_id),),
     )
     if not row:
         return None
@@ -622,23 +608,25 @@ def _fetch_config(guild_id: int) -> GuildConfig | None:
 
 
 def _ensure_guild_config_sync(guild_id: int) -> GuildConfig:
-    cached = _get_cached(guild_id)
+    normalized_id = _normalize_guild_id(guild_id)
+    cached = _get_cached(normalized_id)
     if cached:
         return cached
-    config_obj = _fetch_config(guild_id)
+    config_obj = _fetch_config(normalized_id)
     if config_obj is None:
-        config_obj = _build_default_config(int(guild_id))
+        config_obj = _build_default_config(normalized_id)
         _insert_config(config_obj)
     _set_cache(config_obj)
     return config_obj
 
 
 async def get_guild_config(guild_id: int) -> GuildConfig:
-    return await asyncio.to_thread(_ensure_guild_config_sync, int(guild_id))
+    return await asyncio.to_thread(_ensure_guild_config_sync, _normalize_guild_id(guild_id))
 
 
 def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
-    current = _ensure_guild_config_sync(int(guild_id))
+    normalized_id = _normalize_guild_id(guild_id)
+    current = _ensure_guild_config_sync(normalized_id)
     data = current.__dict__.copy()
     data.update(updates or {})
     config_obj = GuildConfig(**data)
@@ -719,6 +707,24 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
     config_obj.anti_crash_log = _coerce_bool(config_obj.anti_crash_log, True)
     config_obj.min_account_age_enabled = _coerce_bool(config_obj.min_account_age_enabled, False)
     config_obj.min_account_age_days = _clamp_int(config_obj.min_account_age_days, 0, 3650)
+    config_obj.xp_enabled = _coerce_bool(config_obj.xp_enabled, False)
+    config_obj.xp_message_points = _clamp_int(config_obj.xp_message_points, 0, 1000)
+    config_obj.xp_message_batch_size = _clamp_int(config_obj.xp_message_batch_size, 1, 1000)
+    config_obj.xp_message_batch_points = _clamp_int(
+        config_obj.xp_message_batch_points, 0, 1000
+    )
+    config_obj.xp_message_cooldown_seconds = _clamp_int(
+        config_obj.xp_message_cooldown_seconds, 0, 3600
+    )
+    config_obj.xp_voice_points_per_hour = _clamp_int(
+        config_obj.xp_voice_points_per_hour, 0, 10000
+    )
+    config_obj.voice_chat_cleanup_enabled = _coerce_bool(
+        config_obj.voice_chat_cleanup_enabled, False
+    )
+    config_obj.voice_chat_cleanup_time = _normalize_hhmm(
+        config_obj.voice_chat_cleanup_time, "03:00"
+    )
     config_obj.command_role_ids = _normalize_command_role_ids(config_obj.command_role_ids)
 
     database.execute(
@@ -774,6 +780,14 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             anti_crash_log = ?,
             min_account_age_enabled = ?,
             min_account_age_days = ?,
+            xp_enabled = ?,
+            xp_message_points = ?,
+            xp_message_batch_size = ?,
+            xp_message_batch_points = ?,
+            xp_message_cooldown_seconds = ?,
+            xp_voice_points_per_hour = ?,
+            voice_chat_cleanup_enabled = ?,
+            voice_chat_cleanup_time = ?,
             command_role_ids = ?
         WHERE guild_id = ?
         """,
@@ -828,6 +842,14 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             1 if config_obj.anti_crash_log else 0,
             1 if config_obj.min_account_age_enabled else 0,
             int(config_obj.min_account_age_days),
+            1 if config_obj.xp_enabled else 0,
+            int(config_obj.xp_message_points),
+            int(config_obj.xp_message_batch_size),
+            int(config_obj.xp_message_batch_points),
+            int(config_obj.xp_message_cooldown_seconds),
+            int(config_obj.xp_voice_points_per_hour),
+            1 if config_obj.voice_chat_cleanup_enabled else 0,
+            str(config_obj.voice_chat_cleanup_time or "03:00"),
             json.dumps(config_obj.command_role_ids),
             int(config_obj.guild_id),
         ),
@@ -837,4 +859,4 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
 
 
 async def update_guild_config(guild_id: int, updates: dict) -> GuildConfig:
-    return await asyncio.to_thread(_update_config_sync, int(guild_id), updates)
+    return await asyncio.to_thread(_update_config_sync, _normalize_guild_id(guild_id), updates)
