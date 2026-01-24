@@ -10,7 +10,8 @@
 Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoes para manter a comunidade organizada.
 
 ## Recursos principais
-- Comandos de moderacao: castigo, mutar, unmute, kick, ban, unban, addcargo, removercargo.
+- Comandos de moderacao: castigo, t-mutar, unmute, kick, ban, unban, addcargo, removercargo.
+- Comandos do bot: setusername, setavatar, setbanner (requer Nitro).
 - Comandos de canal/voz: lock, unlok, nuke.
 - Comandos de mensagens: limpar, limparall, purge (apaga suas mensagens).
 - Tempo em call: tempo-call e top-call.
@@ -45,13 +46,16 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
 | `/health` | Status, latencia e tempo de resposta. |
 | `/perfil` | Mostra dados do usuario. |
 | `/castigo` | Sem escrever e sem falar (opcional com tempo). |
-| `/mutar` | Sem falar (opcional com tempo). |
+| `t-mutar` | Sem falar (opcional com tempo). |
 | `/unmute` | Remove castigo ou mute. |
 | `/kick` | Expulsa um usuario (motivo obrigatorio). |
 | `/ban` | Banir com motivo obrigatorio e apagar mensagens (0-7 dias). |
 | `/unban` | Desbanir um usuario pelo ID (motivo obrigatorio). |
 | `/addcargo` | Adiciona cargo ao usuario. |
 | `/removercargo` | Remove cargo do usuario. |
+| `/setusername` | Altera o nome do bot. |
+| `/setavatar` | Altera o avatar do bot. |
+| `/setbanner` | Altera o banner do bot (requer Nitro). |
 | `/lock` | Bloqueia a entrada no canal de voz. |
 | `/unlok` | Desbloqueia a entrada no canal de voz. |
 | `/nuke` | Recria o canal e apaga mensagens. |

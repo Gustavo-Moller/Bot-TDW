@@ -28,12 +28,15 @@ def _build_help_embed() -> discord.Embed:
             "**/ban** usuario* motivo* apagar_mensagens(0-7) - banir\n"
             "**/unban** usuario_id* motivo* - desbanir (ID ou @)\n"
             "**/kick** usuario* motivo* - expulsar\n"
-            "**/mutar** usuario* motivo* tempo(opc) - impedir de falar\n"
+            "**t-mutar** usuario* motivo* tempo(opc) - impedir de falar\n"
             "**/castigo** usuario* motivo* tempo(opc) - sem falar e sem escrever\n"
             "**/unmute** usuario* motivo(opc) - remover castigo/mute\n"
             "**/addcargo** usuario* cargo* motivo(opc) - adicionar cargo\n"
             "**/removercargo** usuario* cargo* motivo(opc) - remover cargo\n"
-            "**/nuke** motivo(opc) - recriar canal"
+            "**/nuke** motivo(opc) - recriar canal\n"
+            "**/setusername** nome* - alterar nome do bot\n"
+            "**/setavatar** imagem* - alterar avatar do bot\n"
+            "**/setbanner** imagem* - alterar banner do bot"
         ),
         inline=False,
     )

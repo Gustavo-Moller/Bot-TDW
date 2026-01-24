@@ -41,6 +41,7 @@ from app.utils import (
     command_logger,
     get_guild_config_for_interaction,
     has_command_role,
+    is_admin,
     safe_defer,
     set_voice_mute,
     user_tag,
@@ -78,6 +79,13 @@ async def _safe_followup(interaction: discord.Interaction, content: str, ephemer
         await interaction.followup.send(content, ephemeral=ephemeral)
     except (discord.NotFound, discord.HTTPException):
         pass
+
+
+async def _ensure_admin_only(interaction: discord.Interaction, guild_config) -> bool:
+    if is_admin(interaction.user, guild_config):
+        return True
+    await _send_ephemeral(interaction, "Apenas administradores podem usar este comando.")
+    return False
 
 
 async def _resolve_role_or_reply(
@@ -267,66 +275,6 @@ async def castigo(
         f"{usuario.mention} castigado por {interaction.user.mention}\nMotivo: {reason}",
         guild_config=guild_config,
     )
-
-
-@bot.tree.command(name="mutar", description="Mutar: apenas sem falar")
-@app_commands.describe(usuario="Usuario a ser mutado", tempo="Ex: 10m, 2h, 1d", motivo="Motivo")
-@command_logger("mutar")
-async def mutar(
-    interaction: discord.Interaction, usuario: discord.Member, tempo: str | None = None, motivo: str = ""
-):
-    guild_config = await _get_moderation_config(interaction)
-    if guild_config is None:
-        return
-    if not await _ensure_mod_access(interaction, usuario, guild_config):
-        return
-    reason = await _require_reason(interaction, motivo)
-    await safe_defer(interaction)
-
-    muted_role_id = _get_muted_role_id(guild_config)
-    role = await ensure_punishment_role(
-        interaction.guild, _MUTED_ROLE_FALLBACK, muted_role_id, "mutado"
-    )
-    if role not in usuario.roles:
-        duration_seconds, ok = await _parse_duration_or_reply(interaction, tempo)
-        if not ok:
-            return
-
-        existing = await db.get_mute(interaction.guild.id, usuario.id)
-        if existing and existing.get("role") == "mutado":
-            await interaction.followup.send("Este usuario ja esta mutado.", ephemeral=True)
-            return
-
-        await usuario.add_roles(role, reason=reason)
-        if usuario.voice and usuario.voice.channel:
-            await set_voice_mute(usuario, True)
-
-        expires_at = time.time() + duration_seconds if duration_seconds else None
-        await db.upsert_mute(interaction.guild.id, usuario.id, "mutado", expires_at, reason)
-
-        tempo_text = _format_duration_text(tempo, duration_seconds)
-        embed = _build_embed(
-            "Usuario mutado",
-            discord.Color.orange(),
-            [
-                ("Usuario", f"{usuario.mention} ({user_tag(usuario)})"),
-                ("Motivo", reason),
-                ("Tempo", tempo_text),
-            ],
-        )
-
-        await interaction.followup.send(embed=embed)
-
-        await log_punishment(
-            interaction.guild,
-            "Mute aplicado",
-            discord.Color.orange(),
-            f"{usuario.mention} mutado por {interaction.user.mention}\nMotivo: {reason}",
-            guild_config=guild_config,
-        )
-        return
-
-    await interaction.followup.send("Este usuario ja esta mutado.", ephemeral=True)
 
 
 @bot.tree.command(name="unmute", description="Remover castigo ou mute")
@@ -707,6 +655,91 @@ async def unban(
         f"{ban_entry.user.mention} desbanido por {interaction.user.mention}\nMotivo: {reason}",
         guild_config=guild_config,
     )
+
+
+@bot.tree.command(name="setusername", description="Alterar nome do bot")
+@app_commands.describe(nome="Novo nome do bot")
+@command_logger("setusername")
+async def setusername(interaction: discord.Interaction, nome: str):
+    await safe_defer(interaction, ephemeral=True)
+    guild_config = await _get_moderation_config(interaction)
+    if guild_config is None:
+        return
+    if not await _ensure_admin_only(interaction, guild_config):
+        return
+    new_name = (nome or "").strip()
+    if not new_name:
+        await _safe_followup(interaction, "Nome invalido.")
+        return
+    try:
+        await bot.user.edit(username=new_name)
+    except discord.HTTPException:
+        await _safe_followup(interaction, "Falha ao alterar o nome do bot.")
+        return
+    await _safe_followup(interaction, "Nome do bot atualizado.")
+
+
+@bot.tree.command(name="setavatar", description="Alterar avatar do bot")
+@app_commands.describe(avatar="Imagem para o avatar do bot")
+@command_logger("setavatar")
+async def setavatar(interaction: discord.Interaction, avatar: discord.Attachment):
+    await safe_defer(interaction, ephemeral=True)
+    guild_config = await _get_moderation_config(interaction)
+    if guild_config is None:
+        return
+    if not await _ensure_admin_only(interaction, guild_config):
+        return
+    if avatar is None:
+        await _safe_followup(interaction, "Envie uma imagem valida.")
+        return
+    content_type = (avatar.content_type or "").lower()
+    if content_type and not content_type.startswith("image/"):
+        await _safe_followup(interaction, "O arquivo precisa ser uma imagem.")
+        return
+    try:
+        data = await avatar.read()
+    except discord.HTTPException:
+        await _safe_followup(interaction, "Nao foi possivel ler a imagem.")
+        return
+    try:
+        await bot.user.edit(avatar=data)
+    except discord.HTTPException:
+        await _safe_followup(interaction, "Falha ao alterar o avatar do bot.")
+        return
+    await _safe_followup(interaction, "Avatar do bot atualizado.")
+
+
+@bot.tree.command(name="setbanner", description="Alterar banner do bot")
+@app_commands.describe(banner="Imagem para o banner do bot (requer Nitro)")
+@command_logger("setbanner")
+async def setbanner(interaction: discord.Interaction, banner: discord.Attachment):
+    await safe_defer(interaction, ephemeral=True)
+    guild_config = await _get_moderation_config(interaction)
+    if guild_config is None:
+        return
+    if not await _ensure_admin_only(interaction, guild_config):
+        return
+    if banner is None:
+        await _safe_followup(interaction, "Envie uma imagem valida.")
+        return
+    content_type = (banner.content_type or "").lower()
+    if content_type and not content_type.startswith("image/"):
+        await _safe_followup(interaction, "O arquivo precisa ser uma imagem.")
+        return
+    try:
+        data = await banner.read()
+    except discord.HTTPException:
+        await _safe_followup(interaction, "Nao foi possivel ler a imagem.")
+        return
+    try:
+        await bot.user.edit(banner=data)
+    except (discord.Forbidden, discord.HTTPException):
+        await _safe_followup(
+            interaction,
+            "Falha ao alterar o banner do bot. Verifique se o bot possui Nitro.",
+        )
+        return
+    await _safe_followup(interaction, "Banner do bot atualizado.")
 
 
 @bot.tree.command(name="limpar", description="Limpar mensagens do canal")
