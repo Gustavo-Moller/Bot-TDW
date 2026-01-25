@@ -149,6 +149,20 @@ async def _ensure_text_channel(
     return interaction.channel
 
 
+def _resolve_message_channel(
+    interaction: discord.Interaction,
+) -> discord.abc.Messageable | None:
+    channel = interaction.channel
+    if isinstance(channel, (discord.TextChannel, discord.Thread)):
+        return channel
+    voice_text = getattr(channel, "text_channel", None)
+    if isinstance(voice_text, discord.TextChannel):
+        return voice_text
+    if channel is not None and hasattr(channel, "history") and hasattr(channel, "delete_messages"):
+        return channel
+    return None
+
+
 async def _apply_role_change(
     interaction: discord.Interaction,
     member: discord.Member,
@@ -833,12 +847,13 @@ async def purge(
         return
     if not await _ensure_clear_access(interaction, guild_config):
         return
-    if not isinstance(interaction.channel, (discord.TextChannel, discord.Thread)):
+    target_channel = _resolve_message_channel(interaction)
+    if target_channel is None:
         await _send_ephemeral(interaction, "Comando disponivel apenas em canais de texto.")
         return
     bot_member = interaction.guild.me if interaction.guild else None
     if bot_member:
-        bot_perms = interaction.channel.permissions_for(bot_member)
+        bot_perms = target_channel.permissions_for(bot_member)
         if not bot_perms.read_message_history:
             await _send_ephemeral(interaction, "Bot sem permissao para ler historico de mensagens.")
             return
@@ -853,10 +868,10 @@ async def purge(
     deleted_total = 0
     bulk: list[discord.Message] = []
     max_to_delete = quantidade
-    can_bulk = hasattr(interaction.channel, "delete_messages")
+    can_bulk = hasattr(target_channel, "delete_messages")
 
     try:
-        async for msg in interaction.channel.history(limit=None, before=interaction.created_at, after=after):
+        async for msg in target_channel.history(limit=None, before=interaction.created_at, after=after):
             if max_to_delete is not None and deleted_total >= max_to_delete:
                 break
             if msg.author.id != interaction.user.id:
@@ -884,7 +899,7 @@ async def purge(
                 remaining = max_to_delete - deleted_total
                 to_delete = bulk[:remaining]
                 try:
-                    await interaction.channel.delete_messages(to_delete)
+                    await target_channel.delete_messages(to_delete)
                 except discord.NotFound:
                     to_delete = []
                 deleted_total += len(to_delete)
@@ -892,7 +907,7 @@ async def purge(
                 break
             if len(bulk) >= 100:
                 try:
-                    await interaction.channel.delete_messages(bulk)
+                    await target_channel.delete_messages(bulk)
                 except discord.NotFound:
                     bulk = []
                 deleted_total += len(bulk)
@@ -903,7 +918,7 @@ async def purge(
                 bulk = bulk[:remaining]
             if bulk:
                 try:
-                    await interaction.channel.delete_messages(bulk)
+                    await target_channel.delete_messages(bulk)
                 except discord.NotFound:
                     bulk = []
                 deleted_total += len(bulk)
