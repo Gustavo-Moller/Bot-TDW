@@ -1,3 +1,4 @@
+import time
 import traceback
 
 import discord
@@ -43,6 +44,8 @@ def _event_description(event: str) -> str:
 
 
 async def _log_error(guild: discord.Guild, title: str, description: str, guild_config) -> None:
+    if not _can_emit_error_log(guild):
+        return
     if not _is_error_logging_enabled(guild_config):
         return
     channel = await ensure_log_channel(guild, LOGS_ERROS, guild_config=guild_config)
@@ -55,3 +58,16 @@ async def _log_error(guild: discord.Guild, title: str, description: str, guild_c
         timestamp=discord.utils.utcnow(),
     )
     await channel.send(embed=embed)
+
+
+_ERROR_LOG_LAST_SENT: dict[int, float] = {}
+_ERROR_LOG_COOLDOWN_SECONDS = 60
+
+
+def _can_emit_error_log(guild: discord.Guild) -> bool:
+    now = time.monotonic()
+    last_sent = _ERROR_LOG_LAST_SENT.get(guild.id, 0.0)
+    if now - last_sent < _ERROR_LOG_COOLDOWN_SECONDS:
+        return False
+    _ERROR_LOG_LAST_SENT[guild.id] = now
+    return True

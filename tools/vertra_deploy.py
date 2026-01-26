@@ -94,12 +94,12 @@ def _build_zip(base_dir: str, out_path: str) -> str:
 
 def _build_headers(api_key: str, content_type: str | None = None) -> dict[str, str]:
     header_name = os.getenv("VERTRA_AUTH_HEADER", "Authorization").strip()
-    prefix = os.getenv("VERTRA_AUTH_PREFIX", "Bearer ").strip()
+    prefix = os.getenv("VERTRA_AUTH_PREFIX", "Bearer").strip()
     headers: dict[str, str] = {}
     if content_type:
         headers["Content-Type"] = content_type
     if api_key:
-        token = f"{prefix} {api_key}".strip()
+        token = f"{prefix} {api_key}".strip() if prefix else api_key.strip()
         headers[header_name] = token
     return headers
 

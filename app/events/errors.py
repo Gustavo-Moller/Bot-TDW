@@ -16,7 +16,10 @@ async def _send_interaction_error(interaction: discord.Interaction, message: str
         except discord.HTTPException:
             pass
     else:
-        await interaction.response.send_message(message, ephemeral=True)
+        try:
+            await interaction.response.send_message(message, ephemeral=True)
+        except discord.HTTPException:
+            pass
 
 
 @bot.event
