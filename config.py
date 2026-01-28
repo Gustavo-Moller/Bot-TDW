@@ -7,7 +7,7 @@ except ImportError:
 
 _BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 if load_dotenv:
-    load_dotenv(os.path.join(_BASE_DIR, ".env"))
+    load_dotenv(os.path.join(_BASE_DIR, ".env"), override=True)
 
 
 # ------------------------------
@@ -69,7 +69,7 @@ def _env_csv_strings(name: str, default: list[str]) -> list[str]:
 # Core runtime
 # ------------------------------
 
-TOKEN = os.getenv("DISCORD_TOKEN", "")
+TOKEN = os.getenv("DISCORD_TOKEN", "").strip().strip('"').strip("'")
 DISABLE_LOCK = _env_bool("DISABLE_LOCK", False)
 
 # ------------------------------

@@ -60,7 +60,7 @@ def _load_dotenv() -> None:
     except Exception:
         _load_dotenv_fallback(path)
         return
-    load_dotenv(path, override=False)
+    load_dotenv(path, override=True)
 
 
 def _should_include_file(name: str) -> bool:
@@ -228,13 +228,36 @@ def main() -> int:
     if "restart=" not in commit_url:
         join_char = "&" if "?" in commit_url else "?"
         commit_url = f"{commit_url}{join_char}restart={restart_value}"
-    response = _request("POST", commit_url, headers, body)
+    try:
+        response = _request("POST", commit_url, headers, body)
+    except Exception as exc:
+        if args.verbose:
+            debug = {
+                "app_id": args.app_id,
+                "api_base": api_base,
+                "commit_url": commit_url,
+                "auth_header": os.getenv("VERTRA_AUTH_HEADER", "Authorization").strip(),
+                "auth_prefix": os.getenv("VERTRA_AUTH_PREFIX", "Bearer").strip(),
+                "api_key_len": len(args.api_key or ""),
+                "error": str(exc),
+            }
+            print(json.dumps(debug, indent=2, ensure_ascii=False))
+        raise
     status = response.get("status") or "unknown"
     http_status = response.get("_http_status")
     if status == "unknown" and isinstance(http_status, int) and 200 <= http_status < 300:
         status = "success"
     if args.verbose:
-        print(json.dumps(response, indent=2, ensure_ascii=False))
+        redacted = {
+            "app_id": args.app_id,
+            "api_base": api_base,
+            "commit_url": commit_url,
+            "auth_header": os.getenv("VERTRA_AUTH_HEADER", "Authorization").strip(),
+            "auth_prefix": os.getenv("VERTRA_AUTH_PREFIX", "Bearer").strip(),
+            "api_key_len": len(args.api_key or ""),
+            "response": response,
+        }
+        print(json.dumps(redacted, indent=2, ensure_ascii=False))
     print(f"Commit upload: {status}")
 
     return 0
