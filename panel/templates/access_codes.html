@@ -53,10 +53,23 @@
             <div class="access-card-title">{{ code.label }}</div>
             <div class="access-card-code">{{ code.prefix }}...{{ code.suffix }}</div>
             <div class="access-card-meta">Criado em {{ code.created_at }}</div>
+            <div class="access-card-meta">
+              Status:
+              <span class="{% if code.active %}access-status-ok{% else %}access-status-off{% endif %}">
+                {% if code.active %}Ativo{% else %}Desativado{% endif %}
+              </span>
+            </div>
             <form method="post" action="/access/delete">
               <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
               <input type="hidden" name="code_hash" value="{{ code.hash }}" />
               <button type="submit" class="btn ghost">Remover</button>
+            </form>
+            <form method="post" action="/access/toggle">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
+              <input type="hidden" name="code_hash" value="{{ code.hash }}" />
+              <button type="submit" class="btn ghost">
+                {% if code.active %}Desativar{% else %}Ativar{% endif %}
+              </button>
             </form>
           </div>
           {% endfor %}
@@ -68,6 +81,13 @@
 
       <section class="card">
         <h2>Logs de acesso</h2>
+        <div class="access-log-actions">
+          <a class="btn ghost" href="/access/logs/export">Exportar CSV</a>
+          <form method="post" action="/access/logs/clear">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
+            <button type="submit" class="btn ghost">Limpar logs</button>
+          </form>
+        </div>
         {% if logs and logs|length %}
         <div class="access-logs">
           {% for entry in logs %}

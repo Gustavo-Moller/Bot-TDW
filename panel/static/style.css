@@ -329,6 +329,20 @@ h3 {
   margin-top: 8px;
 }
 
+.access-form label {
+  display: grid;
+  gap: 6px;
+}
+
+.access-form input[type="text"],
+.access-form input[type="password"] {
+  width: 100%;
+}
+
+.access-form .btn.primary {
+  width: 100%;
+}
+
 .access-form .label-row {
   display: block;
   margin-bottom: 6px;
@@ -351,6 +365,10 @@ h3 {
   gap: 6px;
 }
 
+.access-card form {
+  margin-top: 6px;
+}
+
 .access-card-title {
   font-weight: 600;
 }
@@ -363,6 +381,24 @@ h3 {
 .access-card-meta {
   font-size: 12px;
   opacity: 0.6;
+}
+
+.access-status-ok {
+  color: #66d19e;
+  font-weight: 600;
+}
+
+.access-status-off {
+  color: #ffb76b;
+  font-weight: 600;
+}
+
+.access-log-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 12px 0 16px;
+  align-items: center;
 }
 
 .access-logs {
@@ -379,6 +415,18 @@ h3 {
   border-radius: 12px;
   background: rgba(10, 10, 12, 0.5);
   border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+@media (max-width: 900px) {
+  .access-log-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 620px) {
+  .access-log-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 .access-log-result.ok {

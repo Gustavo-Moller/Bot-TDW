@@ -226,6 +226,28 @@ def _mask_code_entry(entry: dict) -> str:
     return "******"
 
 
+def _export_access_logs_csv(logs: list[dict]) -> str:
+    header = "ts,ip,provider,user,success,reason"
+    lines = [header]
+    for entry in logs:
+        values = [
+            str(entry.get("ts", "")),
+            str(entry.get("ip", "")),
+            str(entry.get("provider", "")),
+            str(entry.get("user", "")),
+            "1" if entry.get("success") else "0",
+            str(entry.get("reason", "")),
+        ]
+        escaped = []
+        for value in values:
+            text = value.replace('"', '""')
+            if any(ch in text for ch in [",", "\n", '"']):
+                text = f'"{text}"'
+            escaped.append(text)
+        lines.append(",".join(escaped))
+    return "\n".join(lines)
+
+
 def _log_access_event(request: Request, provider: str, user_label: str, success: bool, reason: str = ""):
     data = _load_access_store()
     ip = request.client.host if request.client else "unknown"
@@ -700,6 +722,69 @@ async def access_codes_delete(request: Request):
     data["codes"] = [c for c in data["codes"] if c.get("hash") != code_hash]
     _save_access_store(data)
     return RedirectResponse("/access", status_code=HTTP_303_SEE_OTHER)
+
+
+@app.post("/access/toggle", response_class=HTMLResponse)
+async def access_codes_toggle(request: Request):
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    access_check = _ensure_access_code(request)
+    if access_check:
+        return access_check
+    form = await request.form()
+    csrf_token = request.session.get("csrf_token")
+    form_token = str(form.get("csrf_token") or "")
+    if not csrf_token or not secrets.compare_digest(form_token, csrf_token):
+        return _render_login(request, "Sessao expirada. Recarregue a pagina.")
+    code_hash = str(form.get("code_hash") or "")
+    data = _load_access_store()
+    for entry in data["codes"]:
+        if entry.get("hash") == code_hash:
+            entry["active"] = not bool(entry.get("active", True))
+            break
+    _save_access_store(data)
+    return RedirectResponse("/access", status_code=HTTP_303_SEE_OTHER)
+
+
+@app.post("/access/logs/clear", response_class=HTMLResponse)
+async def access_logs_clear(request: Request):
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    access_check = _ensure_access_code(request)
+    if access_check:
+        return access_check
+    form = await request.form()
+    csrf_token = request.session.get("csrf_token")
+    form_token = str(form.get("csrf_token") or "")
+    if not csrf_token or not secrets.compare_digest(form_token, csrf_token):
+        return _render_login(request, "Sessao expirada. Recarregue a pagina.")
+    data = _load_access_store()
+    data["logs"] = []
+    _save_access_store(data)
+    return RedirectResponse("/access", status_code=HTTP_303_SEE_OTHER)
+
+
+@app.get("/access/logs/export", response_class=HTMLResponse)
+async def access_logs_export(request: Request):
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    access_check = _ensure_access_code(request)
+    if access_check:
+        return access_check
+    data = _load_access_store()
+    logs = data["logs"]
+    csv_content = _export_access_logs_csv(logs)
+    filename = "access_logs.csv"
+    return HTMLResponse(
+        csv_content,
+        headers={
+            "Content-Type": "text/csv; charset=utf-8",
+            "Content-Disposition": f'attachment; filename="{filename}"',
+        },
+    )
 
 
 @app.get("/guild/{guild_id}", response_class=HTMLResponse)
