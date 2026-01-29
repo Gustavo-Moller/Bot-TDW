@@ -21,7 +21,10 @@ def _build_help_embed() -> discord.Embed:
         color=discord.Color.blurple(),
         timestamp=discord.utils.utcnow(),
     )
-    embed.description = "Campos com * sao obrigatorios. Use no canal de comandos configurado."
+    embed.description = (
+        "Campos com * sao obrigatorios. Use no canal de comandos configurado.\n"
+        "Prefixo configurado no painel tambem funciona (ex: n!ban, n!kick, n!limpar)."
+    )
     embed.add_field(
         name="Moderacao",
         value=(

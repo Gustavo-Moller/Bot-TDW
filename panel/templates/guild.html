@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Painel - Servidor</title>
-    <link rel="stylesheet" href="/static/style.css?v=8" />
+    <link rel="stylesheet" href="/static/style.css?v=26" />
   </head>
   <body class="page page-guild">
     <div class="backdrop"></div>
@@ -22,7 +22,32 @@
       </div>
     </header>
 
-    <main class="container">
+    <main class="panel-shell">
+      <aside class="panel-sidebar">
+        <div class="panel-brand">
+          <span class="brand-dot"></span>
+          <div>
+        <div class="panel-title">Configurações</div>
+            <div class="panel-subtitle">Por servidor</div>
+          </div>
+        </div>
+        {% if guild %}
+        <nav class="panel-menu" aria-label="Seções">
+          <button type="button" class="panel-link" data-target="sec-basico">Básico</button>
+          <button type="button" class="panel-link" data-target="sec-canais">Canais</button>
+          <button type="button" class="panel-link" data-target="sec-boas">Boas-vindas</button>
+          <button type="button" class="panel-link" data-target="sec-tempos">Tempos</button>
+          <button type="button" class="panel-link" data-target="sec-admins">Admins</button>
+          <button type="button" class="panel-link" data-target="sec-modulos">Módulos</button>
+          <button type="button" class="panel-link" data-target="sec-perms">Permissões</button>
+          <button type="button" class="panel-link" data-target="sec-avancado">Avançado</button>
+        </nav>
+        {% else %}
+        <div class="muted">Selecione um servidor.</div>
+        {% endif %}
+      </aside>
+
+      <section class="panel-content">
       {% if error %}
       <div class="card alert alert-error">{{ error }}</div>
       {% endif %} {% if errors and errors|length %}
@@ -48,7 +73,7 @@
         </div>
 
         <form method="post" class="form">
-          <div class="form-section">
+          <div class="form-section section-block" id="sec-basico" data-section="sec-basico">
             <h3>Básico</h3>
             <div class="grid-2">
               <label>
@@ -76,7 +101,7 @@
             </div>
           </div>
 
-          <div class="form-section">
+          <div class="form-section section-block" id="sec-canais" data-section="sec-canais">
             <h3>Canais</h3>
             <div class="grid-3">
               <label>
@@ -226,7 +251,7 @@
             </div>
           </div>
 
-          <div class="form-section">
+          <div class="form-section section-block" id="sec-boas" data-section="sec-boas">
             <h3>Boas-vindas</h3>
             <div class="grid-2">
               <label>
@@ -337,7 +362,7 @@
             </div>
           </div>
 
-          <div class="form-section">
+          <div class="form-section section-block" id="sec-tempos" data-section="sec-tempos">
             <h3>Tempos</h3>
             <div class="grid-3">
               <label>
@@ -439,36 +464,39 @@
             </div>
           </div>
 
-          <div class="form-section">
+          <div class="form-section section-block" id="sec-admins" data-section="sec-admins">
             <h3>Admins</h3>
-            <div class="grid-2">
-              <label>
-                <span class="label-row">
-                  IDs de admins
+            <div class="admin-panel">
+              <div class="admin-card">
+                <div class="admin-card-header">
+                  <span class="label">IDs de admins</span>
                   <span
                     class="help"
-                    title="IDs com acesso total (separe por virgula)."
+                    title="IDs com acesso total (separe por vírgula)."
                     >?</span
                   >
-                </span>
+                </div>
                 <input
                   type="text"
                   name="admin_user_ids"
                   value="{{ (current.admin_user_ids or []) | join(', ') }}"
                 />
-                <small>Separe por virgula</small>
-              </label>
-              <div class="role-list">
-                <div class="role-list-header">
-                  <span class="label">Cargos admin</span>
-                  <span class="hint">Marque os cargos com acesso total</span>
+                <small>Separe por vírgula</small>
+              </div>
+
+              <div class="admin-card admin-roles">
+                <div class="admin-card-header">
+                  <div class="admin-card-title">
+                    <span class="label">Cargos admin</span>
+                    <span class="hint">Marque os cargos com acesso total</span>
+                  </div>
                   <span
                     class="help"
                     title="Cargos com acesso total aos comandos."
                     >?</span
                   >
                 </div>
-                <div class="role-grid">
+                <div class="role-grid admin-role-grid">
                   {% for role in roles %}
                   <label class="role-item" title="{{ role.name }}">
                     <span class="role-name">{{ role.name }}</span>
@@ -494,10 +522,10 @@
             </div>
           </div>
 
-          <div class="form-section">
+          <div class="form-section section-block" id="sec-modulos" data-section="sec-modulos">
             <h3>
-              Modulos ativos
-              <span class="help" title="Ative ou desative modulos por servidor."
+              Módulos ativos
+              <span class="help" title="Ative ou desative módulos por servidor."
                 >?</span
               >
             </h3>
@@ -525,7 +553,7 @@
             </div>
           </div>
 
-          <div class="form-section command-perms">
+          <div class="form-section command-perms section-block" id="sec-perms" data-section="sec-perms">
             <h3>
               Permissões de comandos
               <span
@@ -538,7 +566,7 @@
               {% if commands and commands|length %} {% for cmd in commands %} {%
               set selected_roles = (current.command_role_ids or
               {}).get(cmd.name, []) %}
-              <div class="subcard command-card">
+              <div class="subcard command-card" data-command="{{ cmd.name }}">
                 <div class="command-header">
                   <div class="command-title">
                     <span class="cmd-name">/{{ cmd.name }}</span>
@@ -553,14 +581,23 @@
                 <div class="command-body role-list">
                   <div class="role-search-row">
                     <label class="label">Cargos autorizados</label>
-                    <input
-                      type="text"
-                      class="role-search"
-                      placeholder="Buscar cargo..."
-                      data-role-search="true"
-                    />
+                    <div class="role-search-actions">
+                      <input
+                        type="text"
+                        class="role-search"
+                        placeholder="Buscar cargo..."
+                        data-role-search="true"
+                      />
+                      <span class="role-loading" data-role-loading="true">Carregando...</span>
+                      <button type="button" class="btn ghost btn-sm" data-load-roles="true">
+                        Carregar todos
+                      </button>
+                      <button type="button" class="btn ghost btn-sm" data-clear-roles="true">
+                        Limpar
+                      </button>
+                    </div>
                   </div>
-                  <div class="role-grid command-role-grid">
+                  <div class="role-grid command-role-grid" data-loaded="false">
                     {% for role in roles if role.id in selected_roles %}
                     <label
                       class="role-item"
@@ -575,20 +612,6 @@
                         checked
                       />
                     </label>
-                    {% endfor %} {% for role in roles if role.id not in
-                    selected_roles %}
-                    <label
-                      class="role-item"
-                      title="{{ role.name }}"
-                      data-role-name="{{ role.name | lower }}"
-                    >
-                      <span class="role-name">{{ role.name }}</span>
-                      <input
-                        type="checkbox"
-                        name="command_roles_{{ cmd.name }}"
-                        value="{{ role.id }}"
-                      />
-                    </label>
                     {% endfor %}
                   </div>
                 </div>
@@ -599,8 +622,8 @@
             </div>
           </div>
 
-          <div class="form-section">
-            <h3>Avancado</h3>
+          <div class="form-section section-block" id="sec-avancado" data-section="sec-avancado">
+            <h3>Avan?ado</h3>
             <div class="stack">
               <div class="subcard">
                 <h4>Auditoria e convites</h4>
@@ -758,7 +781,7 @@
                       Lote limpar
                       <span
                         class="help"
-                        title="Quantidade por lote de exclusao."
+                        title="Quantidade por lote de exclusão."
                         >?</span
                       >
                     </span>
@@ -773,7 +796,7 @@
                   <label>
                     <span class="label-row">
                       Delay lote (s)
-                      <span class="help" title="Pausa entre lotes de exclusao."
+                      <span class="help" title="Pausa entre lotes de exclusão."
                         >?</span
                       >
                     </span>
@@ -1390,7 +1413,17 @@
         </form>
       </section>
       {% endif %}
+      </section>
     </main>
+    {% if guild %}
+    <script type="application/json" id="all-roles-data">
+      [
+        {% for role in roles %}
+        {"id": {{ role.id }}, "name": {{ role.name | tojson }}, "lower": {{ role.name | lower | tojson }}}{% if not loop.last %},{% endif %}
+        {% endfor %}
+      ]
+    </script>
+    {% endif %}
     <script>
       const autoGrow = (el) => {
         el.style.height = "auto";
@@ -1527,9 +1560,9 @@
           if (!wrapper) {
             return;
           }
-          const items = Array.from(wrapper.querySelectorAll(".role-item"));
           input.addEventListener("input", () => {
             const query = input.value.trim().toLowerCase();
+            const items = Array.from(wrapper.querySelectorAll(".role-item"));
             items.forEach((item) => {
               const roleName = item.getAttribute("data-role-name") || "";
               const visible = !query || roleName.includes(query);
@@ -1537,6 +1570,105 @@
             });
           });
         });
+
+      document.querySelectorAll("[data-load-roles]").forEach((button) => {
+        const card = button.closest(".command-card");
+        const grid = card?.querySelector(".command-role-grid");
+        const loader = card?.querySelector("[data-role-loading]");
+        if (!card || !grid) {
+          return;
+        }
+        button.addEventListener("click", () => {
+          if (button.disabled) {
+            return;
+          }
+          button.dataset.originalText = button.textContent || "";
+          button.textContent = "Carregando...";
+          button.disabled = true;
+          if (loader) {
+            loader.style.display = "inline-flex";
+          }
+          const rolesDataEl = document.getElementById("all-roles-data");
+          let allRoles = [];
+          if (rolesDataEl) {
+            try {
+              allRoles = JSON.parse(rolesDataEl.textContent);
+            } catch (err) {
+              allRoles = [];
+            }
+          }
+          if (!allRoles.length) {
+            const adminGrid = document.querySelector(".admin-role-grid");
+            if (adminGrid) {
+              allRoles = Array.from(adminGrid.querySelectorAll(".role-item")).map((item) => {
+                const input = item.querySelector("input");
+                const nameEl = item.querySelector(".role-name");
+                const name = nameEl ? nameEl.textContent || "" : "";
+                return {
+                  id: input ? input.value : "",
+                  name,
+                  lower: name.toLowerCase(),
+                };
+              }).filter((role) => role.id);
+            }
+          }
+          const existing = new Set(
+            Array.from(grid.querySelectorAll("input[type='checkbox']")).map(
+              (input) => input.value
+            )
+          );
+          const cmd = card.getAttribute("data-command") || "";
+          const fragment = document.createDocumentFragment();
+          allRoles.forEach((role) => {
+            const id = String(role.id);
+            if (existing.has(id)) {
+              return;
+            }
+            const label = document.createElement("label");
+            label.className = "role-item";
+            label.title = role.name;
+            label.setAttribute("data-role-name", role.lower || role.name.toLowerCase());
+            label.dataset.loadedRole = "true";
+            const name = document.createElement("span");
+            name.className = "role-name";
+            name.textContent = role.name;
+            const input = document.createElement("input");
+            input.type = "checkbox";
+            input.name = `command_roles_${cmd}`;
+            input.value = id;
+            label.append(name, input);
+            fragment.appendChild(label);
+          });
+          grid.appendChild(fragment);
+          grid.dataset.loaded = "true";
+          button.textContent = button.dataset.originalText || "Carregar todos";
+          button.disabled = false;
+          if (loader) {
+            loader.style.display = "none";
+          }
+        });
+      });
+
+      document.querySelectorAll("[data-clear-roles]").forEach((button) => {
+        const card = button.closest(".command-card");
+        const grid = card?.querySelector(".command-role-grid");
+        const search = card?.querySelector("[data-role-search='true']");
+        if (!card || !grid) {
+          return;
+        }
+        button.addEventListener("click", () => {
+          Array.from(grid.querySelectorAll(".role-item")).forEach((item) => {
+            if (item.dataset.loadedRole === "true") {
+              item.remove();
+            }
+          });
+          if (search) {
+            search.value = "";
+            search.dispatchEvent(new Event("input"));
+          }
+        });
+      });
+
 
       document.querySelectorAll(".command-card").forEach((card) => {
         const grid = card.querySelector(".command-role-grid");
@@ -1573,5 +1705,28 @@
         });
       });
     </script>
+
+    <script>
+      (function () {
+        const panes = Array.from(document.querySelectorAll('.section-block[data-section]'));
+        const links = Array.from(document.querySelectorAll('.panel-link'));
+        if (!panes.length || !links.length) {
+          return;
+        }
+        function show(target) {
+          panes.forEach((pane) => {
+            pane.classList.toggle('is-active', pane.dataset.section === target);
+          });
+          links.forEach((link) => {
+            link.classList.toggle('is-active', link.dataset.target === target);
+          });
+        }
+        links.forEach((link) => {
+          link.addEventListener('click', () => show(link.dataset.target));
+        });
+        show('sec-canais');
+      })();
+    </script>
+
   </body>
 </html>
