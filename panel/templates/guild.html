@@ -73,6 +73,7 @@
         </div>
 
         <form method="post" class="form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
           <div class="form-section section-block" id="sec-basico" data-section="sec-basico">
             <h3>Básico</h3>
             <div class="grid-2">

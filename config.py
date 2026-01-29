@@ -88,6 +88,7 @@ DISCORD_CLIENT_ID = os.getenv("DISCORD_CLIENT_ID", "").strip()
 DISCORD_CLIENT_SECRET = os.getenv("DISCORD_CLIENT_SECRET", "").strip()
 PANEL_ALLOWED_EMAILS = _env_csv_strings("PANEL_ALLOWED_EMAILS", [])
 PANEL_ALLOWED_DISCORD_IDS = _env_csv_strings("PANEL_ALLOWED_DISCORD_IDS", [])
+PANEL_ACCESS_CODES = _env_csv_strings("PANEL_ACCESS_CODES", [])
 
 # ------------------------------
 # Channels and logs

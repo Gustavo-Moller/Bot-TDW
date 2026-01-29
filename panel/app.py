@@ -6,6 +6,8 @@ import urllib.parse
 import urllib.request
 import urllib.error
 import base64
+import hashlib
+from datetime import datetime, timezone
 
 import discord
 from fastapi import FastAPI, Request
@@ -43,14 +45,19 @@ from panel.helpers import (
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATES_DIR = os.path.join(BASE_DIR, "templates")
 STATIC_DIR = os.path.join(BASE_DIR, "static")
+DATA_DIR = os.path.join(os.path.dirname(BASE_DIR), "data")
+ACCESS_STORE_PATH = os.path.join(DATA_DIR, "panel_access.json")
 
 app = FastAPI()
 
+_cookie_https_only = config.PANEL_COOKIE_SECURE or (
+    bool(config.PANEL_PUBLIC_URL) and config.PANEL_PUBLIC_URL.startswith("https://")
+)
 app.add_middleware(
     SessionMiddleware,
     secret_key=config.PANEL_SECRET or "panel-disabled",
     session_cookie="panel_session",
-    https_only=config.PANEL_COOKIE_SECURE,
+    https_only=_cookie_https_only,
     same_site="lax",
     max_age=config.PANEL_SESSION_SECONDS,
 )
@@ -63,9 +70,16 @@ update_limiter = RateLimiter(limit=30, window_seconds=60)
 
 
 def _render_login(request: Request, error: str | None):
+    access_required = bool(config.PANEL_ACCESS_CODES)
+    access_code = str(request.session.get("access_code") or "").strip()
     return templates.TemplateResponse(
         "login.html",
-        template_context(request, error=error),
+        template_context(
+            request,
+            error=error,
+            access_required=access_required,
+            access_code_set=bool(access_code),
+        ),
     )
 
 
@@ -89,6 +103,23 @@ def _is_allowed_discord(user_id: str) -> bool:
     if not config.PANEL_ALLOWED_DISCORD_IDS:
         return True
     return user_id in set(config.PANEL_ALLOWED_DISCORD_IDS)
+
+
+def _is_access_code_valid(request: Request) -> bool:
+    if not config.PANEL_ACCESS_CODES and not _load_access_store()["codes"]:
+        return True
+    code = str(request.session.get("access_code") or "").strip()
+    if not code:
+        return False
+    if code in set(config.PANEL_ACCESS_CODES):
+        return True
+    return _is_code_in_store(code)
+
+
+def _ensure_access_code(request: Request):
+    if _is_access_code_valid(request):
+        return None
+    return _render_login(request, "Codigo de acesso invalido.")
 
 
 def _save_oauth_session(request: Request, provider: str, user: dict) -> None:
@@ -137,8 +168,79 @@ def _render_guild_page(
             saved=saved,
             modules=MODULE_OPTIONS,
             commands=commands,
+            csrf_token=request.session.get("csrf_token"),
         ),
     )
+
+
+def _utc_now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _load_access_store():
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+    except OSError:
+        pass
+    if not os.path.exists(ACCESS_STORE_PATH):
+        return {"codes": [], "logs": []}
+    try:
+        with open(ACCESS_STORE_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return {"codes": [], "logs": []}
+    if not isinstance(data, dict):
+        return {"codes": [], "logs": []}
+    data.setdefault("codes", [])
+    data.setdefault("logs", [])
+    return data
+
+
+def _save_access_store(data):
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        with open(ACCESS_STORE_PATH, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=True, indent=2)
+    except OSError:
+        pass
+
+
+def _hash_code(code: str) -> str:
+    return hashlib.sha256(code.encode("utf-8")).hexdigest()
+
+
+def _is_code_in_store(code: str) -> bool:
+    data = _load_access_store()
+    target = _hash_code(code)
+    for entry in data["codes"]:
+        if entry.get("hash") == target and entry.get("active", True):
+            return True
+    return False
+
+
+def _mask_code_entry(entry: dict) -> str:
+    prefix = entry.get("prefix") or ""
+    suffix = entry.get("suffix") or ""
+    if prefix or suffix:
+        return f"{prefix}...{suffix}"
+    return "******"
+
+
+def _log_access_event(request: Request, provider: str, user_label: str, success: bool, reason: str = ""):
+    data = _load_access_store()
+    ip = request.client.host if request.client else "unknown"
+    data["logs"].append(
+        {
+            "ts": _utc_now(),
+            "ip": ip,
+            "provider": provider,
+            "user": user_label,
+            "success": bool(success),
+            "reason": reason,
+        }
+    )
+    data["logs"] = data["logs"][-200:]
+    _save_access_store(data)
 
 
 def _build_guild_context(guild, config_obj, emoji_ids=None, commands=None):
@@ -187,6 +289,14 @@ def _get_guild_or_error(request: Request, guild_id: int):
     if guild is None:
         return None, _render_guild_error(request, "Servidor nao encontrado.")
     return guild, None
+
+
+def _ensure_csrf_token(request: Request) -> str:
+    token = request.session.get("csrf_token")
+    if not token:
+        token = secrets.token_urlsafe(32)
+        request.session["csrf_token"] = token
+    return token
 
 
 def _parse_channel_field(guild, form, name: str, errors: list[str]):
@@ -264,16 +374,32 @@ async def root(request: Request):
 async def login_form(request: Request):
     return _render_login(request, None)
 
-
 @app.post("/login", response_class=HTMLResponse)
 async def login_submit(request: Request):
     return _render_login(request, "Login por senha desativado. Use Google ou Discord.")
+
+
+@app.post("/login/access", response_class=HTMLResponse)
+async def login_access_code(request: Request):
+    form = await request.form()
+    access_code = str(form.get("access_code") or "").strip()
+    if not access_code:
+        return _render_login(request, "Informe o codigo de acesso.")
+    request.session["access_code"] = access_code
+    if not _is_access_code_valid(request):
+        _log_access_event(request, "access_code", "n/a", False, "invalid_code")
+        return _render_login(request, "Codigo de acesso invalido.")
+    _log_access_event(request, "access_code", "n/a", True, "code_ok")
+    return RedirectResponse("/login", status_code=HTTP_303_SEE_OTHER)
 
 
 @app.get("/login/google", response_class=HTMLResponse)
 async def login_google(request: Request):
     if not config.GOOGLE_CLIENT_ID or not config.GOOGLE_CLIENT_SECRET:
         return _render_login(request, "Google OAuth nao configurado.")
+    access_check = _ensure_access_code(request)
+    if access_check:
+        return access_check
     state = secrets.token_urlsafe(16)
     request.session["oauth_state"] = state
     params = {
@@ -294,6 +420,9 @@ async def login_discord(request: Request):
     config_error = _discord_oauth_config_error()
     if config_error:
         return _render_login(request, config_error)
+    access_check = _ensure_access_code(request)
+    if access_check:
+        return access_check
     redirect_uri = _oauth_redirect_uri(request, "discord")
     print(
         f"[OAuth Discord] Login start client_id={config.DISCORD_CLIENT_ID} "
@@ -354,7 +483,11 @@ async def oauth_google_callback(request: Request):
         return _render_login(request, "Falha ao obter perfil Google.")
     email = str(user_data.get("email") or "").strip()
     if not email or not _is_allowed_email(email):
+        _log_access_event(request, "google", email or "unknown", False, "email_not_allowed")
         return _render_login(request, "Email nao autorizado.")
+    access_check = _ensure_access_code(request)
+    if access_check:
+        return access_check
     _save_oauth_session(
         request,
         "google",
@@ -364,6 +497,7 @@ async def oauth_google_callback(request: Request):
             "picture": user_data.get("picture"),
         },
     )
+    _log_access_event(request, "google", email, True, "login_ok")
     return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
 
 
@@ -445,7 +579,11 @@ async def oauth_discord_callback(request: Request):
         return _render_login(request, "Falha ao obter perfil Discord.")
     user_id = str(user_data.get("id") or "")
     if not user_id or not _is_allowed_discord(user_id):
+        _log_access_event(request, "discord", user_id or "unknown", False, "user_not_allowed")
         return _render_login(request, "Usuario Discord nao autorizado.")
+    access_check = _ensure_access_code(request)
+    if access_check:
+        return access_check
     _save_oauth_session(
         request,
         "discord",
@@ -456,6 +594,7 @@ async def oauth_discord_callback(request: Request):
             "avatar": user_data.get("avatar"),
         },
     )
+    _log_access_event(request, "discord", user_id, True, "login_ok")
     return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
 
 
@@ -470,6 +609,9 @@ async def dashboard(request: Request):
     redirect = require_login(request)
     if redirect:
         return redirect
+    access_check = _ensure_access_code(request)
+    if access_check:
+        return access_check
     guilds = sorted(bot.guilds, key=lambda g: g.name.lower())
     return templates.TemplateResponse(
         "dashboard.html",
@@ -477,11 +619,98 @@ async def dashboard(request: Request):
     )
 
 
+@app.get("/access", response_class=HTMLResponse)
+async def access_codes_view(request: Request):
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    access_check = _ensure_access_code(request)
+    if access_check:
+        return access_check
+    _ensure_csrf_token(request)
+    data = _load_access_store()
+    codes = data["codes"]
+    logs = list(reversed(data["logs"]))[:50]
+    return templates.TemplateResponse(
+        "access_codes.html",
+        template_context(
+            request,
+            codes=codes,
+            logs=logs,
+            csrf_token=request.session.get("csrf_token"),
+        ),
+    )
+
+
+@app.post("/access/add", response_class=HTMLResponse)
+async def access_codes_add(request: Request):
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    access_check = _ensure_access_code(request)
+    if access_check:
+        return access_check
+    form = await request.form()
+    csrf_token = request.session.get("csrf_token")
+    form_token = str(form.get("csrf_token") or "")
+    if not csrf_token or not secrets.compare_digest(form_token, csrf_token):
+        return _render_login(request, "Sessao expirada. Recarregue a pagina.")
+    label = str(form.get("label") or "").strip()
+    code = str(form.get("code") or "").strip()
+    if not code:
+        code = secrets.token_urlsafe(12).replace("-", "").replace("_", "")
+    data = _load_access_store()
+    entry = {
+        "hash": _hash_code(code),
+        "label": label or "Acesso",
+        "prefix": code[:2],
+        "suffix": code[-2:],
+        "active": True,
+        "created_at": _utc_now(),
+    }
+    data["codes"].append(entry)
+    _save_access_store(data)
+    return templates.TemplateResponse(
+        "access_codes.html",
+        template_context(
+            request,
+            codes=data["codes"],
+            logs=list(reversed(data["logs"]))[:50],
+            csrf_token=request.session.get("csrf_token"),
+            new_code=code,
+        ),
+    )
+
+
+@app.post("/access/delete", response_class=HTMLResponse)
+async def access_codes_delete(request: Request):
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    access_check = _ensure_access_code(request)
+    if access_check:
+        return access_check
+    form = await request.form()
+    csrf_token = request.session.get("csrf_token")
+    form_token = str(form.get("csrf_token") or "")
+    if not csrf_token or not secrets.compare_digest(form_token, csrf_token):
+        return _render_login(request, "Sessao expirada. Recarregue a pagina.")
+    code_hash = str(form.get("code_hash") or "")
+    data = _load_access_store()
+    data["codes"] = [c for c in data["codes"] if c.get("hash") != code_hash]
+    _save_access_store(data)
+    return RedirectResponse("/access", status_code=HTTP_303_SEE_OTHER)
+
+
 @app.get("/guild/{guild_id}", response_class=HTMLResponse)
 async def guild_config_view(request: Request, guild_id: int):
     redirect = require_login(request)
     if redirect:
         return redirect
+    access_check = _ensure_access_code(request)
+    if access_check:
+        return access_check
+    _ensure_csrf_token(request)
     guild, error_response = _get_guild_or_error(request, guild_id)
     if error_response:
         return error_response
@@ -518,6 +747,9 @@ async def guild_config_update(request: Request, guild_id: int):
     redirect = require_login(request)
     if redirect:
         return redirect
+    access_check = _ensure_access_code(request)
+    if access_check:
+        return access_check
     key = get_client_key(request, "update")
     if not update_limiter.allow(key):
         return _render_guild_error(request, "Limite de atualizacao atingido.")
@@ -528,6 +760,10 @@ async def guild_config_update(request: Request, guild_id: int):
     commands = list_commands()
     guild_emoji_ids = {int(emoji.id) for emoji in guild.emojis}
     form = await request.form()
+    csrf_token = request.session.get("csrf_token")
+    form_token = str(form.get("csrf_token") or "")
+    if not csrf_token or not secrets.compare_digest(form_token, csrf_token):
+        return _render_guild_error(request, "Sessao expirada. Recarregue a pagina.")
     errors = []
 
     prefix = str(form.get("prefix") or "").strip() or config.DEFAULT_PREFIX
