@@ -317,6 +317,33 @@ h3 {
   margin: 10vh auto 0;
 }
 
+.oauth-buttons {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.btn.oauth {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  padding: 12px 16px;
+  font-weight: 600;
+}
+
+.btn.oauth.google {
+  background: #1a1a1a;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #fff;
+}
+
+.btn.oauth.discord {
+  background: #5865f2;
+  border: 1px solid rgba(88, 101, 242, 0.6);
+  color: #fff;
+}
+
 .form {
   display: grid;
   gap: 22px;

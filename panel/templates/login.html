@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Painel - Login</title>
-    <link rel="stylesheet" href="/static/style.css?v=8" />
+    <link rel="stylesheet" href="/static/style.css?v=9" />
   </head>
   <body class="page page-login">
     <div class="backdrop"></div>
@@ -21,11 +21,10 @@
       <div class="alert alert-error">{{ error }}</div>
       {% endif %}
 
-      <form method="post" class="form">
-        <label for="password">Senha do painel</label>
-        <input id="password" name="password" type="password" placeholder="PANEL_SECRET" required />
-        <button type="submit" class="btn primary">Entrar</button>
-      </form>
+      <div class="oauth-buttons">
+        <a class="btn oauth google" href="/login/google">Entrar com Google</a>
+        <a class="btn oauth discord" href="/login/discord">Entrar com Discord</a>
+      </div>
     </main>
   </body>
 </html>

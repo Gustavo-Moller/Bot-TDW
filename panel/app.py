@@ -1,5 +1,11 @@
 import os
 import threading
+import json
+import secrets
+import urllib.parse
+import urllib.request
+import urllib.error
+import base64
 
 import discord
 from fastapi import FastAPI, Request
@@ -61,6 +67,34 @@ def _render_login(request: Request, error: str | None):
         "login.html",
         template_context(request, error=error),
     )
+
+
+def _build_public_base(request: Request) -> str:
+    if config.PANEL_PUBLIC_URL:
+        return config.PANEL_PUBLIC_URL
+    return str(request.base_url).rstrip("/")
+
+
+def _oauth_redirect_uri(request: Request, provider: str) -> str:
+    return f"{_build_public_base(request)}/oauth/{provider}/callback"
+
+
+def _is_allowed_email(email: str) -> bool:
+    if not config.PANEL_ALLOWED_EMAILS:
+        return True
+    return email.lower() in {e.lower() for e in config.PANEL_ALLOWED_EMAILS}
+
+
+def _is_allowed_discord(user_id: str) -> bool:
+    if not config.PANEL_ALLOWED_DISCORD_IDS:
+        return True
+    return user_id in set(config.PANEL_ALLOWED_DISCORD_IDS)
+
+
+def _save_oauth_session(request: Request, provider: str, user: dict) -> None:
+    request.session["auth"] = True
+    request.session["oauth_provider"] = provider
+    request.session["oauth_user"] = user
 
 
 def _render_guild_error(request: Request, message: str):
@@ -126,6 +160,26 @@ def _build_guild_context(guild, config_obj, emoji_ids=None, commands=None):
         insta_emoji_previews,
         commands,
     )
+
+
+def _discord_oauth_config_error() -> str | None:
+    if not config.DISCORD_CLIENT_ID or not config.DISCORD_CLIENT_SECRET:
+        return "Discord OAuth nao configurado."
+    client_id = config.DISCORD_CLIENT_ID.strip()
+    client_secret = config.DISCORD_CLIENT_SECRET.strip()
+    # Discord client_id e sempre numerico; se vier com letras, provavelmente foi trocado com o secret.
+    if not client_id.isdigit():
+        return (
+            "Discord OAuth invalido: DISCORD_CLIENT_ID deve ser numerico. "
+            "Confira se o ID e o SECRET nao estao trocados."
+        )
+    # Secret normalmente tem letras; se for apenas numeros, provavelmente trocaram.
+    if client_secret.isdigit():
+        return (
+            "Discord OAuth invalido: DISCORD_CLIENT_SECRET nao deve ser apenas numeros. "
+            "Confira se o ID e o SECRET nao estao trocados."
+        )
+    return None
 
 
 def _get_guild_or_error(request: Request, guild_id: int):
@@ -213,16 +267,195 @@ async def login_form(request: Request):
 
 @app.post("/login", response_class=HTMLResponse)
 async def login_submit(request: Request):
-    if not config.PANEL_SECRET:
-        return _render_login(request, "PANEL_SECRET nao configurado.")
-    key = get_client_key(request, "login")
-    if not login_limiter.allow(key):
-        return _render_login(request, "Limite de tentativas atingido.")
-    form = await request.form()
-    password = str(form.get("password") or "")
-    if password != config.PANEL_SECRET:
-        return _render_login(request, "Senha invalida.")
-    request.session["auth"] = True
+    return _render_login(request, "Login por senha desativado. Use Google ou Discord.")
+
+
+@app.get("/login/google", response_class=HTMLResponse)
+async def login_google(request: Request):
+    if not config.GOOGLE_CLIENT_ID or not config.GOOGLE_CLIENT_SECRET:
+        return _render_login(request, "Google OAuth nao configurado.")
+    state = secrets.token_urlsafe(16)
+    request.session["oauth_state"] = state
+    params = {
+        "client_id": config.GOOGLE_CLIENT_ID,
+        "redirect_uri": _oauth_redirect_uri(request, "google"),
+        "response_type": "code",
+        "scope": "openid email profile",
+        "state": state,
+        "access_type": "online",
+        "prompt": "consent",
+    }
+    url = "https://accounts.google.com/o/oauth2/v2/auth?" + urllib.parse.urlencode(params)
+    return RedirectResponse(url, status_code=HTTP_303_SEE_OTHER)
+
+
+@app.get("/login/discord", response_class=HTMLResponse)
+async def login_discord(request: Request):
+    config_error = _discord_oauth_config_error()
+    if config_error:
+        return _render_login(request, config_error)
+    redirect_uri = _oauth_redirect_uri(request, "discord")
+    print(
+        f"[OAuth Discord] Login start client_id={config.DISCORD_CLIENT_ID} "
+        f"redirect_uri={redirect_uri}"
+    )
+    state = secrets.token_urlsafe(16)
+    request.session["oauth_state"] = state
+    params = {
+        "client_id": config.DISCORD_CLIENT_ID,
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": "identify email",
+        "state": state,
+        "prompt": "consent",
+    }
+    url = "https://discord.com/oauth2/authorize?" + urllib.parse.urlencode(params)
+    return RedirectResponse(url, status_code=HTTP_303_SEE_OTHER)
+
+
+@app.get("/oauth/google/callback", response_class=HTMLResponse)
+async def oauth_google_callback(request: Request):
+    params = request.query_params
+    if params.get("error"):
+        return _render_login(request, "Login Google cancelado.")
+    if params.get("state") != request.session.get("oauth_state"):
+        return _render_login(request, "Estado OAuth invalido.")
+    code = params.get("code")
+    if not code:
+        return _render_login(request, "Codigo OAuth ausente.")
+    data = {
+        "code": code,
+        "client_id": config.GOOGLE_CLIENT_ID,
+        "client_secret": config.GOOGLE_CLIENT_SECRET,
+        "redirect_uri": _oauth_redirect_uri(request, "google"),
+        "grant_type": "authorization_code",
+    }
+    token_req = urllib.request.Request(
+        "https://oauth2.googleapis.com/token",
+        data=urllib.parse.urlencode(data).encode(),
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+    )
+    try:
+        with urllib.request.urlopen(token_req, timeout=15) as resp:
+            token_data = json.loads(resp.read().decode())
+    except Exception:
+        return _render_login(request, "Falha ao obter token Google.")
+    access_token = token_data.get("access_token")
+    if not access_token:
+        return _render_login(request, "Token Google invalido.")
+    user_req = urllib.request.Request(
+        "https://www.googleapis.com/oauth2/v3/userinfo",
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+    try:
+        with urllib.request.urlopen(user_req, timeout=15) as resp:
+            user_data = json.loads(resp.read().decode())
+    except Exception:
+        return _render_login(request, "Falha ao obter perfil Google.")
+    email = str(user_data.get("email") or "").strip()
+    if not email or not _is_allowed_email(email):
+        return _render_login(request, "Email nao autorizado.")
+    _save_oauth_session(
+        request,
+        "google",
+        {
+            "email": email,
+            "name": user_data.get("name"),
+            "picture": user_data.get("picture"),
+        },
+    )
+    return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
+
+
+@app.get("/oauth/discord/callback", response_class=HTMLResponse)
+async def oauth_discord_callback(request: Request):
+    config_error = _discord_oauth_config_error()
+    if config_error:
+        return _render_login(request, config_error)
+    params = request.query_params
+    if params.get("error"):
+        return _render_login(request, "Login Discord cancelado.")
+    if params.get("state") != request.session.get("oauth_state"):
+        return _render_login(request, "Estado OAuth invalido.")
+    code = params.get("code")
+    if not code:
+        return _render_login(request, "Codigo OAuth ausente.")
+    redirect_uri = _oauth_redirect_uri(request, "discord")
+    print(
+        f"[OAuth Discord] Callback client_id={config.DISCORD_CLIENT_ID} "
+        f"redirect_uri={redirect_uri} code_len={len(code)}"
+    )
+    data = {
+        "client_id": config.DISCORD_CLIENT_ID,
+        "grant_type": "authorization_code",
+        "code": code,
+        "redirect_uri": redirect_uri,
+    }
+    basic_auth = base64.b64encode(
+        f"{config.DISCORD_CLIENT_ID}:{config.DISCORD_CLIENT_SECRET}".encode()
+    ).decode()
+    token_req = urllib.request.Request(
+        "https://discord.com/api/oauth2/token",
+        data=urllib.parse.urlencode(data).encode(),
+        headers={
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Authorization": f"Basic {basic_auth}",
+            "User-Agent": "TDW-Panel/1.0",
+        },
+    )
+    try:
+        with urllib.request.urlopen(token_req, timeout=15) as resp:
+            token_data = json.loads(resp.read().decode())
+            token_type = str(token_data.get("token_type") or "").lower()
+            token_scope = token_data.get("scope")
+            print(
+                f"[OAuth Discord] Token ok type={token_type} scope={token_scope} "
+                f"expires_in={token_data.get('expires_in')}"
+            )
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode() if exc.fp else ""
+        print(f"[OAuth Discord] Token HTTP {exc.code}: {body}")
+        return _render_login(
+            request, f"Falha ao obter token Discord (HTTP {exc.code}). {body}"
+        )
+    except Exception as exc:
+        print(f"[OAuth Discord] Token error: {exc}")
+        return _render_login(request, "Falha ao obter token Discord.")
+    access_token = token_data.get("access_token")
+    if not access_token:
+        print(f"[OAuth Discord] Token payload: {token_data}")
+        return _render_login(request, "Token Discord invalido.")
+    user_req = urllib.request.Request(
+        "https://discord.com/api/v10/users/@me",
+        headers={
+            "Authorization": f"Bearer {access_token}",
+            "User-Agent": "TDW-Panel/1.0",
+            "Accept": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(user_req, timeout=15) as resp:
+            user_data = json.loads(resp.read().decode())
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode() if exc.fp else ""
+        print(f"[OAuth Discord] Profile HTTP {exc.code}: {body}")
+        return _render_login(request, "Falha ao obter perfil Discord.")
+    except Exception as exc:
+        print(f"[OAuth Discord] Profile error: {exc}")
+        return _render_login(request, "Falha ao obter perfil Discord.")
+    user_id = str(user_data.get("id") or "")
+    if not user_id or not _is_allowed_discord(user_id):
+        return _render_login(request, "Usuario Discord nao autorizado.")
+    _save_oauth_session(
+        request,
+        "discord",
+        {
+            "id": user_id,
+            "name": user_data.get("username"),
+            "email": user_data.get("email"),
+            "avatar": user_data.get("avatar"),
+        },
+    )
     return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
 
 
