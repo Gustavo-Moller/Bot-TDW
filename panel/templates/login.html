@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Painel - Login</title>
-    <link rel="stylesheet" href="/static/style.css?v=9" />
+    <link rel="stylesheet" href="/static/login.css?v=2" />
   </head>
   <body class="page page-login">
     <div class="backdrop"></div>
@@ -19,9 +19,7 @@
 
       {% if error %}
       <div class="alert alert-error">{{ error }}</div>
-      {% endif %}
-
-      {% if access_required %}
+      {% endif %} {% if access_required %}
       <form class="access-form" method="post" action="/login/access">
         <label>
           <span class="label-row">Codigo de acesso</span>
@@ -39,7 +37,9 @@
 
       <div class="oauth-buttons">
         <a class="btn oauth google" href="/login/google">Entrar com Google</a>
-        <a class="btn oauth discord" href="/login/discord">Entrar com Discord</a>
+        <a class="btn oauth discord" href="/login/discord"
+          >Entrar com Discord</a
+        >
       </div>
     </main>
   </body>

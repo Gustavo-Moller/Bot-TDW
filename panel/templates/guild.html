@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Painel - Servidor</title>
-    <link rel="stylesheet" href="/static/style.css?v=26" />
+    <link rel="stylesheet" href="/static/guild.css?v=2" />
   </head>
   <body class="page page-guild">
     <div class="backdrop"></div>
@@ -76,6 +76,7 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
           <div class="form-section section-block" id="sec-basico" data-section="sec-basico">
             <h3>Básico</h3>
+            <div class="section-divider"></div>
             <div class="grid-2">
               <label>
                 <span class="label-row">
@@ -104,30 +105,7 @@
 
           <div class="form-section section-block" id="sec-canais" data-section="sec-canais">
             <h3>Canais</h3>
-            <div class="grid-3">
-              <label>
-                <span class="label-row">
-                  Canal de logs
-                  <span
-                    class="help"
-                    title="Canal fixo para logs; Auto usa canais dinamicos."
-                    >?</span
-                  >
-                </span>
-                <select name="log_channel_id">
-                  <option value="0" {% if current.log_channel_id == 0 %}selected{% endif %}>
-                    Auto / categoria
-                  </option>
-                  {% for channel in channels %}
-                  <option
-                    value="{{ channel.id }}"
-                    {% if current.log_channel_id == channel.id %}selected{% endif %}
-                  >
-                    # {{ channel.name | replace('|', ' | ') }}
-                  </option>
-                  {% endfor %}
-                </select>
-              </label>
+            <div class="grid-2">
               <label>
                 <span class="label-row">
                   Categoria de logs
@@ -203,6 +181,8 @@
                   {% endfor %}
                 </select>
               </label>
+            </div>
+            <div class="grid-2">
               <label>
                 <span class="label-row">
                   Cargo mutado

@@ -1,0 +1,25 @@
+@import url("/static/style.css?v=14");
+
+.page.page-login {
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+  padding-top: 0;
+}
+
+.backdrop {
+  height: 100vh;
+}
+
+.login-card {
+  width: min(420px, 92vw);
+  margin: 0;
+}
+
+.oauth-buttons {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}

@@ -12,6 +12,8 @@ from app.discord_helpers import (
     LOGS_CARGOS,
     ensure_log_channel,
     ensure_punishment_role,
+    log_ban_action,
+    log_kick_action,
     log_punishment,
 )
 from app.commands.guard_helpers import ensure_command_ready
@@ -249,6 +251,9 @@ async def castigo(
     role = await ensure_punishment_role(
         interaction.guild, _CASTIGO_ROLE_FALLBACK, castigo_role_id, "castigo"
     )
+    if role is None:
+        await interaction.followup.send("Cargo de castigo nao configurado.", ephemeral=True)
+        return
     if role in usuario.roles:
         await interaction.followup.send("Este usuario ja esta em castigo.", ephemeral=True)
         return
@@ -288,6 +293,7 @@ async def castigo(
         discord.Color.orange(),
         f"{usuario.mention} castigado por {interaction.user.mention}\nMotivo: {reason}",
         guild_config=guild_config,
+        source="comando",
     )
 
 
@@ -310,12 +316,15 @@ async def unmute(interaction: discord.Interaction, usuario: discord.Member, moti
     role_mutado = await ensure_punishment_role(
         interaction.guild, _MUTED_ROLE_FALLBACK, muted_role_id, "mutado"
     )
+    if role_castigo is None and role_mutado is None:
+        await interaction.followup.send("Cargos de punicao nao configurados.", ephemeral=True)
+        return
     removed_roles = []
     reason = motivo or "Sem motivo"
-    if role_castigo in usuario.roles:
+    if role_castigo and role_castigo in usuario.roles:
         await usuario.remove_roles(role_castigo, reason=reason)
         removed_roles.append("castigo")
-    if role_mutado in usuario.roles:
+    if role_mutado and role_mutado in usuario.roles:
         await usuario.remove_roles(role_mutado, reason=reason)
         removed_roles.append("mutado")
     if usuario.voice and usuario.voice.channel:
@@ -344,6 +353,7 @@ async def unmute(interaction: discord.Interaction, usuario: discord.Member, moti
         discord.Color.green(),
         f"{usuario.mention} despunido por {interaction.user.mention}\nMotivo: {reason}",
         guild_config=guild_config,
+        source="comando",
     )
 
 
@@ -378,12 +388,13 @@ async def kick(interaction: discord.Interaction, usuario: discord.Member, motivo
     )
     await interaction.followup.send(embed=embed)
 
-    await log_punishment(
+    await log_kick_action(
         interaction.guild,
         "Kick aplicado",
         discord.Color.orange(),
         f"{usuario.mention} expulso por {interaction.user.mention}\nMotivo: {reason}",
         guild_config=guild_config,
+        source="comando",
     )
 
 
@@ -602,12 +613,13 @@ async def ban(
 
     await interaction.followup.send(embed=embed)
 
-    await log_punishment(
+    await log_ban_action(
         interaction.guild,
         "Ban aplicado",
         discord.Color.red(),
         f"{usuario.mention} banido por {interaction.user.mention}\nMotivo: {reason}",
         guild_config=guild_config,
+        source="comando",
     )
 
 
@@ -662,12 +674,13 @@ async def unban(
     )
     await interaction.followup.send(embed=embed)
 
-    await log_punishment(
+    await log_ban_action(
         interaction.guild,
         "Unban aplicado",
         discord.Color.green(),
         f"{ban_entry.user.mention} desbanido por {interaction.user.mention}\nMotivo: {reason}",
         guild_config=guild_config,
+        source="comando",
     )
 
 

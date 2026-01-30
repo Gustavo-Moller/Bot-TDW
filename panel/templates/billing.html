@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Painel - Assinatura</title>
+    <link rel="stylesheet" href="/static/billing.css?v=2" />
+    <script src="https://js.stripe.com/v3/"></script>
+  </head>
+  <body class="page page-dashboard">
+    <div class="backdrop"></div>
+    <header class="topbar">
+      <div class="brand compact">
+        <span class="brand-dot"></span>
+        <div>
+          <h1>Painel TDW</h1>
+          <p>Assinatura e pagamentos</p>
+        </div>
+      </div>
+      <div class="actions">
+        <a class="btn ghost" href="/dashboard">Voltar</a>
+        <a class="btn ghost" href="/logout">Sair</a>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="card">
+        <h2>Status</h2>
+        {% if lifetime %}
+        <div class="alert alert-success">
+          Acesso vitalicio habilitado para esta conta.
+        </div>
+        {% elif active %}
+        <div class="alert alert-success">
+          Assinatura ativa{% if subscription_end %} ate {{ subscription_end }}{% endif %}.
+        </div>
+        <a class="btn ghost" href="/billing/portal">Gerenciar assinatura</a>
+        {% else %}
+        <div class="alert alert-error">Nenhuma assinatura ativa.</div>
+        {% endif %}
+      </section>
+
+      <section class="card">
+        <h2>Planos</h2>
+        <div class="billing-grid">
+          <form method="post" action="/billing/checkout" class="billing-card">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
+            <input type="hidden" name="plan" value="monthly" />
+            <h3>Mensal</h3>
+            <p>Pagamento recorrente mensal.</p>
+            <button class="btn primary js-start-checkout" type="button" data-plan="monthly" {% if not price_monthly %}disabled{% endif %}>
+              Assinar
+            </button>
+          </form>
+          <form method="post" action="/billing/checkout" class="billing-card">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
+            <input type="hidden" name="plan" value="quarterly" />
+            <h3>Trimestral</h3>
+            <p>Pagamento recorrente a cada 3 meses.</p>
+            <button class="btn primary js-start-checkout" type="button" data-plan="quarterly" {% if not price_quarterly %}disabled{% endif %}>
+              Assinar
+            </button>
+          </form>
+          <form method="post" action="/billing/checkout" class="billing-card">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
+            <input type="hidden" name="plan" value="yearly" />
+            <h3>Anual</h3>
+            <p>Pagamento recorrente anual.</p>
+            <button class="btn primary js-start-checkout" type="button" data-plan="yearly" {% if not price_yearly %}disabled{% endif %}>
+              Assinar
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <section class="card billing-embed">
+        <h2>Pagamento</h2>
+        <div id="checkout-embedded" class="checkout-embedded"></div>
+      </section>
+    </main>
+    <script>
+      const publishableKey = "{{ stripe_publishable_key or '' }}";
+      const csrfToken = "{{ csrf_token or '' }}";
+      const buttons = document.querySelectorAll(".js-start-checkout");
+      let embeddedCheckout = null;
+
+      async function startCheckout(plan) {
+        if (!publishableKey) {
+          alert("Stripe nao configurado.");
+          return;
+        }
+        buttons.forEach((btn) => (btn.disabled = true));
+        const body = new URLSearchParams();
+        body.set("plan", plan);
+        body.set("csrf_token", csrfToken);
+        const resp = await fetch("/billing/checkout", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body,
+        });
+        const data = await resp.json();
+        if (!data.ok) {
+          alert(data.error || "Falha ao iniciar pagamento.");
+          buttons.forEach((btn) => (btn.disabled = false));
+          return;
+        }
+        const stripe = Stripe(publishableKey);
+        embeddedCheckout = await stripe.initEmbeddedCheckout({
+          clientSecret: data.client_secret,
+        });
+        embeddedCheckout.mount("#checkout-embedded");
+      }
+
+      buttons.forEach((btn) => {
+        btn.addEventListener("click", () => startCheckout(btn.dataset.plan));
+      });
+    </script>
+  </body>
+</html>

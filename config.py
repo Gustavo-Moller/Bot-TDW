@@ -89,6 +89,16 @@ DISCORD_CLIENT_SECRET = os.getenv("DISCORD_CLIENT_SECRET", "").strip()
 PANEL_ALLOWED_EMAILS = _env_csv_strings("PANEL_ALLOWED_EMAILS", [])
 PANEL_ALLOWED_DISCORD_IDS = _env_csv_strings("PANEL_ALLOWED_DISCORD_IDS", [])
 PANEL_ACCESS_CODES = _env_csv_strings("PANEL_ACCESS_CODES", [])
+PANEL_LIFETIME_EMAILS = _env_csv_strings("PANEL_LIFETIME_EMAILS", [])
+PANEL_LIFETIME_DISCORD_IDS = _env_csv_strings("PANEL_LIFETIME_DISCORD_IDS", [])
+
+# Stripe billing
+STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY", "").strip()
+STRIPE_PUBLISHABLE_KEY = os.getenv("STRIPE_PUBLISHABLE_KEY", "").strip()
+STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "").strip()
+STRIPE_PRICE_MONTHLY = os.getenv("STRIPE_PRICE_MONTHLY", "").strip()
+STRIPE_PRICE_QUARTERLY = os.getenv("STRIPE_PRICE_QUARTERLY", "").strip()
+STRIPE_PRICE_YEARLY = os.getenv("STRIPE_PRICE_YEARLY", "").strip()
 
 # ------------------------------
 # Channels and logs
@@ -112,6 +122,11 @@ LOG_CATEGORY_ID = _env_int("LOG_CATEGORY_ID", 1421516677929242818)
 # ------------------------------
 # Instagram reactions
 # ------------------------------
+
+# Ativar reacoes automaticas nos canais de Instagram.
+INSTA_REACTIONS_ENABLED = _env_bool("INSTA_REACTIONS_ENABLED", False)
+# Repostar posts do Instagram com botoes e apagar o original.
+INSTA_REPOST_ENABLED = _env_bool("INSTA_REPOST_ENABLED", True)
 
 # Canais de feed do Instagram (reacoes automaticas em fotos).
 INSTA_BOYS_CHANNEL_ID = 1418321388749721680

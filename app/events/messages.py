@@ -1,11 +1,17 @@
+import io
 import re
+import time
 
 import discord
 
+import config
+from app import db as app_db
 from app.bot_instance import bot
-from app.discord_helpers import LOGS_MENSAGENS, LOGS_URL, ensure_log_channel
+from app.discord_helpers import LOGS_INSTA, LOGS_MENSAGENS, LOGS_URL, ensure_log_channel
 from app.events.message_helpers import (
     handle_anti_spam as _handle_anti_spam,
+    get_insta_channel_ids,
+    mark_skip_delete,
     maybe_add_insta_reactions as _maybe_add_insta_reactions,
     should_skip_delete_log,
 )
@@ -16,6 +22,8 @@ from utils.text import truncate_text
 from utils.permissions import module_enabled
 
 URL_REGEX = re.compile(r"https?://\S+", re.IGNORECASE)
+_insta_webhook_cache: dict[int, discord.Webhook] = {}
+_insta_view_registered = False
 
 
 def _unique_urls(urls: list[str]) -> list[str]:
@@ -74,6 +82,230 @@ def _build_urls(message: discord.Message) -> list[str]:
     return urls
 
 
+async def _build_log_image(message: discord.Message) -> tuple[discord.File | None, str | None]:
+    if not message.attachments:
+        return None, None
+    att = message.attachments[0]
+    try:
+        data = await att.read()
+    except (discord.HTTPException, discord.NotFound, discord.Forbidden):
+        return None, None
+    if not data:
+        return None, None
+    filename = att.filename or "imagem"
+    return discord.File(io.BytesIO(data), filename=filename), f"attachment://{filename}"
+
+
+def _has_insta_media(message: discord.Message) -> bool:
+    if message.attachments:
+        return True
+    for embed in message.embeds:
+        if embed.image and embed.image.url:
+            return True
+        if embed.thumbnail and embed.thumbnail.url:
+            return True
+        if embed.video and embed.video.url:
+            return True
+        if embed.type in {"image", "video"} and embed.url:
+            return True
+    return False
+
+
+async def _get_insta_webhook(channel: discord.TextChannel) -> discord.Webhook | None:
+    cached = _insta_webhook_cache.get(channel.id)
+    if cached:
+        return cached
+    try:
+        hooks = await channel.webhooks()
+    except discord.Forbidden:
+        return None
+    bot_id = bot.user.id if bot.user else None
+    for hook in hooks:
+        if hook.user and hook.user.id == bot_id and hook.name == "Insta Repost":
+            _insta_webhook_cache[channel.id] = hook
+            return hook
+    try:
+        hook = await channel.create_webhook(name="Insta Repost")
+    except discord.Forbidden:
+        return None
+    _insta_webhook_cache[channel.id] = hook
+    return hook
+
+
+class _InstaCommentModal(discord.ui.Modal, title="Adicionar comentario"):
+    comment = discord.ui.TextInput(label="Comentario", max_length=500, style=discord.TextStyle.long)
+
+    def __init__(self, view: "InstaPostView", post_id: int):
+        super().__init__()
+        self._view = view
+        self._post_id = post_id
+
+    async def on_submit(self, interaction: discord.Interaction):
+        text = (self.comment.value or "").strip()
+        if not text:
+            await interaction.response.send_message("Comentario vazio.", ephemeral=True)
+            return
+        await app_db.add_insta_comment(self._post_id, interaction.user.id, text, time.time())
+        await interaction.response.defer()
+        await self._view.update_message(interaction)
+
+
+class InstaPostView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+        self.message_id: int | None = None
+        self.channel_id: int | None = None
+        self.webhook_id: int | None = None
+        self._set_labels(0, 0)
+
+    def _set_labels(self, like_count: int, comment_count: int):
+        if hasattr(self, "like_button"):
+            self.like_button.label = str(like_count)
+        if hasattr(self, "comment_button"):
+            self.comment_button.label = str(comment_count)
+        if hasattr(self, "view_button"):
+            self.view_button.label = str(comment_count)
+        if hasattr(self, "like_view_button"):
+            self.like_view_button.label = str(like_count)
+
+    async def _refresh_labels(self, post_id: int):
+        likes = await app_db.get_insta_like_count(post_id)
+        comments = await app_db.get_insta_comment_count(post_id)
+        self._set_labels(likes, comments)
+
+    async def update_message(self, interaction: discord.Interaction) -> None:
+        post_id = interaction.message.id if interaction.message else None
+        if post_id:
+            await self._refresh_labels(post_id)
+        message = interaction.message
+        if message:
+            self.message_id = message.id
+            if hasattr(message, "channel") and message.channel:
+                self.channel_id = message.channel.id
+        webhook_id = getattr(message, "webhook_id", None) if message else None
+        channel_id = self.channel_id or (message.channel.id if message and message.channel else None)
+        if webhook_id and channel_id:
+            webhook = _insta_webhook_cache.get(channel_id)
+            if not webhook or webhook.id != webhook_id:
+                try:
+                    channel = interaction.client.get_channel(channel_id)
+                    if channel is None:
+                        channel = await interaction.client.fetch_channel(channel_id)
+                    hooks = await channel.webhooks()
+                    webhook = next((hook for hook in hooks if hook.id == webhook_id), None)
+                    if webhook:
+                        _insta_webhook_cache[channel_id] = webhook
+                except discord.HTTPException:
+                    webhook = None
+            if webhook:
+                try:
+                    await webhook.edit_message(message.id, view=self)
+                    return
+                except discord.HTTPException:
+                    pass
+        try:
+            if interaction.message is not None:
+                await interaction.message.edit(view=self)
+                return
+        except discord.HTTPException:
+            pass
+        if not self.channel_id or not self.message_id:
+            return
+        channel = interaction.client.get_channel(self.channel_id)
+        if channel is None:
+            try:
+                channel = await interaction.client.fetch_channel(self.channel_id)
+            except discord.HTTPException:
+                return
+        try:
+            msg = await channel.fetch_message(self.message_id)
+            if msg.webhook_id:
+                hooks = await channel.webhooks()
+                webhook = next((hook for hook in hooks if hook.id == msg.webhook_id), None)
+                if webhook:
+                    _insta_webhook_cache[self.channel_id] = webhook
+                    await webhook.edit_message(msg.id, view=self)
+                    return
+            await msg.edit(view=self)
+        except discord.HTTPException:
+            return
+
+    async def _can_delete(self, interaction: discord.Interaction) -> bool:
+        post_id = interaction.message.id if interaction.message else None
+        author_id = await app_db.get_insta_post_author(post_id) if post_id else None
+        if author_id and interaction.user.id == author_id:
+            return True
+        if interaction.guild and isinstance(interaction.user, discord.Member):
+            perms = interaction.user.guild_permissions
+            return perms.manage_messages or perms.administrator
+        return False
+
+    @discord.ui.button(emoji="❤️", label="0", style=discord.ButtonStyle.secondary, custom_id="insta_like")
+    async def like_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        post_id = interaction.message.id if interaction.message else None
+        if not post_id:
+            await interaction.response.send_message("Post invalido.", ephemeral=True)
+            return
+        await app_db.toggle_insta_like(post_id, interaction.user.id, time.time())
+        await interaction.response.defer()
+        await self.update_message(interaction)
+
+    @discord.ui.button(emoji="💬", label="0", style=discord.ButtonStyle.secondary, custom_id="insta_comment")
+    async def comment_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        post_id = interaction.message.id if interaction.message else None
+        if not post_id:
+            await interaction.response.send_message("Post invalido.", ephemeral=True)
+            return
+        await interaction.response.send_modal(_InstaCommentModal(self, post_id))
+
+    @discord.ui.button(emoji="📸", label="0", style=discord.ButtonStyle.secondary, custom_id="insta_like_view")
+    async def like_view_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        post_id = interaction.message.id if interaction.message else None
+        if not post_id:
+            await interaction.response.send_message("Post invalido.", ephemeral=True)
+            return
+        users = await app_db.get_insta_like_users(post_id, limit=25)
+        if not users:
+            await interaction.response.send_message("Sem curtidas ainda.", ephemeral=True)
+            return
+        mentions = [f"<@{uid}>" for uid in users]
+        await interaction.response.send_message("Curtidas:\n" + " ".join(mentions), ephemeral=True)
+
+    @discord.ui.button(emoji="👁️", label="0", style=discord.ButtonStyle.secondary, custom_id="insta_comment_view")
+    async def view_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        post_id = interaction.message.id if interaction.message else None
+        if not post_id:
+            await interaction.response.send_message("Post invalido.", ephemeral=True)
+            return
+        comments = await app_db.get_insta_comments(post_id, limit=15)
+        if not comments:
+            await interaction.response.send_message("Sem comentarios ainda.", ephemeral=True)
+            return
+        lines = [f"<@{user_id}>: {text}" for user_id, text in comments]
+        await interaction.response.send_message("\n".join(lines), ephemeral=True)
+
+    @discord.ui.button(emoji="🗑️", label="", style=discord.ButtonStyle.secondary, custom_id="insta_delete")
+    async def delete_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not await self._can_delete(interaction):
+            await interaction.response.send_message("Sem permissao para apagar.", ephemeral=True)
+            return
+        await interaction.response.defer()
+        try:
+            await interaction.message.delete()
+        finally:
+            post_id = interaction.message.id if interaction.message else None
+            if post_id:
+                await app_db.delete_insta_post(post_id)
+
+
+def register_insta_view() -> None:
+    global _insta_view_registered
+    if _insta_view_registered:
+        return
+    bot.add_view(InstaPostView())
+    _insta_view_registered = True
+
+
 async def _get_message_log_channel(guild: discord.Guild, guild_config):
     return await ensure_log_channel(guild, LOGS_MENSAGENS, guild_config=guild_config)
 
@@ -82,9 +314,167 @@ async def _get_url_log_channel(guild: discord.Guild, guild_config):
     return await ensure_log_channel(guild, LOGS_URL, guild_config=guild_config)
 
 
+async def _get_insta_log_channel(guild: discord.Guild, guild_config):
+    return await ensure_log_channel(guild, LOGS_INSTA, guild_config=guild_config)
+
+
+def _is_insta_channel(message: discord.Message, guild_config) -> bool:
+    channel_ids = get_insta_channel_ids(guild_config)
+    return bool(channel_ids) and message.channel.id in channel_ids
+
+
 async def _maybe_insta_reactions(message: discord.Message, guild_config) -> None:
+    if not config.INSTA_REACTIONS_ENABLED:
+        return
     if module_enabled(guild_config, "utilities"):
         await _maybe_add_insta_reactions(message, guild_config)
+
+
+async def _log_insta_post(message: discord.Message, guild_config) -> None:
+    if not _is_insta_channel(message, guild_config):
+        return
+    channel_logs = await _get_insta_log_channel(message.guild, guild_config)
+    if channel_logs is None:
+        return
+    embed = _build_message_embed("Insta: postado", discord.Color.green())
+    _add_message_context_fields(embed, message)
+    embed.add_field(
+        name="Conteudo:",
+        value=truncate_text(message.content or "Sem conteudo", 1024),
+        inline=False,
+    )
+    attachment_urls = [att.url for att in message.attachments] if message.attachments else []
+    log_file, log_image_url = await _build_log_image(message)
+    if attachment_urls:
+        embed.add_field(name="Anexos:", value="\n".join(attachment_urls), inline=False)
+    if log_image_url:
+        embed.set_image(url=log_image_url)
+    embed.add_field(name="Link:", value=message.jump_url, inline=False)
+    if log_file:
+        await channel_logs.send(embed=embed, file=log_file)
+    else:
+        await channel_logs.send(embed=embed)
+
+
+async def _log_insta_delete(message: discord.Message, guild_config) -> None:
+    if not _is_insta_channel(message, guild_config):
+        return
+    channel_logs = await _get_insta_log_channel(message.guild, guild_config)
+    if channel_logs is None:
+        return
+    embed = _build_message_embed("Insta: apagado", discord.Color.red())
+    _add_message_context_fields(embed, message)
+    embed.add_field(
+        name="Conteudo:",
+        value=truncate_text(message.content or "Sem conteudo", 1024),
+        inline=False,
+    )
+    attachment_urls = [att.url for att in message.attachments] if message.attachments else []
+    log_file, log_image_url = await _build_log_image(message)
+    if attachment_urls:
+        embed.add_field(name="Anexos:", value="\n".join(attachment_urls), inline=False)
+    if log_image_url:
+        embed.set_image(url=log_image_url)
+    if log_file:
+        await channel_logs.send(embed=embed, file=log_file)
+    else:
+        await channel_logs.send(embed=embed)
+
+
+async def _repost_insta_message(message: discord.Message, guild_config) -> bool:
+    if not config.INSTA_REPOST_ENABLED:
+        return False
+    if not _is_insta_channel(message, guild_config):
+        return False
+    if message.author.bot:
+        return False
+    if not _has_insta_media(message) and not (message.content or "").strip():
+        return False
+
+    attachments_data: list[tuple[str, bytes]] = []
+    for att in message.attachments:
+        try:
+            data = await att.read()
+            if data:
+                attachments_data.append((att.filename or "arquivo", data))
+        except (discord.HTTPException, discord.NotFound, discord.Forbidden):
+            continue
+
+    def _build_files():
+        return [
+            discord.File(io.BytesIO(data), filename=name)
+            for name, data in attachments_data
+        ]
+
+    content = message.content or ""
+    content = f"{message.author.mention} {content}".strip()
+    view = InstaPostView()
+    try:
+        await _log_insta_post(message, guild_config)
+        sent = None
+        if isinstance(message.channel, discord.TextChannel):
+            webhook = await _get_insta_webhook(message.channel)
+        else:
+            webhook = None
+        allowed_mentions = discord.AllowedMentions(users=True, roles=False, everyone=False)
+        if webhook:
+            try:
+                sent = await webhook.send(
+                    content=content or message.author.mention,
+                    username=getattr(message.author, "display_name", str(message.author)),
+                    avatar_url=message.author.display_avatar.url if message.author else None,
+                    files=_build_files() if attachments_data else None,
+                    allowed_mentions=allowed_mentions,
+                    wait=True,
+                    view=view,
+                )
+            except TypeError:
+                sent = None
+        if not sent:
+            sent = await message.channel.send(
+                content=content or message.author.mention,
+                files=_build_files(),
+                view=view,
+                allowed_mentions=allowed_mentions,
+            )
+        elif not getattr(sent, "components", None):
+            try:
+                await webhook.delete_message(sent.id)
+            except Exception:
+                pass
+            sent = await message.channel.send(
+                content=content or message.author.mention,
+                files=_build_files(),
+                view=view,
+                allowed_mentions=allowed_mentions,
+            )
+        if sent:
+            view.message_id = sent.id
+            view.channel_id = sent.channel.id
+            if webhook:
+                view.webhook_id = webhook.id
+            try:
+                bot.add_view(view, message_id=sent.id)
+            except Exception:
+                pass
+            await app_db.upsert_insta_post(
+                sent.id,
+                sent.channel.id,
+                message.author.id,
+                time.time(),
+            )
+            try:
+                if webhook and getattr(sent, "webhook_id", None):
+                    await webhook.edit_message(sent.id, view=view)
+                else:
+                    await sent.edit(view=view)
+            except Exception:
+                pass
+        mark_skip_delete(message.id)
+        await message.delete()
+    except (discord.Forbidden, discord.HTTPException, discord.NotFound):
+        return False
+    return True
 
 
 @bot.event
@@ -116,6 +506,7 @@ async def on_message_delete(message: discord.Message):
     guild_config = await get_guild_config(message.guild.id)
     if message.author and message.author.bot:
         return
+    await _log_insta_delete(message, guild_config)
     channel_logs = await _get_message_log_channel(message.guild, guild_config)
     if channel_logs is None:
         return
@@ -139,8 +530,11 @@ async def on_message(message: discord.Message):
     await _maybe_insta_reactions(message, guild_config)
     if message.author.bot:
         return
+    if await _repost_insta_message(message, guild_config):
+        return
     if await _handle_anti_spam(message, guild_config):
         return
+    await _log_insta_post(message, guild_config)
     if _should_award_xp(message):
         await award_message_xp(message.guild.id, message.author.id, guild_config)
     urls = _build_urls(message)
@@ -164,3 +558,4 @@ async def on_message(message: discord.Message):
             await channel_logs.send(embed=embed)
 
     await bot.process_commands(message)
+

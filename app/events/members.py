@@ -8,6 +8,9 @@ from app.discord_helpers import (
     LOGS_BOOST,
     LOGS_CARGOS,
     LOGS_ENTRADA,
+    LOGS_BANS,
+    LOGS_BOT_ADD,
+    LOGS_KICKS,
     LOGS_SAIDA,
     ensure_log_channel,
     find_role_moderator,
@@ -128,6 +131,44 @@ def _moderator_text(moderator: discord.User | None) -> str:
     return get_inviter_text(moderator) if moderator else "Desconhecido"
 
 
+def _build_mod_action_embed(
+    title: str,
+    color: discord.Color,
+    user: discord.abc.User,
+    moderator: discord.User | None,
+    reason: str | None = None,
+    source: str | None = None,
+) -> discord.Embed:
+    embed = discord.Embed(title=title, color=color, timestamp=discord.utils.utcnow())
+    embed.add_field(name="Usuario:", value=f"{user.mention} ({user.id})", inline=False)
+    embed.add_field(name="Moderador:", value=_moderator_text(moderator), inline=False)
+    if reason:
+        embed.add_field(name="Motivo:", value=reason, inline=False)
+    if source:
+        embed.add_field(name="Origem:", value=source, inline=False)
+    return embed
+
+
+async def _find_recent_audit_entry(
+    guild: discord.Guild,
+    action: discord.AuditLogAction,
+    target_id: int,
+    max_age_seconds: int = 12,
+):
+    if not can_view_audit_log(guild):
+        return None
+    now = discord.utils.utcnow()
+    try:
+        async for entry in guild.audit_logs(limit=5, action=action):
+            if entry.target and entry.target.id == target_id:
+                age = (now - entry.created_at).total_seconds()
+                if age <= max_age_seconds:
+                    return entry
+    except discord.Forbidden:
+        return None
+    return None
+
+
 @bot.event
 async def on_member_join(member: discord.Member):
     guild_config = await get_guild_config(member.guild.id)
@@ -187,11 +228,42 @@ async def on_member_join(member: discord.Member):
         inviter,
         counter,
     )
+    if member.bot:
+        channel_bot = await ensure_log_channel(member.guild, LOGS_BOT_ADD, guild_config=guild_config)
+        if channel_bot:
+            embed = _build_mod_action_embed(
+                "Bot adicionado",
+                discord.Color.blue(),
+                member,
+                inviter,
+            )
+            await channel_bot.send(embed=embed)
 
 
 @bot.event
 async def on_member_remove(member: discord.Member):
     guild_config = await get_guild_config(member.guild.id)
+    audit_entry = await _find_recent_audit_entry(
+        member.guild,
+        discord.AuditLogAction.kick,
+        member.id,
+    )
+    if audit_entry and member.guild.me and audit_entry.user and audit_entry.user.id != member.guild.me.id:
+        channel_kick = await ensure_log_channel(member.guild, LOGS_KICKS, guild_config=guild_config)
+        if channel_kick:
+            reason = audit_entry.reason or "Sem motivo"
+            embed = _build_mod_action_embed(
+                "Kick aplicado",
+                discord.Color.orange(),
+                member,
+                audit_entry.user,
+                reason,
+                "manual",
+            )
+            await channel_kick.send(embed=embed)
+        return
+    if audit_entry and member.guild.me and audit_entry.user and audit_entry.user.id == member.guild.me.id:
+        return
     await update_member_topic(member.guild, guild_config=guild_config)
     await db.increment_counters(member.guild.id, member.id, leaves=1)
     counter = await db.get_counter_values(member.guild.id, member.id)
@@ -206,6 +278,50 @@ async def on_member_remove(member: discord.Member):
         None,
         counter,
     )
+
+
+@bot.event
+async def on_member_ban(guild: discord.Guild, user: discord.User):
+    guild_config = await get_guild_config(guild.id)
+    entry = await _find_recent_audit_entry(guild, discord.AuditLogAction.ban, user.id)
+    if entry is None:
+        return
+    if guild.me and entry.user and entry.user.id == guild.me.id:
+        return
+    channel_bans = await ensure_log_channel(guild, LOGS_BANS, guild_config=guild_config)
+    if channel_bans:
+        reason = entry.reason or "Sem motivo"
+        embed = _build_mod_action_embed(
+            "Ban aplicado",
+            discord.Color.red(),
+            user,
+            entry.user,
+            reason,
+            "manual",
+        )
+        await channel_bans.send(embed=embed)
+
+
+@bot.event
+async def on_member_unban(guild: discord.Guild, user: discord.User):
+    guild_config = await get_guild_config(guild.id)
+    entry = await _find_recent_audit_entry(guild, discord.AuditLogAction.unban, user.id)
+    if entry is None:
+        return
+    if guild.me and entry.user and entry.user.id == guild.me.id:
+        return
+    channel_bans = await ensure_log_channel(guild, LOGS_BANS, guild_config=guild_config)
+    if channel_bans:
+        reason = entry.reason or "Sem motivo"
+        embed = _build_mod_action_embed(
+            "Unban aplicado",
+            discord.Color.green(),
+            user,
+            entry.user,
+            reason,
+            "manual",
+        )
+        await channel_bans.send(embed=embed)
 
 
 @bot.event

@@ -7,18 +7,44 @@ from db.repositories import get_guild_config
 from app.utils import get_log_category, is_admin, mark_skip_command_log
 from utils.permissions import module_enabled as _module_enabled
 
-LOGS_ENTRADA = "logs-entrada"
-LOGS_SAIDA = "logs-saida"
-LOGS_PUNICOES = "logs-punicoes"
-LOGS_CARGOS = "logs-cargos"
-LOGS_MENSAGENS = "logs-mensagens"
-LOGS_BOOST = "logs-boost"
-LOGS_VOZ = "logs-voz"
-LOGS_COMANDOS = "logs-comandos"
-LOGS_TEMPO_CALL = "logs-tempo-call"
-LOGS_URL = "log-de-url"
-LOGS_CANAIS = "logs-canais"
-LOGS_ERROS = "logs-erros"
+LOG_PREFIX = "⚙️・"
+LOGS_ENTRADA = f"{LOG_PREFIX}entrada"
+LOGS_SAIDA = f"{LOG_PREFIX}saída"
+LOGS_PUNICOES = f"{LOG_PREFIX}punições"
+LOGS_CARGOS = f"{LOG_PREFIX}cargos"
+LOGS_MENSAGENS = f"{LOG_PREFIX}mensagens"
+LOGS_BOOST = f"{LOG_PREFIX}boost"
+LOGS_VOZ = f"{LOG_PREFIX}call"
+LOGS_COMANDOS = f"{LOG_PREFIX}comandos"
+LOGS_TEMPO_CALL = f"{LOG_PREFIX}tempo-call"
+LOGS_URL = f"{LOG_PREFIX}url"
+LOGS_CANAIS = f"{LOG_PREFIX}canais"
+LOGS_ERROS = f"{LOG_PREFIX}erros"
+LOGS_BANS = f"{LOG_PREFIX}bans"
+LOGS_KICKS = f"{LOG_PREFIX}kick"
+LOGS_BOT_ADD = f"{LOG_PREFIX}bot-add"
+LOGS_INSTA = f"{LOG_PREFIX}log-insta"
+LOGS_MUTE = f"{LOG_PREFIX}mute"
+
+LEGACY_LOG_NAMES = {
+    LOGS_ENTRADA: ["logs-entrada", "entrada"],
+    LOGS_SAIDA: ["logs-saida", "logs-saída", "saída", "saida"],
+    LOGS_PUNICOES: ["logs-punicoes", "logs-punições", "punições", "punicoes"],
+    LOGS_CARGOS: ["logs-cargos", "cargos"],
+    LOGS_MENSAGENS: ["logs-mensagens", "mensagens"],
+    LOGS_BOOST: ["logs-boost", "boost"],
+    LOGS_VOZ: ["logs-voz", "call"],
+    LOGS_COMANDOS: ["logs-comandos", "comandos"],
+    LOGS_TEMPO_CALL: ["logs-tempo-call", "tempo-call"],
+    LOGS_URL: ["log-de-url", "url"],
+    LOGS_CANAIS: ["logs-canais", "canais"],
+    LOGS_ERROS: ["logs-erros", "erros"],
+    LOGS_BANS: ["bans"],
+    LOGS_KICKS: ["kick"],
+    LOGS_BOT_ADD: ["bot-add"],
+    LOGS_INSTA: ["log-insta"],
+    LOGS_MUTE: ["mute"],
+}
 
 log_channel_cache = {}
 punishment_role_cache = {}
@@ -110,18 +136,10 @@ async def apply_punishment_overwrites(channel: discord.abc.GuildChannel, role: d
 
 async def ensure_punishment_role(guild: discord.Guild, role_name: str, role_id: int, mode: str):
     role = guild.get_role(role_id) if role_id else None
+    if role is None and role_name:
+        role = discord.utils.get(guild.roles, name=role_name)
     if role is None:
-        if mode == "castigo":
-            perms = discord.Permissions(
-                send_messages=False,
-                add_reactions=False,
-                speak=False,
-            )
-        else:
-            perms = discord.Permissions(speak=False)
-        role = await guild.create_role(name=role_name, permissions=perms, reason="Cargo de punicao")
-        for channel in guild.channels:
-            await apply_punishment_overwrites(channel, role, mode)
+        return None
     punishment_role_cache.setdefault(guild.id, {})[mode] = role.id
     return role
 
@@ -177,6 +195,16 @@ async def ensure_log_channel(guild: discord.Guild, name: str, guild_config=None)
         if channel.name == name:
             log_channel_cache.setdefault(guild.id, {})[name] = channel.id
             return channel
+    legacy_names = LEGACY_LOG_NAMES.get(name, [])
+    if legacy_names:
+        for channel in category.text_channels:
+            if channel.name in legacy_names:
+                try:
+                    await channel.edit(name=name, reason="Renomear canal de logs")
+                except (discord.Forbidden, discord.HTTPException):
+                    pass
+                log_channel_cache.setdefault(guild.id, {})[name] = channel.id
+                return channel
     try:
         channel = await guild.create_text_channel(name, category=category, reason="Canal de logs")
         log_channel_cache.setdefault(guild.id, {})[name] = channel.id
@@ -209,12 +237,53 @@ async def ensure_command_channel(interaction: discord.Interaction, guild_config=
 
 
 async def log_punishment(
-    guild: discord.Guild, title: str, color: int, description: str, guild_config=None
+    guild: discord.Guild,
+    title: str,
+    color: int,
+    description: str,
+    guild_config=None,
+    source: str | None = None,
 ):
     channel = await ensure_log_channel(guild, LOGS_PUNICOES, guild_config=guild_config)
     if channel is None:
         return
     embed = discord.Embed(title=title, description=description, color=color, timestamp=discord.utils.utcnow())
+    if source:
+        embed.add_field(name="Origem:", value=source, inline=False)
+    await channel.send(embed=embed)
+
+
+async def log_ban_action(
+    guild: discord.Guild,
+    title: str,
+    color: int,
+    description: str,
+    guild_config=None,
+    source: str | None = None,
+):
+    channel = await ensure_log_channel(guild, LOGS_BANS, guild_config=guild_config)
+    if channel is None:
+        return
+    embed = discord.Embed(title=title, description=description, color=color, timestamp=discord.utils.utcnow())
+    if source:
+        embed.add_field(name="Origem:", value=source, inline=False)
+    await channel.send(embed=embed)
+
+
+async def log_kick_action(
+    guild: discord.Guild,
+    title: str,
+    color: int,
+    description: str,
+    guild_config=None,
+    source: str | None = None,
+):
+    channel = await ensure_log_channel(guild, LOGS_KICKS, guild_config=guild_config)
+    if channel is None:
+        return
+    embed = discord.Embed(title=title, description=description, color=color, timestamp=discord.utils.utcnow())
+    if source:
+        embed.add_field(name="Origem:", value=source, inline=False)
     await channel.send(embed=embed)
 
 

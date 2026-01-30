@@ -184,6 +184,10 @@ def _get_insta_channel_ids(guild_config) -> set[int]:
     return channel_ids
 
 
+def get_insta_channel_ids(guild_config) -> set[int]:
+    return _get_insta_channel_ids(guild_config)
+
+
 def _get_insta_emoji_ids(guild_config):
     emoji_ids = getattr(guild_config, "insta_reaction_emoji_ids", None)
     if not emoji_ids:

@@ -103,7 +103,7 @@ async def _mute_watcher():
             )
             role = role_castigo if role_type == "castigo" else role_mutado
             member = guild.get_member(int(user_id))
-            if member and role in member.roles:
+            if member and role and role in member.roles:
                 try:
                     await member.remove_roles(role, reason="Mute expirado")
                 except discord.Forbidden:
@@ -145,6 +145,9 @@ async def _voice_chat_cleanup_watcher():
 async def on_ready():
     global _synced, _mute_task_started, _cleanup_task_started
     _install_loop_exception_handler()
+    from app.events.messages import register_insta_view
+
+    register_insta_view()
     await warm_invites_cache(bot.guilds)
     if not _synced:
         from app.events.command_access import apply_command_visibility

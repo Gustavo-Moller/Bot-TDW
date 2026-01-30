@@ -15,7 +15,7 @@ from app.commands.moderation_helpers import (
     get_clear_settings,
     resolve_role,
 )
-from app.discord_helpers import ensure_punishment_role, log_punishment
+from app.discord_helpers import ensure_punishment_role, log_ban_action, log_kick_action, log_punishment
 from app.events.message_helpers import mark_skip_delete
 from app.utils import (
     can_manage_channels,
@@ -341,6 +341,10 @@ async def t_castigo(
         return
     castigo_role_id = get_castigo_role_id(guild_config)
     role = await ensure_punishment_role(ctx.guild, CASTIGO_ROLE_FALLBACK, castigo_role_id, "castigo")
+    if role is None:
+        await _send_transient(ctx, "Cargo de castigo nao configurado.")
+        await _safe_delete_command_message(ctx)
+        return
     if role in usuario.roles:
         await _send_transient(ctx, "Este usuario ja esta em castigo.")
         await _safe_delete_command_message(ctx)
@@ -372,6 +376,7 @@ async def t_castigo(
         discord.Color.orange(),
         f"{usuario.mention} castigado por {ctx.author.mention}\nMotivo: {reason}",
         guild_config=guild_config,
+        source="comando",
     )
 
 
@@ -384,12 +389,16 @@ async def t_unmute(ctx: commands.Context, usuario: discord.Member, *, motivo: st
     role_castigo = await ensure_punishment_role(ctx.guild, CASTIGO_ROLE_FALLBACK, castigo_role_id, "castigo")
     muted_role_id = get_muted_role_id(guild_config)
     role_mutado = await ensure_punishment_role(ctx.guild, MUTED_ROLE_FALLBACK, muted_role_id, "mutado")
+    if role_castigo is None and role_mutado is None:
+        await _send_transient(ctx, "Cargos de punicao nao configurados.")
+        await _safe_delete_command_message(ctx)
+        return
     removed_roles = []
     reason = (motivo or "Sem motivo").strip()
-    if role_castigo in usuario.roles:
+    if role_castigo and role_castigo in usuario.roles:
         await usuario.remove_roles(role_castigo, reason=reason)
         removed_roles.append("castigo")
-    if role_mutado in usuario.roles:
+    if role_mutado and role_mutado in usuario.roles:
         await usuario.remove_roles(role_mutado, reason=reason)
         removed_roles.append("mutado")
     if usuario.voice and usuario.voice.channel:
@@ -415,6 +424,7 @@ async def t_unmute(ctx: commands.Context, usuario: discord.Member, *, motivo: st
         discord.Color.green(),
         f"{usuario.mention} despunido por {ctx.author.mention}\nMotivo: {reason}",
         guild_config=guild_config,
+        source="comando",
     )
 
 
@@ -445,12 +455,13 @@ async def t_kick(ctx: commands.Context, usuario: discord.Member, *, motivo: str 
         ],
     )
     await _send_transient(ctx, embed=embed, delay_seconds=0)
-    await log_punishment(
+    await log_kick_action(
         ctx.guild,
         "Kick aplicado",
         discord.Color.orange(),
         f"{usuario.mention} expulso por {ctx.author.mention}\nMotivo: {reason}",
         guild_config=guild_config,
+        source="comando",
     )
 
 
@@ -489,12 +500,13 @@ async def t_ban(ctx: commands.Context, usuario: discord.Member, dias: str | None
         ],
     )
     await _send_transient(ctx, embed=embed, delay_seconds=0)
-    await log_punishment(
+    await log_ban_action(
         ctx.guild,
         "Ban aplicado",
         discord.Color.red(),
         f"{usuario.mention} banido por {ctx.author.mention}\nMotivo: {reason}",
         guild_config=guild_config,
+        source="comando",
     )
 
 
@@ -524,6 +536,14 @@ async def t_unban(ctx: commands.Context, usuario_id: str, *, motivo: str = ""):
         await _send_transient(ctx, "Falha ao desbanir usuario.")
         return
     await _send_transient(ctx, f"Usuario desbanido: <@{raw}>")
+    await log_ban_action(
+        ctx.guild,
+        "Unban aplicado",
+        discord.Color.green(),
+        f"<@{raw}> desbanido por {ctx.author.mention}\nMotivo: {reason}",
+        guild_config=guild_config,
+        source="comando",
+    )
 
 
 @bot.command(name="addcargo")
@@ -795,6 +815,10 @@ async def on_command_error(ctx: commands.Context, error: commands.CommandError):
 
     muted_role_id = get_muted_role_id(guild_config)
     role = await ensure_punishment_role(ctx.guild, MUTED_ROLE_FALLBACK, muted_role_id, "mutado")
+    if role is None:
+        await _send_transient(ctx, "Cargo de mute nao configurado.")
+        await _safe_delete_command_message(ctx)
+        return
     if role not in usuario.roles:
         existing = await db.get_mute(ctx.guild.id, usuario.id)
         if existing and existing.get("role") == "mutado":
@@ -826,6 +850,7 @@ async def on_command_error(ctx: commands.Context, error: commands.CommandError):
             discord.Color.orange(),
             f"{usuario.mention} mutado por {ctx.author.mention}\nMotivo: {reason}",
             guild_config=guild_config,
+            source="comando",
         )
         await _safe_delete_command_message(ctx)
         return
