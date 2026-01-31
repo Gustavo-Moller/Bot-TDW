@@ -67,16 +67,17 @@
         <div class="guild-header">
           <div>
             <h2>{{ guild.name }}</h2>
-            <p class="muted">ID {{ guild.id }}</p>
+            <div class="guild-meta-row">
+              <p class="muted">ID {{ guild.id }}</p>
+              <span class="badge">Ativo</span>
+            </div>
           </div>
-          <span class="badge">Ativo</span>
         </div>
 
         <form method="post" class="form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
           <div class="form-section section-block" id="sec-basico" data-section="sec-basico">
             <h3>Básico</h3>
-            <div class="section-divider"></div>
             <div class="grid-2">
               <label>
                 <span class="label-row">
@@ -105,8 +106,8 @@
 
           <div class="form-section section-block" id="sec-canais" data-section="sec-canais">
             <h3>Canais</h3>
-            <div class="grid-2">
-              <label>
+            <div class="grid-2 grid-2--boas">
+              <label class="has-help-text">
                 <span class="label-row">
                   Categoria de logs
                   <span
@@ -355,14 +356,14 @@
                     {% endif %}
                   </div>
                 </div>
-                <small>Selecione o emoji do prefixo.</small>
+                <small class="help-text">Selecione o emoji do prefixo.</small>
               </label>
               <label>
                 <span class="label-row">
                   Texto da mensagem
                   <span
                     class="help"
-                    title="Mensagem exibida para novos membros."
+                    title="Mensagem exibida para novos membros. Use {server} ou {guild} para o nome do servidor."
                     >?</span
                   >
                 </span>

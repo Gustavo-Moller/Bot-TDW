@@ -87,12 +87,50 @@
   padding-bottom: 24px;
 }
 
-.section-actions {
+.card .guild-header {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.guild-meta-row {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin: 6px 0 18px;
+  gap: 10px;
   flex-wrap: wrap;
+}
+
+.section-actions {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0 18px;
+}
+
+.help-text {
+  display: block;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.grid-2--boas {
+  overflow: visible;
+}
+
+.grid-2--boas .has-help-text {
+  position: relative;
+}
+
+.grid-2--boas .help-text {
+  position: absolute;
+  left: 0;
+  bottom: -18px;
+  margin: 0;
+  white-space: nowrap;
 }
 
 .section-actions small {
@@ -424,6 +462,11 @@
     max-height: none;
     overflow: visible;
     padding-right: 0;
+  }
+
+  .section-actions {
+    grid-template-columns: 1fr;
+    align-items: start;
   }
 
   .admin-panel {

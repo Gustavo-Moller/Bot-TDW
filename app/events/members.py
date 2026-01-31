@@ -45,6 +45,8 @@ def _welcome_message(member: discord.Member, guild_config) -> str:
     default_prefix = str(getattr(config, "DEFAULT_WELCOME_MESSAGE_PREFIX", "") or "")
     prefix = str(getattr(guild_config, "welcome_message_prefix", default_prefix) or "").strip()
     base_text = str(getattr(guild_config, "welcome_message_text", default_text) or "").strip()
+    if base_text:
+        base_text = base_text.replace("{server}", member.guild.name).replace("{guild}", member.guild.name)
     if prefix:
         return f"{prefix} {base_text} {member.mention}"
     return f"{base_text} {member.mention}"
