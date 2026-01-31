@@ -1,5 +1,6 @@
 import os
 import threading
+import asyncio
 import json
 import secrets
 import urllib.parse
@@ -491,6 +492,69 @@ def _ensure_csrf_token(request: Request) -> str:
         token = secrets.token_urlsafe(32)
         request.session["csrf_token"] = token
     return token
+
+
+def _build_rules_embed() -> discord.Embed:
+    description = (
+        "Seja bem vindo à NECTAR.\n"
+        "Somos a maior comunidade independente brasileira.\n"
+        "Para manter uma relação saudável, siga as regras.\n\n"
+        "Regras de comportamento:\n"
+        "`01` Respeite os Termos de Serviço do Discord;\n"
+        "`02` Respeite as Diretrizes da Comunidade;\n"
+        "`03` Respeite todos os membros do servidor;\n"
+        "`04` Não pratique nenhum tipo de divulgação;\n"
+        "`05` Não compartilhe qualquer conteúdo adulto;\n"
+        "`06` Use o bom senso ao interpretar as regras;\n"
+        "`07` Não organize, promova ou participe de qualquer tipo de comportamento ilegal.\n\n"
+        "Regras para canais de texto:\n"
+        "`08` Não envie nenhum tipo de spam;\n"
+        "`09` Evite marcar os admins e moderadores;\n"
+        "`10` Qualquer discriminação resultará em ban;\n"
+        "`11` Não pratique nenhum tipo de comércio.\n\n"
+        "Regras para canais de voz:\n"
+        "`12` Utilize-os para conversar e fazer amizades;\n"
+        "`13` Não compartilhe conteúdo adulto em live;\n"
+        "`14` Evite qualquer poluição sonora;\n"
+        "`15` Não utilize modificadores de voz;\n"
+        "`16` Não incentive ou participe de brigas;\n"
+        "`17` Proibido qualquer tipo de uso de drogas ou bebidas alcoólicas."
+    )
+    embed = discord.Embed(
+        title="Regras",
+        description=description,
+        color=discord.Color.yellow(),
+    )
+    return embed
+
+
+async def _send_rules_embed(guild: discord.Guild, channel_id: int) -> str | None:
+    if not channel_id:
+        return "Canal de regras não definido."
+    channel = guild.get_channel(int(channel_id))
+    if not isinstance(channel, discord.TextChannel):
+        return "Canal de regras inválido."
+    embed = _build_rules_embed()
+    image_path = getattr(config, "RULES_IMAGE_PATH", "")
+
+    async def _send():
+        if image_path and os.path.exists(image_path):
+            filename = os.path.basename(image_path)
+            embed.set_image(url=f"attachment://{filename}")
+            await channel.send(embed=embed, file=discord.File(image_path, filename=filename))
+        else:
+            await channel.send(embed=embed)
+
+    try:
+        fut = asyncio.run_coroutine_threadsafe(_send(), bot.loop)
+        await asyncio.wrap_future(fut)
+    except discord.Forbidden:
+        return "Sem permissão para enviar mensagens no canal de regras."
+    except discord.HTTPException as exc:
+        return f"Falha ao enviar regras: {exc}"
+    except Exception as exc:
+        return f"Falha ao enviar regras: {exc}"
+    return None
 
 
 def _parse_channel_field(guild, form, name: str, errors: list[str]):
@@ -1294,6 +1358,7 @@ async def guild_config_update(request: Request, guild_id: int):
             "log_channel_id",
             "command_channel_id",
             "welcome_channel_id",
+            "rules_channel_id",
             "insta_boys_channel_id",
             "insta_girls_channel_id",
             "member_topic_channel_id",
@@ -1458,10 +1523,13 @@ async def guild_config_update(request: Request, guild_id: int):
     updates = dict(form_data)
     await update_guild_config(guild.id, updates)
 
-    return RedirectResponse(
-        f"/guild/{guild.id}?saved=1",
-        status_code=HTTP_303_SEE_OTHER,
-    )
+    if form.get("send_rules"):
+        rules_channel_id = int(form_data.get("rules_channel_id") or 0)
+        err = await _send_rules_embed(guild, rules_channel_id)
+        if err:
+            return _render_guild_error(request, err)
+
+    return RedirectResponse(f"/guild/{guild.id}?saved=1", status_code=HTTP_303_SEE_OTHER)
 
 
 def start_panel():

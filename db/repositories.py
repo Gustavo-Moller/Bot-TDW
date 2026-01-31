@@ -49,6 +49,7 @@ def init_guild_config_table() -> None:
         ("log_channel_id", "INTEGER NOT NULL", config.DEFAULT_LOG_CHANNEL_ID),
         ("command_channel_id", "INTEGER NOT NULL", config.DEFAULT_COMMAND_CHANNEL_ID),
         ("welcome_channel_id", "INTEGER NOT NULL", config.DEFAULT_WELCOME_CHANNEL_ID),
+        ("rules_channel_id", "INTEGER NOT NULL", config.DEFAULT_RULES_CHANNEL_ID),
         ("castigo_role_id", "INTEGER NOT NULL", config.DEFAULT_CASTIGO_ROLE_ID),
         ("muted_role_id", "INTEGER NOT NULL", config.DEFAULT_MUTED_ROLE_ID),
         ("log_category_id", "INTEGER NOT NULL", config.DEFAULT_LOG_CATEGORY_ID),
@@ -159,6 +160,7 @@ def _build_default_config(guild_id: int) -> GuildConfig:
         log_channel_id=config.DEFAULT_LOG_CHANNEL_ID,
         command_channel_id=config.DEFAULT_COMMAND_CHANNEL_ID,
         welcome_channel_id=config.DEFAULT_WELCOME_CHANNEL_ID,
+        rules_channel_id=config.DEFAULT_RULES_CHANNEL_ID,
         castigo_role_id=config.DEFAULT_CASTIGO_ROLE_ID,
         muted_role_id=config.DEFAULT_MUTED_ROLE_ID,
         log_category_id=config.DEFAULT_LOG_CATEGORY_ID,
@@ -240,6 +242,7 @@ def _row_to_config(row) -> GuildConfig:
         log_channel_id,
         command_channel_id,
         welcome_channel_id,
+        rules_channel_id,
         castigo_role_id,
         muted_role_id,
         log_category_id,
@@ -302,6 +305,7 @@ def _row_to_config(row) -> GuildConfig:
         log_channel_id=_coerce_int(log_channel_id, 0),
         command_channel_id=_coerce_int(command_channel_id, 0),
         welcome_channel_id=_coerce_int(welcome_channel_id, 0),
+        rules_channel_id=_coerce_int(rules_channel_id, 0),
         castigo_role_id=_coerce_int(castigo_role_id, 0),
         muted_role_id=_coerce_int(muted_role_id, 0),
         log_category_id=_coerce_int(log_category_id, 0),
@@ -412,6 +416,7 @@ def _insert_config(config_obj: GuildConfig) -> None:
             log_channel_id,
             command_channel_id,
             welcome_channel_id,
+            rules_channel_id,
             castigo_role_id,
             muted_role_id,
             log_category_id,
@@ -475,6 +480,7 @@ def _insert_config(config_obj: GuildConfig) -> None:
             int(config_obj.log_channel_id),
             int(config_obj.command_channel_id),
             int(config_obj.welcome_channel_id),
+            int(config_obj.rules_channel_id),
             int(config_obj.castigo_role_id),
             int(config_obj.muted_role_id),
             int(config_obj.log_category_id),
@@ -542,8 +548,9 @@ def _fetch_config(guild_id: int) -> GuildConfig | None:
             language,
             log_channel_id,
             command_channel_id,
-            welcome_channel_id,
-            castigo_role_id,
+        welcome_channel_id,
+        rules_channel_id,
+        castigo_role_id,
             muted_role_id,
             log_category_id,
             welcome_delete_seconds,
@@ -636,6 +643,7 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
     config_obj.log_channel_id = max(0, _coerce_int(config_obj.log_channel_id, 0))
     config_obj.command_channel_id = max(0, _coerce_int(config_obj.command_channel_id, 0))
     config_obj.welcome_channel_id = max(0, _coerce_int(config_obj.welcome_channel_id, 0))
+    config_obj.rules_channel_id = max(0, _coerce_int(config_obj.rules_channel_id, 0))
     config_obj.castigo_role_id = max(0, _coerce_int(config_obj.castigo_role_id, 0))
     config_obj.muted_role_id = max(0, _coerce_int(config_obj.muted_role_id, 0))
     config_obj.log_category_id = max(0, _coerce_int(config_obj.log_category_id, 0))
@@ -735,6 +743,7 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             log_channel_id = ?,
             command_channel_id = ?,
             welcome_channel_id = ?,
+            rules_channel_id = ?,
             castigo_role_id = ?,
             muted_role_id = ?,
             log_category_id = ?,
@@ -797,6 +806,7 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             int(config_obj.log_channel_id),
             int(config_obj.command_channel_id),
             int(config_obj.welcome_channel_id),
+            int(config_obj.rules_channel_id),
             int(config_obj.castigo_role_id),
             int(config_obj.muted_role_id),
             int(config_obj.log_category_id),

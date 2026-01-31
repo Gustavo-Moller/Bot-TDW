@@ -181,6 +181,38 @@
                   {% endfor %}
                 </select>
               </label>
+              <label>
+                <span class="label-row">
+                  Canal de regras
+                  <span
+                    class="help"
+                    title="Canal onde a embed de regras será enviada."
+                    >?</span
+                  >
+                </span>
+                <select name="rules_channel_id">
+                  <option
+                    value="0"
+                    {% if current.rules_channel_id == 0 %}selected{% endif %}
+                  >
+                    Não definido
+                  </option>
+                  {% for channel in channels %}
+                  <option
+                    value="{{ channel.id }}"
+                    {% if current.rules_channel_id == channel.id %}selected{% endif %}
+                  >
+                    # {{ channel.name | replace('|', ' | ') }}
+                  </option>
+                  {% endfor %}
+                </select>
+              </label>
+            </div>
+            <div class="section-actions">
+              <button type="submit" name="send_rules" value="1" class="btn ghost">
+                Enviar regras
+              </button>
+              <small>Envia a embed de regras no canal selecionado.</small>
             </div>
             <div class="grid-2">
               <label>

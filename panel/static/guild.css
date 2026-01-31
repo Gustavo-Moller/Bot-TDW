@@ -87,6 +87,18 @@
   padding-bottom: 24px;
 }
 
+.section-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 6px 0 18px;
+  flex-wrap: wrap;
+}
+
+.section-actions small {
+  color: var(--muted);
+}
+
 .section-divider {
   height: 1px;
   width: 100%;

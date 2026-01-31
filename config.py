@@ -108,6 +108,10 @@ STRIPE_PRICE_YEARLY = os.getenv("STRIPE_PRICE_YEARLY", "").strip()
 # Use 0 para o bot escolher automaticamente (canal do sistema ou primeiro canal permitido).
 WELCOME_CHANNEL_ID = _env_int("WELCOME_CHANNEL_ID", 1407381191535100027)
 
+# Canal de regras (embed da comunidade).
+RULES_CHANNEL_ID = _env_int("RULES_CHANNEL_ID", 0)
+RULES_IMAGE_PATH = os.path.join(_BASE_DIR, "assets", "regras.png")
+
 # Canal principal para comandos de moderacao.
 # Se o comando for usado em outro canal, o bot avisa e nao executa (exceto /limpar).
 # Use o ID ou o nome do canal (sem #). Se ambos estiverem vazios, libera em qualquer canal.
@@ -268,6 +272,7 @@ DEFAULT_LANGUAGE = os.getenv("DEFAULT_LANGUAGE", "pt-BR")
 DEFAULT_LOG_CHANNEL_ID = _env_int("DEFAULT_LOG_CHANNEL_ID", 0)
 DEFAULT_COMMAND_CHANNEL_ID = _env_int("DEFAULT_COMMAND_CHANNEL_ID", COMMANDS_CHANNEL_ID)
 DEFAULT_WELCOME_CHANNEL_ID = _env_int("DEFAULT_WELCOME_CHANNEL_ID", WELCOME_CHANNEL_ID)
+DEFAULT_RULES_CHANNEL_ID = _env_int("DEFAULT_RULES_CHANNEL_ID", RULES_CHANNEL_ID)
 DEFAULT_CASTIGO_ROLE_ID = _env_int("DEFAULT_CASTIGO_ROLE_ID", CASTIGO_ROLE_ID)
 DEFAULT_MUTED_ROLE_ID = _env_int("DEFAULT_MUTED_ROLE_ID", MUTADO_ROLE_ID)
 DEFAULT_LOG_CATEGORY_ID = _env_int("DEFAULT_LOG_CATEGORY_ID", LOG_CATEGORY_ID)

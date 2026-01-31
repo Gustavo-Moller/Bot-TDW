@@ -11,6 +11,7 @@ class GuildConfig:
     log_channel_id: int = 0
     command_channel_id: int = 0
     welcome_channel_id: int = 0
+    rules_channel_id: int = 0
     castigo_role_id: int = 0
     muted_role_id: int = 0
     log_category_id: int = 0
