@@ -92,9 +92,11 @@ def _build_zip(base_dir: str, out_path: str) -> str:
     return out_path
 
 
-def _build_headers(api_key: str, content_type: str | None = None) -> dict[str, str]:
-    header_name = os.getenv("VERTRA_AUTH_HEADER", "Authorization").strip()
-    prefix = os.getenv("VERTRA_AUTH_PREFIX", "Bearer").strip()
+def _build_headers(
+    api_key: str, content_type: str | None = None, header_name: str | None = None, prefix: str | None = None
+) -> dict[str, str]:
+    header_name = (header_name or os.getenv("VERTRA_AUTH_HEADER", "Authorization")).strip()
+    prefix = (prefix if prefix is not None else os.getenv("VERTRA_AUTH_PREFIX", "Bearer")).strip()
     headers: dict[str, str] = {}
     if content_type:
         headers["Content-Type"] = content_type
@@ -102,6 +104,15 @@ def _build_headers(api_key: str, content_type: str | None = None) -> dict[str, s
         token = f"{prefix} {api_key}".strip() if prefix else api_key.strip()
         headers[header_name] = token
     return headers
+
+
+def _auth_fallbacks() -> list[tuple[str, str]]:
+    return [
+        ("Authorization", "Bearer"),
+        ("Authorization", ""),
+        ("X-API-Key", ""),
+        ("X-API-Key", "Bearer"),
+    ]
 
 
 def _request(method: str, url: str, headers: dict[str, str], data: bytes | None) -> dict:
@@ -125,6 +136,67 @@ def _request(method: str, url: str, headers: dict[str, str], data: bytes | None)
         return {"_http_status": status_code, "raw": payload}
     except json.JSONDecodeError:
         return {"_http_status": status_code, "raw": body}
+
+
+def _test_auth(
+    api_base: str,
+    app_id: str,
+    api_key: str,
+    content_type: str | None,
+    commit_url: str,
+    verbose: bool,
+) -> tuple[bool, str, str]:
+    test_url = f"{api_base}/v1/apps/{app_id}/files"
+    candidates = _auth_fallbacks()
+    for idx, (candidate_header, candidate_prefix) in enumerate(candidates):
+        headers = _build_headers(api_key, content_type, candidate_header, candidate_prefix)
+        try:
+            response = _request("GET", test_url, headers, None)
+        except Exception as exc:
+            if verbose:
+                debug = {
+                    "attempt": idx + 1,
+                    "test_url": test_url,
+                    "auth_header": candidate_header,
+                    "auth_prefix": candidate_prefix,
+                    "api_key_len": len(api_key or ""),
+                    "error": str(exc),
+                }
+                print(json.dumps(debug, indent=2, ensure_ascii=False))
+            if " 403 " not in str(exc) and " 401 " not in str(exc):
+                return False, candidate_header, candidate_prefix
+            continue
+        status = response.get("status")
+        if status == "success":
+            if verbose:
+                print(
+                    json.dumps(
+                        {
+                            "test_url": test_url,
+                            "auth_header": candidate_header,
+                            "auth_prefix": candidate_prefix,
+                            "status": status,
+                        },
+                        indent=2,
+                        ensure_ascii=False,
+                    )
+                )
+            return True, candidate_header, candidate_prefix
+        if verbose:
+            print(
+                json.dumps(
+                    {
+                        "test_url": test_url,
+                        "auth_header": candidate_header,
+                        "auth_prefix": candidate_prefix,
+                        "status": status,
+                        "response": response,
+                    },
+                    indent=2,
+                    ensure_ascii=False,
+                )
+            )
+    return False, "", ""
 
 
 def _encode_multipart(fields: dict[str, str], file_field: str, filename: str, data: bytes) -> tuple[str, bytes]:
@@ -228,6 +300,19 @@ def main() -> int:
     if "restart=" not in commit_url:
         join_char = "&" if "?" in commit_url else "?"
         commit_url = f"{commit_url}{join_char}restart={restart_value}"
+    response = None
+    last_error: Exception | None = None
+    used_header = ""
+    used_prefix = ""
+    content_type = f"multipart/form-data; boundary={boundary}"
+
+    ok, used_header, used_prefix = _test_auth(
+        api_base, args.app_id, args.api_key, content_type, commit_url, args.verbose
+    )
+    if not ok:
+        raise RuntimeError("Falha ao autenticar na Vertra. Verifique API key e permissões.")
+
+    headers = _build_headers(args.api_key, content_type, used_header, used_prefix)
     try:
         response = _request("POST", commit_url, headers, body)
     except Exception as exc:
@@ -236,8 +321,8 @@ def main() -> int:
                 "app_id": args.app_id,
                 "api_base": api_base,
                 "commit_url": commit_url,
-                "auth_header": os.getenv("VERTRA_AUTH_HEADER", "Authorization").strip(),
-                "auth_prefix": os.getenv("VERTRA_AUTH_PREFIX", "Bearer").strip(),
+                "auth_header": used_header,
+                "auth_prefix": used_prefix,
                 "api_key_len": len(args.api_key or ""),
                 "error": str(exc),
             }
@@ -252,8 +337,8 @@ def main() -> int:
             "app_id": args.app_id,
             "api_base": api_base,
             "commit_url": commit_url,
-            "auth_header": os.getenv("VERTRA_AUTH_HEADER", "Authorization").strip(),
-            "auth_prefix": os.getenv("VERTRA_AUTH_PREFIX", "Bearer").strip(),
+            "auth_header": used_header,
+            "auth_prefix": used_prefix,
             "api_key_len": len(args.api_key or ""),
             "response": response,
         }

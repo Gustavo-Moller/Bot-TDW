@@ -13,7 +13,7 @@ def _run(cmd: list[str], cwd: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Sync -> build -> deploy in one command (Vertra)."
+        description="Sync -> build in one command (Vertra)."
     )
     parser.add_argument(
         "--clean",
@@ -31,7 +31,6 @@ def main() -> None:
     tools_dir = repo_root / "tools"
     sync_script = tools_dir / "sync_vertra_upload.py"
     build_script = tools_dir / "build_vertra_zip.py"
-    deploy_script = tools_dir / "vertra_deploy.py"
 
     sync_cmd = [sys.executable, str(sync_script)]
     if args.clean:
@@ -43,11 +42,7 @@ def main() -> None:
     build_cmd = [sys.executable, str(build_script)]
     _run(build_cmd, repo_root)
 
-    deploy_cmd = [sys.executable, str(deploy_script)]
-    if "--no-build" not in deploy_args:
-        deploy_cmd.append("--no-build")
-    deploy_cmd.extend(deploy_args)
-    _run(deploy_cmd, repo_root)
+    _ = deploy_args
 
 
 if __name__ == "__main__":
