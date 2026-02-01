@@ -304,7 +304,7 @@ def _stripe_headers():
     }
 
 
-def _stripe_request(method: str, path: str, data: dict | None = None):
+def _stripe_request_sync(method: str, path: str, data: dict | None = None):
     payload = None
     if data is not None:
         payload = urllib.parse.urlencode(data).encode()
@@ -322,6 +322,10 @@ def _stripe_request(method: str, path: str, data: dict | None = None):
         return None, f"{exc.code} {body}"
     except Exception as exc:
         return None, str(exc)
+
+
+async def _stripe_request(method: str, path: str, data: dict | None = None):
+    return await asyncio.to_thread(_stripe_request_sync, method, path, data)
 
 
 def _stripe_verify_signature(payload: bytes, sig_header: str, secret: str, tolerance: int = 300) -> bool:
@@ -562,8 +566,9 @@ async def _send_rules_embed(guild: discord.Guild, channel_id: int) -> str | None
             await channel.send(embed=embed)
 
     try:
-        fut = asyncio.run_coroutine_threadsafe(_send(), bot.loop)
-        await asyncio.wrap_future(fut)
+        _, loop_err = await _run_in_bot_loop(_send())
+        if loop_err:
+            return loop_err
     except discord.Forbidden:
         return "Sem permissão para enviar mensagens no canal de regras."
     except discord.HTTPException as exc:
@@ -614,6 +619,35 @@ def _build_notifications_embed() -> discord.Embed:
     )
     return embed
 
+
+def _get_bot_loop() -> asyncio.AbstractEventLoop | None:
+    try:
+        loop = bot.loop
+    except AttributeError:
+        return None
+    if loop is None:
+        return None
+    try:
+        closed = loop.is_closed()
+    except AttributeError:
+        return None
+    if closed:
+        return None
+    return loop
+
+
+async def _run_in_bot_loop(coro):
+    loop = _get_bot_loop()
+    if loop is None or not bot.is_ready():
+        coro.close()
+        return None, "Bot ainda nao esta pronto para enviar mensagens."
+    try:
+        future = asyncio.run_coroutine_threadsafe(coro, loop)
+        return await asyncio.wrap_future(future), None
+    except RuntimeError:
+        coro.close()
+        return None, "Bot ainda nao esta pronto para enviar mensagens."
+
 async def _send_booster_embed(guild: discord.Guild, channel_id: int) -> str | None:
     if not channel_id:
         return "Canal de booster nao definido."
@@ -632,8 +666,9 @@ async def _send_booster_embed(guild: discord.Guild, channel_id: int) -> str | No
             await channel.send(embed=embed)
 
     try:
-        fut = asyncio.run_coroutine_threadsafe(_send(), bot.loop)
-        await asyncio.wrap_future(fut)
+        _, loop_err = await _run_in_bot_loop(_send())
+        if loop_err:
+            return loop_err
     except discord.Forbidden:
         return "Sem permissao para enviar mensagens no canal de booster."
     except discord.HTTPException as exc:
@@ -660,8 +695,9 @@ async def _send_influencer_embed(guild: discord.Guild, channel_id: int) -> str |
             await channel.send(embed=embed)
 
     try:
-        fut = asyncio.run_coroutine_threadsafe(_send(), bot.loop)
-        await asyncio.wrap_future(fut)
+        _, loop_err = await _run_in_bot_loop(_send())
+        if loop_err:
+            return loop_err
     except discord.Forbidden:
         return "Sem permissao para enviar mensagens no canal de influencer."
     except discord.HTTPException as exc:
@@ -695,8 +731,9 @@ async def _send_notifications_embed(guild: discord.Guild, channel_id: int) -> st
             await channel.send(embed=embed, view=view)
 
     try:
-        fut = asyncio.run_coroutine_threadsafe(_send(), bot.loop)
-        await asyncio.wrap_future(fut)
+        _, loop_err = await _run_in_bot_loop(_send())
+        if loop_err:
+            return loop_err
     except discord.Forbidden:
         return "Sem permissao para enviar mensagens no canal de notificacoes."
     except discord.HTTPException as exc:
@@ -1118,7 +1155,7 @@ async def billing_checkout(request: Request):
     subscription = billing.get_subscription(user_key)
     if subscription and subscription.get("customer_id"):
         data["customer"] = subscription["customer_id"]
-    session_data, err = _stripe_request("POST", "/v1/checkout/sessions", data)
+    session_data, err = await _stripe_request("POST", "/v1/checkout/sessions", data)
     if err or not session_data:
         return JSONResponse(
             {"ok": False, "error": f"Falha ao criar checkout Stripe: {err or 'erro desconhecido'}."},
@@ -1142,7 +1179,7 @@ async def billing_success(request: Request):
         return _render_login(request, "Assinaturas Stripe nao configuradas.")
     session_id = str(request.query_params.get("session_id") or "").strip()
     if session_id:
-        session_data, err = _stripe_request("GET", f"/v1/checkout/sessions/{session_id}")
+        session_data, err = await _stripe_request("GET", f"/v1/checkout/sessions/{session_id}")
         if session_data and not err:
             subscription_id = session_data.get("subscription")
             customer_id = session_data.get("customer")
@@ -1150,7 +1187,7 @@ async def billing_success(request: Request):
             if customer_id and user_key:
                 billing.update_customer_for_user(user_key, customer_id)
             if subscription_id and user_key:
-                sub_data, sub_err = _stripe_request("GET", f"/v1/subscriptions/{subscription_id}")
+                sub_data, sub_err = await _stripe_request("GET", f"/v1/subscriptions/{subscription_id}")
                 status = sub_data.get("status") if sub_data and not sub_err else None
                 period_end = (
                     int(sub_data.get("current_period_end"))
@@ -1203,7 +1240,7 @@ async def billing_portal(request: Request):
     customer_id = subscription.get("customer_id") if subscription else None
     if not customer_id:
         return RedirectResponse("/billing", status_code=HTTP_303_SEE_OTHER)
-    portal_data, err = _stripe_request(
+    portal_data, err = await _stripe_request(
         "POST",
         "/v1/billing_portal/sessions",
         {
@@ -1236,7 +1273,7 @@ async def stripe_webhook(request: Request):
         if user_key and customer_id:
             billing.update_customer_for_user(user_key, customer_id)
         if user_key and subscription_id:
-            sub_data, sub_err = _stripe_request("GET", f"/v1/subscriptions/{subscription_id}")
+            sub_data, sub_err = await _stripe_request("GET", f"/v1/subscriptions/{subscription_id}")
             status = sub_data.get("status") if sub_data and not sub_err else None
             period_end = (
                 int(sub_data.get("current_period_end"))

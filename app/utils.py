@@ -31,14 +31,23 @@ def _get_config_id(guild_config, config_attr: str, default_attr: str) -> int:
 
 def get_welcome_channel(guild: discord.Guild, guild_config=None):
     channel_id = _get_config_id(guild_config, "welcome_channel_id", "DEFAULT_WELCOME_CHANNEL_ID")
+    bot_member = guild.me
     if channel_id:
         channel = guild.get_channel(channel_id)
         if isinstance(channel, discord.TextChannel):
             return channel
     if guild.system_channel:
-        return guild.system_channel
+        if bot_member is None:
+            return guild.system_channel
+        perms = guild.system_channel.permissions_for(bot_member)
+        if perms.send_messages:
+            return guild.system_channel
+    if bot_member is None:
+        for channel in guild.text_channels:
+            return channel
+        return None
     for channel in guild.text_channels:
-        perms = channel.permissions_for(guild.me)
+        perms = channel.permissions_for(bot_member)
         if perms.send_messages:
             return channel
     return None
