@@ -528,6 +528,22 @@ def _build_rules_embed() -> discord.Embed:
     return embed
 
 
+def _build_booster_embed() -> discord.Embed:
+    description = (
+        "Seja Booster\n"
+        "Vantagens:\n"
+        "`01` Cargo destacado no servidor: <@&1413153520869314662>;\n"
+        "`02` Enviar imagens no #chat-geral;\n"
+        "`03` Permissao de entrar nas call's da categoria: Family;\n"
+        "`04` Cargo adicional de <@&1467562591764353127> e com o banner tambem!"
+    )
+    embed = discord.Embed(
+        title="Seja Booster",
+        description=description,
+        color=discord.Color.gold(),
+    )
+    return embed
+
 async def _send_rules_embed(guild: discord.Guild, channel_id: int) -> str | None:
     if not channel_id:
         return "Canal de regras não definido."
@@ -554,6 +570,139 @@ async def _send_rules_embed(guild: discord.Guild, channel_id: int) -> str | None
         return f"Falha ao enviar regras: {exc}"
     except Exception as exc:
         return f"Falha ao enviar regras: {exc}"
+    return None
+
+def _build_influencer_embed() -> discord.Embed:
+    description = (
+        "Seja Influencer\n"
+        "Requisitos:\n"
+        "`01` Possuir mais de 1000 seguidores;\n"
+        "`02` Divulgar o servidor (bio, stories, conteudos);\n"
+        "`03` Comparecer no servidor frequentemente;\n"
+        "`04` Postagens semanais na categoria social do servidor;\n"
+        "`05` Link do servidor na bio por tempo indeterminado;\n"
+        "`06` Tres stories divulgando o servidor por mes.\n"
+
+        "Beneficios:\n"
+        "`01` Tag <@&1466908375274098719> destacada na lateral;\n"
+        "`02` Influenciador destaque ganha vip <@&1419799440700604517>;\n"
+        "`03` Divulgacao fixa no #influencers;\n"
+        "`04` Permissao de imagens no chat geral;\n"
+        "`05` Permissao para divulgar suas redes sociais.\n"
+        "`06` Permissao de entrar nas call's de categoria: Family.\n"
+        "`07` Cargos de <@&1419379665474162719> e <@&1467571915634774016> fixos."
+    )
+    embed = discord.Embed(
+        title="Seja Influencer",
+        description=description,
+        color=discord.Color.orange(),
+    )
+    return embed
+
+def _build_notifications_embed() -> discord.Embed:
+    description = (
+        "NCT - Notificacoes\n"
+        "Quer ficar por dentro das nossas novidades?\n"
+        "Evite mencoes excessivas e fique ligado!\n\n"
+        "Como ser notificado?\n"
+        "Clique no botao abaixo e fique esperto para novas marcacoes."
+    )
+    embed = discord.Embed(
+        title="NCT - Notificacoes",
+        description=description,
+        color=discord.Color.yellow(),
+    )
+    return embed
+
+async def _send_booster_embed(guild: discord.Guild, channel_id: int) -> str | None:
+    if not channel_id:
+        return "Canal de booster nao definido."
+    channel = guild.get_channel(int(channel_id))
+    if not isinstance(channel, discord.TextChannel):
+        return "Canal de booster invalido."
+    embed = _build_booster_embed()
+    image_path = getattr(config, "BOOSTER_IMAGE_PATH", "")
+
+    async def _send():
+        if image_path and os.path.exists(image_path):
+            filename = os.path.basename(image_path)
+            embed.set_image(url=f"attachment://{filename}")
+            await channel.send(embed=embed, file=discord.File(image_path, filename=filename))
+        else:
+            await channel.send(embed=embed)
+
+    try:
+        fut = asyncio.run_coroutine_threadsafe(_send(), bot.loop)
+        await asyncio.wrap_future(fut)
+    except discord.Forbidden:
+        return "Sem permissao para enviar mensagens no canal de booster."
+    except discord.HTTPException as exc:
+        return f"Falha ao enviar booster: {exc}"
+    except Exception as exc:
+        return f"Falha ao enviar booster: {exc}"
+    return None
+
+async def _send_influencer_embed(guild: discord.Guild, channel_id: int) -> str | None:
+    if not channel_id:
+        return "Canal de influencer nao definido."
+    channel = guild.get_channel(int(channel_id))
+    if not isinstance(channel, discord.TextChannel):
+        return "Canal de influencer invalido."
+    embed = _build_influencer_embed()
+    image_path = getattr(config, "INFLUENCER_IMAGE_PATH", "")
+
+    async def _send():
+        if image_path and os.path.exists(image_path):
+            filename = os.path.basename(image_path)
+            embed.set_image(url=f"attachment://{filename}")
+            await channel.send(embed=embed, file=discord.File(image_path, filename=filename))
+        else:
+            await channel.send(embed=embed)
+
+    try:
+        fut = asyncio.run_coroutine_threadsafe(_send(), bot.loop)
+        await asyncio.wrap_future(fut)
+    except discord.Forbidden:
+        return "Sem permissao para enviar mensagens no canal de influencer."
+    except discord.HTTPException as exc:
+        return f"Falha ao enviar influencer: {exc}"
+    except Exception as exc:
+        return f"Falha ao enviar influencer: {exc}"
+    return None
+
+async def _send_notifications_embed(guild: discord.Guild, channel_id: int) -> str | None:
+    if not channel_id:
+        return "Canal de notificacoes nao definido."
+    channel = guild.get_channel(int(channel_id))
+    if not isinstance(channel, discord.TextChannel):
+        return "Canal de notificacoes invalido."
+    from app.events.messages import NotificationsRoleView
+
+    embed = _build_notifications_embed()
+    image_path = getattr(config, "NOTIFICATIONS_IMAGE_PATH", "")
+    view = NotificationsRoleView()
+
+    async def _send():
+        if image_path and os.path.exists(image_path):
+            filename = os.path.basename(image_path)
+            embed.set_image(url=f"attachment://{filename}")
+            await channel.send(
+                embed=embed,
+                file=discord.File(image_path, filename=filename),
+                view=view,
+            )
+        else:
+            await channel.send(embed=embed, view=view)
+
+    try:
+        fut = asyncio.run_coroutine_threadsafe(_send(), bot.loop)
+        await asyncio.wrap_future(fut)
+    except discord.Forbidden:
+        return "Sem permissao para enviar mensagens no canal de notificacoes."
+    except discord.HTTPException as exc:
+        return f"Falha ao enviar notificacoes: {exc}"
+    except Exception as exc:
+        return f"Falha ao enviar notificacoes: {exc}"
     return None
 
 
@@ -1359,6 +1508,9 @@ async def guild_config_update(request: Request, guild_id: int):
             "command_channel_id",
             "welcome_channel_id",
             "rules_channel_id",
+            "booster_channel_id",
+            "influencer_channel_id",
+            "notifications_channel_id",
             "insta_boys_channel_id",
             "insta_girls_channel_id",
             "member_topic_channel_id",
@@ -1526,6 +1678,24 @@ async def guild_config_update(request: Request, guild_id: int):
     if form.get("send_rules"):
         rules_channel_id = int(form_data.get("rules_channel_id") or 0)
         err = await _send_rules_embed(guild, rules_channel_id)
+        if err:
+            return _render_guild_error(request, err)
+
+    if form.get("send_booster"):
+        booster_channel_id = int(form_data.get("booster_channel_id") or 0)
+        err = await _send_booster_embed(guild, booster_channel_id)
+        if err:
+            return _render_guild_error(request, err)
+
+    if form.get("send_influencer"):
+        influencer_channel_id = int(form_data.get("influencer_channel_id") or 0)
+        err = await _send_influencer_embed(guild, influencer_channel_id)
+        if err:
+            return _render_guild_error(request, err)
+
+    if form.get("send_notifications"):
+        notifications_channel_id = int(form_data.get("notifications_channel_id") or 0)
+        err = await _send_notifications_embed(guild, notifications_channel_id)
         if err:
             return _render_guild_error(request, err)
 

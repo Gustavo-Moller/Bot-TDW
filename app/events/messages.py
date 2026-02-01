@@ -24,6 +24,7 @@ from utils.permissions import module_enabled
 URL_REGEX = re.compile(r"https?://\S+", re.IGNORECASE)
 _insta_webhook_cache: dict[int, discord.Webhook] = {}
 _insta_view_registered = False
+_notifications_view_registered = False
 
 
 def _unique_urls(urls: list[str]) -> list[str]:
@@ -142,10 +143,12 @@ class _InstaCommentModal(discord.ui.Modal, title="Adicionar comentario"):
 
     async def on_submit(self, interaction: discord.Interaction):
         text = (self.comment.value or "").strip()
+        print(f"[INSTA] comment_modal: user_id={getattr(interaction.user, 'id', None)} len={len(text)}")
         if not text:
             await interaction.response.send_message("Comentario vazio.", ephemeral=True)
             return
         await app_db.add_insta_comment(self._post_id, interaction.user.id, text, time.time())
+        print("[INSTA] comment_modal: saved")
         await interaction.response.defer()
         await self._view.update_message(interaction)
 
@@ -175,6 +178,7 @@ class InstaPostView(discord.ui.View):
 
     async def update_message(self, interaction: discord.Interaction) -> None:
         post_id = interaction.message.id if interaction.message else None
+        print(f"[INSTA] update_message: post_id={post_id} user_id={getattr(interaction.user, 'id', None)}")
         if post_id:
             await self._refresh_labels(post_id)
         message = interaction.message
@@ -199,16 +203,38 @@ class InstaPostView(discord.ui.View):
                     webhook = None
             if webhook:
                 try:
+                    print("[INSTA] update_message: webhook.edit_message")
                     await webhook.edit_message(message.id, view=self)
                     return
-                except discord.HTTPException:
-                    pass
+                except discord.HTTPException as exc:
+                    print(f"[INSTA] update_message: webhook.edit_message failed ({exc})")
+        if message is not None:
+            try:
+                print("[INSTA] update_message: message.edit")
+                await message.edit(view=self)
+                return
+            except discord.HTTPException as exc:
+                print(f"[INSTA] update_message: message.edit failed ({exc})")
+        if interaction.response.is_done():
+            try:
+                print("[INSTA] update_message: edit_original_response")
+                await interaction.edit_original_response(view=self)
+                return
+            except discord.HTTPException as exc:
+                print(f"[INSTA] update_message: edit_original_response failed ({exc})")
+        else:
+            try:
+                print("[INSTA] update_message: response.edit_message")
+                await interaction.response.edit_message(view=self)
+                return
+            except discord.HTTPException as exc:
+                print(f"[INSTA] update_message: response.edit_message failed ({exc})")
         try:
             if interaction.message is not None:
                 await interaction.message.edit(view=self)
                 return
-        except discord.HTTPException:
-            pass
+        except discord.HTTPException as exc:
+            print(f"[INSTA] update_message: interaction.message.edit fallback failed ({exc})")
         if not self.channel_id or not self.message_id:
             return
         channel = interaction.client.get_channel(self.channel_id)
@@ -240,19 +266,29 @@ class InstaPostView(discord.ui.View):
             return perms.manage_messages or perms.administrator
         return False
 
-    @discord.ui.button(emoji="❤️", label="0", style=discord.ButtonStyle.secondary, custom_id="insta_like")
+    @discord.ui.button(
+        emoji="\N{HEAVY BLACK HEART}",
+        label="0",
+        style=discord.ButtonStyle.secondary,
+        custom_id="insta_like",
+    )
     async def like_button(self, interaction: discord.Interaction, button: discord.ui.Button):
         post_id = interaction.message.id if interaction.message else None
+        print(f"[INSTA] like_button: post_id={post_id} user_id={getattr(interaction.user, 'id', None)}")
         if not post_id:
             await interaction.response.send_message("Post invalido.", ephemeral=True)
             return
-        await app_db.toggle_insta_like(post_id, interaction.user.id, time.time())
-        await interaction.response.defer()
+        liked = await app_db.toggle_insta_like(post_id, interaction.user.id, time.time())
+        print(f"[INSTA] like_button: toggled liked={liked}")
+        # Botao permanece vermelho (estado global). Confirmacao é ephemera.
+        status_msg = "Curtida adicionada." if liked else "Curtida removida."
+        await interaction.response.send_message(status_msg, ephemeral=True)
         await self.update_message(interaction)
 
     @discord.ui.button(emoji="💬", label="0", style=discord.ButtonStyle.secondary, custom_id="insta_comment")
     async def comment_button(self, interaction: discord.Interaction, button: discord.ui.Button):
         post_id = interaction.message.id if interaction.message else None
+        print(f"[INSTA] comment_button: post_id={post_id} user_id={getattr(interaction.user, 'id', None)}")
         if not post_id:
             await interaction.response.send_message("Post invalido.", ephemeral=True)
             return
@@ -261,6 +297,7 @@ class InstaPostView(discord.ui.View):
     @discord.ui.button(emoji="📸", label="0", style=discord.ButtonStyle.secondary, custom_id="insta_like_view")
     async def like_view_button(self, interaction: discord.Interaction, button: discord.ui.Button):
         post_id = interaction.message.id if interaction.message else None
+        print(f"[INSTA] like_view_button: post_id={post_id} user_id={getattr(interaction.user, 'id', None)}")
         if not post_id:
             await interaction.response.send_message("Post invalido.", ephemeral=True)
             return
@@ -274,6 +311,7 @@ class InstaPostView(discord.ui.View):
     @discord.ui.button(emoji="👁️", label="0", style=discord.ButtonStyle.secondary, custom_id="insta_comment_view")
     async def view_button(self, interaction: discord.Interaction, button: discord.ui.Button):
         post_id = interaction.message.id if interaction.message else None
+        print(f"[INSTA] comment_view_button: post_id={post_id} user_id={getattr(interaction.user, 'id', None)}")
         if not post_id:
             await interaction.response.send_message("Post invalido.", ephemeral=True)
             return
@@ -298,12 +336,94 @@ class InstaPostView(discord.ui.View):
                 await app_db.delete_insta_post(post_id)
 
 
+class NotificationsRoleView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(
+        emoji="🔔",
+        label="Notificar",
+        style=discord.ButtonStyle.primary,
+        custom_id="notifications_toggle",
+    )
+    async def notify_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not interaction.guild or not isinstance(interaction.user, discord.Member):
+            await interaction.response.send_message(
+                "Comando indisponivel fora de servidores.",
+                ephemeral=True,
+            )
+            return
+        role_id = int(getattr(config, "NOTIFICATIONS_ROLE_ID", 0) or 0)
+        if not role_id:
+            await interaction.response.send_message(
+                "Cargo de notificacoes nao configurado.",
+                ephemeral=True,
+            )
+            return
+        role = interaction.guild.get_role(role_id)
+        if role is None:
+            await interaction.response.send_message(
+                "Cargo de notificacoes nao encontrado.",
+                ephemeral=True,
+            )
+            return
+        bot_member = interaction.guild.me or interaction.guild.get_member(
+            interaction.client.user.id
+        )
+        if not bot_member or not bot_member.guild_permissions.manage_roles:
+            await interaction.response.send_message(
+                "Bot sem permissao para gerenciar cargos.",
+                ephemeral=True,
+            )
+            return
+        if role.is_default() or role.managed:
+            await interaction.response.send_message(
+                "Cargo de notificacoes invalido.",
+                ephemeral=True,
+            )
+            return
+        if role >= bot_member.top_role:
+            await interaction.response.send_message(
+                "Meu cargo precisa estar acima do cargo de notificacoes.",
+                ephemeral=True,
+            )
+            return
+        try:
+            if role in interaction.user.roles:
+                await interaction.user.remove_roles(role, reason="Opt-out notificacoes")
+                message = "Notificacoes desativadas."
+            else:
+                await interaction.user.add_roles(role, reason="Opt-in notificacoes")
+                message = "Notificacoes ativadas."
+        except discord.Forbidden:
+            await interaction.response.send_message(
+                "Sem permissao para alterar seu cargo.",
+                ephemeral=True,
+            )
+            return
+        except discord.HTTPException:
+            await interaction.response.send_message(
+                "Falha ao atualizar o cargo.",
+                ephemeral=True,
+            )
+            return
+        await interaction.response.send_message(message, ephemeral=True)
+
+
 def register_insta_view() -> None:
     global _insta_view_registered
     if _insta_view_registered:
         return
     bot.add_view(InstaPostView())
     _insta_view_registered = True
+
+
+def register_notifications_view() -> None:
+    global _notifications_view_registered
+    if _notifications_view_registered:
+        return
+    bot.add_view(NotificationsRoleView())
+    _notifications_view_registered = True
 
 
 async def _get_message_log_channel(guild: discord.Guild, guild_config):
@@ -390,6 +510,7 @@ async def _repost_insta_message(message: discord.Message, guild_config) -> bool:
         return False
     if not _has_insta_media(message) and not (message.content or "").strip():
         return False
+    print(f"[INSTA] repost: start msg_id={message.id} author_id={message.author.id}")
 
     attachments_data: list[tuple[str, bytes]] = []
     for att in message.attachments:
@@ -410,7 +531,6 @@ async def _repost_insta_message(message: discord.Message, guild_config) -> bool:
     content = f"{message.author.mention} {content}".strip()
     view = InstaPostView()
     try:
-        await _log_insta_post(message, guild_config)
         sent = None
         if isinstance(message.channel, discord.TextChannel):
             webhook = await _get_insta_webhook(message.channel)
@@ -449,6 +569,8 @@ async def _repost_insta_message(message: discord.Message, guild_config) -> bool:
                 allowed_mentions=allowed_mentions,
             )
         if sent:
+            print(f"[INSTA] repost: sent msg_id={sent.id} channel_id={sent.channel.id}")
+            await _log_insta_post(message, guild_config)
             view.message_id = sent.id
             view.channel_id = sent.channel.id
             if webhook:
@@ -473,6 +595,7 @@ async def _repost_insta_message(message: discord.Message, guild_config) -> bool:
         mark_skip_delete(message.id)
         await message.delete()
     except (discord.Forbidden, discord.HTTPException, discord.NotFound):
+        print(f"[INSTA] repost: failed msg_id={message.id}")
         return False
     return True
 
@@ -558,4 +681,3 @@ async def on_message(message: discord.Message):
             await channel_logs.send(embed=embed)
 
     await bot.process_commands(message)
-

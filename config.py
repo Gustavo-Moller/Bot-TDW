@@ -112,6 +112,19 @@ WELCOME_CHANNEL_ID = _env_int("WELCOME_CHANNEL_ID", 1407381191535100027)
 RULES_CHANNEL_ID = _env_int("RULES_CHANNEL_ID", 0)
 RULES_IMAGE_PATH = os.path.join(_BASE_DIR, "assets", "regras.png")
 
+# Canal de booster (embed de vantagens).
+BOOSTER_CHANNEL_ID = _env_int("BOOSTER_CHANNEL_ID", 0)
+BOOSTER_IMAGE_PATH = os.path.join(_BASE_DIR, "assets", "boosters.png")
+
+# Canal de influencer (embed de requisitos/beneficios).
+INFLUENCER_CHANNEL_ID = _env_int("INFLUENCER_CHANNEL_ID", 0)
+INFLUENCER_IMAGE_PATH = os.path.join(_BASE_DIR, "assets", "parcerias.png")
+
+# Canal de notificacoes (embed com botao).
+NOTIFICATIONS_CHANNEL_ID = _env_int("NOTIFICATIONS_CHANNEL_ID", 0)
+NOTIFICATIONS_ROLE_ID = _env_int("NOTIFICATIONS_ROLE_ID", 0)
+NOTIFICATIONS_IMAGE_PATH = os.path.join(_BASE_DIR, "assets", "notificar.png")
+
 # Canal principal para comandos de moderacao.
 # Se o comando for usado em outro canal, o bot avisa e nao executa (exceto /limpar).
 # Use o ID ou o nome do canal (sem #). Se ambos estiverem vazios, libera em qualquer canal.
@@ -133,8 +146,8 @@ INSTA_REACTIONS_ENABLED = _env_bool("INSTA_REACTIONS_ENABLED", False)
 INSTA_REPOST_ENABLED = _env_bool("INSTA_REPOST_ENABLED", True)
 
 # Canais de feed do Instagram (reacoes automaticas em fotos).
-INSTA_BOYS_CHANNEL_ID = 1418321388749721680
-INSTA_GIRLS_CHANNEL_ID = 1418321446111019059
+INSTA_BOYS_CHANNEL_ID = 1465762848281067591
+INSTA_GIRLS_CHANNEL_ID = 1465762852945137694
 # Emojis para reagir em fotos nesses canais (IDs de emoji).
 INSTA_REACTION_EMOJI_IDS = (1419103087183790190, 1424419233961607248)
 # Tempo entre o post e a reacao automatica.
@@ -273,6 +286,12 @@ DEFAULT_LOG_CHANNEL_ID = _env_int("DEFAULT_LOG_CHANNEL_ID", 0)
 DEFAULT_COMMAND_CHANNEL_ID = _env_int("DEFAULT_COMMAND_CHANNEL_ID", COMMANDS_CHANNEL_ID)
 DEFAULT_WELCOME_CHANNEL_ID = _env_int("DEFAULT_WELCOME_CHANNEL_ID", WELCOME_CHANNEL_ID)
 DEFAULT_RULES_CHANNEL_ID = _env_int("DEFAULT_RULES_CHANNEL_ID", RULES_CHANNEL_ID)
+DEFAULT_BOOSTER_CHANNEL_ID = _env_int("DEFAULT_BOOSTER_CHANNEL_ID", BOOSTER_CHANNEL_ID)
+DEFAULT_INFLUENCER_CHANNEL_ID = _env_int("DEFAULT_INFLUENCER_CHANNEL_ID", INFLUENCER_CHANNEL_ID)
+DEFAULT_NOTIFICATIONS_CHANNEL_ID = _env_int(
+    "DEFAULT_NOTIFICATIONS_CHANNEL_ID",
+    NOTIFICATIONS_CHANNEL_ID,
+)
 DEFAULT_CASTIGO_ROLE_ID = _env_int("DEFAULT_CASTIGO_ROLE_ID", CASTIGO_ROLE_ID)
 DEFAULT_MUTED_ROLE_ID = _env_int("DEFAULT_MUTED_ROLE_ID", MUTADO_ROLE_ID)
 DEFAULT_LOG_CATEGORY_ID = _env_int("DEFAULT_LOG_CATEGORY_ID", LOG_CATEGORY_ID)

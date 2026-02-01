@@ -145,9 +145,10 @@ async def _voice_chat_cleanup_watcher():
 async def on_ready():
     global _synced, _mute_task_started, _cleanup_task_started
     _install_loop_exception_handler()
-    from app.events.messages import register_insta_view
+    from app.events.messages import register_insta_view, register_notifications_view
 
     register_insta_view()
+    register_notifications_view()
     await warm_invites_cache(bot.guilds)
     if not _synced:
         from app.events.command_access import apply_command_visibility

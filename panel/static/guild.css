@@ -106,7 +106,7 @@
   grid-template-columns: auto 1fr;
   align-items: center;
   gap: 12px;
-  margin: 8px 0 18px;
+  margin: 18px 0 18px;
 }
 
 .help-text {

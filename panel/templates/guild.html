@@ -208,12 +208,102 @@
                   {% endfor %}
                 </select>
               </label>
+              <label>
+                <span class="label-row">
+                  Canal de booster
+                  <span
+                    class="help"
+                    title="Canal onde a embed de booster sera enviada."
+                    >?</span
+                  >
+                </span>
+                <select name="booster_channel_id">
+                  <option
+                    value="0"
+                    {% if current.booster_channel_id == 0 %}selected{% endif %}
+                  >
+                    Nao definido
+                  </option>
+                  {% for channel in channels %}
+                  <option
+                    value="{{ channel.id }}"
+                    {% if current.booster_channel_id == channel.id %}selected{% endif %}
+                  >
+                    # {{ channel.name | replace('|', ' | ') }}
+                  </option>
+                  {% endfor %}
+                </select>
+              </label>
+              <label>
+                <span class="label-row">
+                  Canal de influencer
+                  <span
+                    class="help"
+                    title="Canal onde a embed de influencer sera enviada."
+                    >?</span
+                  >
+                </span>
+                <select name="influencer_channel_id">
+                  <option
+                    value="0"
+                    {% if current.influencer_channel_id == 0 %}selected{% endif %}
+                  >
+                    Nao definido
+                  </option>
+                  {% for channel in channels %}
+                  <option
+                    value="{{ channel.id }}"
+                    {% if current.influencer_channel_id == channel.id %}selected{% endif %}
+                  >
+                    # {{ channel.name | replace('|', ' | ') }}
+                  </option>
+                  {% endfor %}
+                </select>
+              </label>
+              <label>
+                <span class="label-row">
+                  Canal de notificacoes
+                  <span
+                    class="help"
+                    title="Canal onde a embed de notificacoes sera enviada."
+                    >?</span
+                  >
+                </span>
+                <select name="notifications_channel_id">
+                  <option
+                    value="0"
+                    {% if current.notifications_channel_id == 0 %}selected{% endif %}
+                  >
+                    Nao definido
+                  </option>
+                  {% for channel in channels %}
+                  <option
+                    value="{{ channel.id }}"
+                    {% if current.notifications_channel_id == channel.id %}selected{% endif %}
+                  >
+                    # {{ channel.name | replace('|', ' | ') }}
+                  </option>
+                  {% endfor %}
+                </select>
+              </label>
             </div>
             <div class="section-actions">
               <button type="submit" name="send_rules" value="1" class="btn ghost">
                 Enviar regras
               </button>
               <small>Envia a embed de regras no canal selecionado.</small>
+              <button type="submit" name="send_booster" value="1" class="btn ghost">
+                Enviar booster
+              </button>
+              <small>Envia a embed de booster no canal selecionado.</small>
+              <button type="submit" name="send_influencer" value="1" class="btn ghost">
+                Enviar influencer
+              </button>
+              <small>Envia a embed de influencer no canal selecionado.</small>
+              <button type="submit" name="send_notifications" value="1" class="btn ghost">
+                Enviar notificacoes
+              </button>
+              <small>Envia a embed de notificacoes no canal selecionado.</small>
             </div>
             <div class="grid-2">
               <label>
