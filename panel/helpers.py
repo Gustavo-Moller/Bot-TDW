@@ -12,7 +12,7 @@ MODULE_OPTIONS = [
 ALLOWED_MODULES = [option["id"] for option in MODULE_OPTIONS]
 
 
-def list_commands() -> list[dict]:
+def _build_command_catalog() -> list[dict]:
     commands = []
     for cmd in bot.tree.walk_commands():
         commands.append(
@@ -23,6 +23,26 @@ def list_commands() -> list[dict]:
         )
     commands.sort(key=lambda c: c["name"])
     return commands
+
+
+_COMMAND_CATALOG = _build_command_catalog()
+
+
+def list_commands() -> list[dict]:
+    return list(_COMMAND_CATALOG)
+
+
+def parse_selected_commands(values, allowed_commands: list[dict]) -> list[str]:
+    allowed = {str(cmd.get("name") or "").strip().lower() for cmd in allowed_commands}
+    selected = []
+    seen = set()
+    for value in values or []:
+        name = str(value).strip().lower()
+        if not name or name not in allowed or name in seen:
+            continue
+        seen.add(name)
+        selected.append(name)
+    return selected
 
 
 def parse_optional_int(raw):

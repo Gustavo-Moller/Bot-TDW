@@ -141,6 +141,30 @@ async def _voice_chat_cleanup_watcher():
         await asyncio.sleep(30)
 
 
+async def _resolve_enabled_slash_commands() -> set[str]:
+    default_names = {
+        str(name).strip().lower()
+        for name in getattr(config, "DEFAULT_SLASH_ENABLED_COMMANDS", [])
+        if str(name).strip()
+    }
+    if not bot.guilds:
+        return default_names
+    target_guild = None
+    if config.GUILD_ID:
+        target_guild = bot.get_guild(int(config.GUILD_ID))
+    if target_guild is None:
+        target_guild = bot.guilds[0]
+    guild_config = await get_guild_config(target_guild.id)
+    configured = getattr(guild_config, "slash_enabled_commands", None)
+    if configured is None:
+        return default_names
+    return {
+        str(name).strip().lower()
+        for name in configured
+        if str(name).strip()
+    }
+
+
 @bot.event
 async def on_ready():
     global _synced, _mute_task_started, _cleanup_task_started
@@ -153,6 +177,10 @@ async def on_ready():
     if not _synced:
         from app.events.command_access import apply_command_visibility
 
+        enabled_slash = await _resolve_enabled_slash_commands()
+        for command in list(bot.tree.get_commands()):
+            if command.name.lower() not in enabled_slash:
+                bot.tree.remove_command(command.name)
         apply_command_visibility()
         try:
             if config.GUILD_ID:

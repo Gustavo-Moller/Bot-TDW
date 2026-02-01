@@ -40,6 +40,7 @@ from panel.helpers import (
     parse_limited_float,
     parse_limited_int,
     parse_role_id,
+    parse_selected_commands,
     parse_valid_role_ids,
     parse_time_hhmm,
     prioritize_selected_emojis,
@@ -1629,6 +1630,10 @@ async def guild_config_update(request: Request, guild_id: int):
         selected = parse_valid_role_ids(guild, form.getlist(key))
         if selected:
             command_role_ids[cmd["name"]] = selected
+    slash_enabled_commands = parse_selected_commands(
+        form.getlist("slash_enabled_commands"),
+        commands,
+    )
 
     admin_user_ids = parse_csv_ids(form.get("admin_user_ids"))
     admin_role_ids = parse_valid_role_ids(guild, form.getlist("admin_role_ids"))
@@ -1675,6 +1680,7 @@ async def guild_config_update(request: Request, guild_id: int):
         "voice_chat_cleanup_enabled": voice_chat_cleanup_enabled,
         "voice_chat_cleanup_time": voice_chat_cleanup_time,
         "xp_enabled": xp_enabled,
+        "slash_enabled_commands": slash_enabled_commands,
         "command_role_ids": command_role_ids,
     }
 

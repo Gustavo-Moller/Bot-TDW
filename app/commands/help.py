@@ -1,5 +1,6 @@
 import discord
 
+import config
 from app.bot_instance import bot
 from app.commands.guard_helpers import get_ready_config
 from app.utils import command_logger
@@ -11,55 +12,75 @@ async def help_command(interaction: discord.Interaction):
     guild_config = await get_ready_config(interaction, "utilities")
     if guild_config is None:
         return
-    embed = _build_help_embed()
+    embed = _build_help_embed(guild_config)
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
-def _build_help_embed() -> discord.Embed:
+def _prefix_text(guild_config) -> str:
+    return str(getattr(guild_config, "prefix", "") or config.DEFAULT_PREFIX or "!").strip() or "!"
+
+
+def _slash_enabled_set(guild_config) -> set[str]:
+    values = getattr(guild_config, "slash_enabled_commands", []) or []
+    return {str(name).strip().lower() for name in values if str(name).strip()}
+
+
+def _command_label(name: str, prefix: str, slash_enabled: set[str]) -> str:
+    if name.lower() in slash_enabled:
+        return f"`/{name}` ou `{prefix}{name}`"
+    return f"`{prefix}{name}`"
+
+
+def _build_help_embed(guild_config=None) -> discord.Embed:
+    prefix = _prefix_text(guild_config)
+    slash_enabled = _slash_enabled_set(guild_config)
+    slash_summary = ", ".join(f"/{name}" for name in sorted(slash_enabled)) or "nenhum"
+
     embed = discord.Embed(
         title="Ajuda - Menu de Comandos",
         color=discord.Color.blurple(),
         timestamp=discord.utils.utcnow(),
     )
     embed.description = (
-        "Campos com * sao obrigatorios. Use no canal de comandos configurado.\n"
-        "Prefixo configurado no painel tambem funciona (ex: n!ban, n!kick, n!limpar)."
+        f"Prefixo atual: `{prefix}`\n"
+        f"Slash ativos neste servidor: {slash_summary}\n"
+        "Os demais comandos funcionam apenas por prefixo."
     )
     embed.add_field(
         name="Moderacao",
         value=(
-            "**/ban** usuario* motivo* apagar_mensagens(0-7) - banir\n"
-            "**/unban** usuario_id* motivo* - desbanir (ID ou @)\n"
-            "**/kick** usuario* motivo* - expulsar\n"
-            "**t-mutar** usuario* motivo* tempo(opc) - impedir de falar\n"
-            "**/castigo** usuario* motivo* tempo(opc) - sem falar e sem escrever\n"
-            "**/unmute** usuario* motivo(opc) - remover castigo/mute\n"
-            "**/addcargo** usuario* cargo* motivo(opc) - adicionar cargo\n"
-            "**/removercargo** usuario* cargo* motivo(opc) - remover cargo\n"
-            "**/nuke** motivo(opc) - recriar canal\n"
-            "**/setusername** nome* - alterar nome do bot\n"
-            "**/setavatar** imagem* - alterar avatar do bot\n"
-            "**/setbanner** imagem* - alterar banner do bot"
+            f"{_command_label('ban', prefix, slash_enabled)} usuario* motivo* apagar_mensagens(0-7)\n"
+            f"{_command_label('unban', prefix, slash_enabled)} usuario_id* motivo*\n"
+            f"{_command_label('kick', prefix, slash_enabled)} usuario* motivo*\n"
+            f"{_command_label('mutar', prefix, slash_enabled)} usuario* motivo* tempo(opc)\n"
+            f"{_command_label('castigo', prefix, slash_enabled)} usuario* motivo* tempo(opc)\n"
+            f"{_command_label('unmute', prefix, slash_enabled)} usuario* motivo(opc)\n"
+            f"{_command_label('addcargo', prefix, slash_enabled)} usuario* cargo* motivo(opc)\n"
+            f"{_command_label('removercargo', prefix, slash_enabled)} usuario* cargo* motivo(opc)\n"
+            f"{_command_label('setusername', prefix, slash_enabled)} nome*\n"
+            f"{_command_label('setavatar', prefix, slash_enabled)} imagem*\n"
+            f"{_command_label('setbanner', prefix, slash_enabled)} imagem*"
         ),
         inline=False,
     )
     embed.add_field(
         name="Mensagens",
         value=(
-            "**/limpar** quantidade*(1-200) - apagar N mensagens\n"
-            "**/purge** quantidade(opc) dias(opc) - apagar suas mensagens (tudo se vazio)\n"
-            "**/limparall** - apagar todas as mensagens do canal (em lotes)"
+            f"{_command_label('limpar', prefix, slash_enabled)} quantidade*(1-200)\n"
+            f"{_command_label('purge', prefix, slash_enabled)} quantidade(opc) dias(opc)\n"
+            f"{_command_label('limparall', prefix, slash_enabled)}\n"
+            f"{_command_label('nuke', prefix, slash_enabled)} motivo(opc)"
         ),
         inline=False,
     )
     embed.add_field(
         name="Call / Voz",
         value=(
-            "**/lock** canal(opc) - bloquear entrada na call\n"
-            "**/unlok** canal(opc) - desbloquear entrada na call\n"
-            "**/tempo-call** - seu tempo em call\n"
-            "**/top-call** - top 5 tempo em call\n"
-            "**/reset-call** usuario(opc) - resetar tempo em call\n"
+            f"{_command_label('lock', prefix, slash_enabled)} canal(opc)\n"
+            f"{_command_label('unlok', prefix, slash_enabled)} canal(opc)\n"
+            f"{_command_label('tempo-call', prefix, slash_enabled)}\n"
+            f"{_command_label('top-call', prefix, slash_enabled)}\n"
+            f"{_command_label('reset-call', prefix, slash_enabled)} usuario(opc)\n"
             "Se nao informar canal, usa a call onde voce esta."
         ),
         inline=False,
@@ -67,11 +88,12 @@ def _build_help_embed() -> discord.Embed:
     embed.add_field(
         name="Utilidade",
         value=(
-            "**/health** usar_db(opc) - status e latencia\n"
-            "**/perfil** usuario(opc) - mostrar perfil\n"
-            "**/rank** usuario(opc) - ver XP e nivel\n"
-            "**/top-xp** - ranking de XP\n"
-            "**/reset-xp** usuario(opc) - resetar XP"
+            f"{_command_label('help', prefix, slash_enabled)}\n"
+            f"{_command_label('health', prefix, slash_enabled)} usar_db(opc)\n"
+            f"{_command_label('perfil', prefix, slash_enabled)} usuario(opc)\n"
+            f"{_command_label('rank', prefix, slash_enabled)} usuario(opc)\n"
+            f"{_command_label('top-xp', prefix, slash_enabled)}\n"
+            f"{_command_label('reset-xp', prefix, slash_enabled)} usuario(opc)"
         ),
         inline=False,
     )

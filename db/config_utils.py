@@ -138,3 +138,15 @@ def _normalize_command_role_ids(values) -> dict[str, list[int]]:
             continue
         normalized[key] = _normalize_ids(roles)
     return normalized
+
+
+def _normalize_command_names(values) -> list[str]:
+    names = []
+    seen = set()
+    for value in values or []:
+        name = str(value).strip().lower()
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        names.append(name)
+    return names

@@ -192,5 +192,5 @@ async def help_prefix(ctx: commands.Context):
         return
     from app.commands.help import _build_help_embed
 
-    embed = _build_help_embed()
+    embed = _build_help_embed(guild_config)
     await _send_transient(ctx, embed=embed, delay_seconds=0)

@@ -406,5 +406,10 @@ DEFAULT_VOICE_CHAT_CLEANUP_TIME = os.getenv(
 DEFAULT_VOICE_CHAT_CLEANUP_TIMEZONE = os.getenv(
     "DEFAULT_VOICE_CHAT_CLEANUP_TIMEZONE", VOICE_CHAT_CLEANUP_TIMEZONE
 )
+# Comandos slash ativos no servidor (demais ficam apenas no prefixo).
+DEFAULT_SLASH_ENABLED_COMMANDS = _env_csv_strings(
+    "DEFAULT_SLASH_ENABLED_COMMANDS",
+    ["perfil", "tempo-call", "top-xp"],
+)
 # Controle de cargos por comando (nome -> lista de role IDs)
 DEFAULT_COMMAND_ROLE_IDS: dict[str, list[int]] = {}

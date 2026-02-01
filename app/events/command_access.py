@@ -4,7 +4,7 @@ from app.bot_instance import bot
 from app.utils import get_guild_config_for_interaction, has_command_role
 from utils.permissions import is_config_admin
 
-PUBLIC_COMMANDS = {"tempo-call", "top-call", "perfil"}
+PUBLIC_COMMANDS = {"tempo-call", "top-xp", "perfil"}
 
 
 def apply_command_visibility() -> None:

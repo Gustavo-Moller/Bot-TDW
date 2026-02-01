@@ -13,6 +13,7 @@ from db.config_utils import (
     _deserialize_json_dict,
     _deserialize_json_list,
     _normalize_command_role_ids,
+    _normalize_command_names,
     _normalize_digit_emoji_ids,
     _normalize_hhmm,
     _normalize_ids,
@@ -138,6 +139,11 @@ def init_guild_config_table() -> None:
             "TEXT NOT NULL",
             config.DEFAULT_VOICE_CHAT_CLEANUP_TIME,
         ),
+        (
+            "slash_enabled_commands",
+            "TEXT NOT NULL",
+            config.DEFAULT_SLASH_ENABLED_COMMANDS,
+        ),
         ("command_role_ids", "TEXT NOT NULL", config.DEFAULT_COMMAND_ROLE_IDS),
     ]
     normalized = _normalize_columns(columns)
@@ -240,6 +246,9 @@ def _build_default_config(guild_id: int) -> GuildConfig:
         voice_chat_cleanup_time=_normalize_hhmm(
             config.DEFAULT_VOICE_CHAT_CLEANUP_TIME, "03:00"
         ),
+        slash_enabled_commands=_normalize_command_names(
+            config.DEFAULT_SLASH_ENABLED_COMMANDS
+        ),
         command_role_ids=_normalize_command_role_ids(config.DEFAULT_COMMAND_ROLE_IDS),
     )
 
@@ -309,6 +318,7 @@ def _row_to_config(row) -> GuildConfig:
         xp_voice_points_per_hour,
         voice_chat_cleanup_enabled,
         voice_chat_cleanup_time,
+        slash_enabled_commands,
         command_role_ids,
     ) = row
     config_obj = GuildConfig(
@@ -387,6 +397,9 @@ def _row_to_config(row) -> GuildConfig:
         xp_voice_points_per_hour=_coerce_int(xp_voice_points_per_hour, 60),
         voice_chat_cleanup_enabled=_coerce_bool(voice_chat_cleanup_enabled, False),
         voice_chat_cleanup_time=_normalize_hhmm(voice_chat_cleanup_time, "03:00"),
+        slash_enabled_commands=_normalize_command_names(
+            _deserialize_json_list(slash_enabled_commands, [])
+        ),
         command_role_ids=_normalize_command_role_ids(
             _deserialize_json_dict(command_role_ids, {})
         ),
@@ -489,8 +502,9 @@ def _insert_config(config_obj: GuildConfig) -> None:
             xp_voice_points_per_hour,
             voice_chat_cleanup_enabled,
             voice_chat_cleanup_time,
+            slash_enabled_commands,
             command_role_ids
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             int(config_obj.guild_id),
@@ -556,6 +570,7 @@ def _insert_config(config_obj: GuildConfig) -> None:
             int(config_obj.xp_voice_points_per_hour),
             1 if config_obj.voice_chat_cleanup_enabled else 0,
             str(config_obj.voice_chat_cleanup_time or "03:00"),
+            json.dumps(config_obj.slash_enabled_commands),
             json.dumps(config_obj.command_role_ids),
         ),
     )
@@ -628,6 +643,7 @@ def _fetch_config(guild_id: int) -> GuildConfig | None:
             xp_voice_points_per_hour,
             voice_chat_cleanup_enabled,
             voice_chat_cleanup_time,
+            slash_enabled_commands,
             command_role_ids
         FROM guild_configs
         WHERE guild_id = ?
@@ -764,6 +780,9 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
     config_obj.voice_chat_cleanup_time = _normalize_hhmm(
         config_obj.voice_chat_cleanup_time, "03:00"
     )
+    config_obj.slash_enabled_commands = _normalize_command_names(
+        config_obj.slash_enabled_commands
+    )
     config_obj.command_role_ids = _normalize_command_role_ids(config_obj.command_role_ids)
 
     database.execute(
@@ -831,6 +850,7 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             xp_voice_points_per_hour = ?,
             voice_chat_cleanup_enabled = ?,
             voice_chat_cleanup_time = ?,
+            slash_enabled_commands = ?,
             command_role_ids = ?
         WHERE guild_id = ?
         """,
@@ -897,6 +917,7 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             int(config_obj.xp_voice_points_per_hour),
             1 if config_obj.voice_chat_cleanup_enabled else 0,
             str(config_obj.voice_chat_cleanup_time or "03:00"),
+            json.dumps(config_obj.slash_enabled_commands),
             json.dumps(config_obj.command_role_ids),
             int(config_obj.guild_id),
         ),

@@ -39,6 +39,7 @@
           <button type="button" class="panel-link" data-target="sec-tempos">Tempos</button>
           <button type="button" class="panel-link" data-target="sec-admins">Admins</button>
           <button type="button" class="panel-link" data-target="sec-modulos">Módulos</button>
+          <button type="button" class="panel-link" data-target="sec-slash">Slash</button>
           <button type="button" class="panel-link" data-target="sec-perms">Permissões</button>
           <button type="button" class="panel-link" data-target="sec-avancado">Avançado</button>
         </nav>
@@ -655,6 +656,35 @@
               </label>
               {% endfor %}
             </div>
+          </div>
+
+          <div class="form-section section-block" id="sec-slash" data-section="sec-slash">
+            <h3>
+              Comandos slash ativos
+              <span
+                class="help"
+                title="Marque quais comandos ficam disponíveis com /. Os desmarcados ficam apenas no prefixo."
+                >?</span
+              >
+            </h3>
+            <div class="checks">
+              {% if commands and commands|length %} {% for cmd in commands %}
+              <label class="check">
+                <input
+                  type="checkbox"
+                  name="slash_enabled_commands"
+                  value="{{ cmd.name }}"
+                  {% if cmd.name in (current.slash_enabled_commands or []) %}checked{% endif %}
+                />
+                <span>/{{ cmd.name }}</span>
+              </label>
+              {% endfor %} {% else %}
+              <div class="muted">Nenhum comando encontrado.</div>
+              {% endif %}
+            </div>
+            <small class="help-text"
+              >Depois de salvar, reinicie o bot para aplicar a mudança no Discord.</small
+            >
           </div>
 
           <div class="form-section command-perms section-block" id="sec-perms" data-section="sec-perms">

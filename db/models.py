@@ -68,5 +68,6 @@ class GuildConfig:
     xp_voice_points_per_hour: int = 60
     voice_chat_cleanup_enabled: bool = False
     voice_chat_cleanup_time: str = "03:00"
+    slash_enabled_commands: list[str] = field(default_factory=list)
     # Mapa nome_comando -> lista de role_ids autorizados (admins sempre podem)
     command_role_ids: dict[str, list[int]] = field(default_factory=dict)
