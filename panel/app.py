@@ -154,20 +154,50 @@ def _is_allowed_discord(user_id: str) -> bool:
     return user_id in set(config.PANEL_ALLOWED_DISCORD_IDS)
 
 
+def _normalize_list_text(value: str) -> list[str]:
+    raw = [item.strip() for item in value.replace(",", "\n").splitlines()]
+    return [item for item in raw if item]
+
+
+def _get_portal_lists() -> dict:
+    data = _load_access_store()
+    lifetime = data.get("lifetime") or {}
+    admins = data.get("admins") or {}
+    return {
+        "lifetime_emails": [str(x).lower() for x in lifetime.get("emails", []) if str(x).strip()],
+        "lifetime_discord_ids": [str(x) for x in lifetime.get("discord_ids", []) if str(x).strip()],
+        "admin_emails": [str(x).lower() for x in admins.get("emails", []) if str(x).strip()],
+        "admin_discord_ids": [str(x) for x in admins.get("discord_ids", []) if str(x).strip()],
+    }
+
+
 def _is_lifetime_email(email: str) -> bool:
     if not email:
         return False
-    if not config.PANEL_LIFETIME_EMAILS:
-        return False
-    return email.lower() in {e.lower() for e in config.PANEL_LIFETIME_EMAILS}
+    lists = _get_portal_lists()
+    return email.lower() in set(lists["lifetime_emails"])
 
 
 def _is_lifetime_discord(user_id: str) -> bool:
     if not user_id:
         return False
-    if not config.PANEL_LIFETIME_DISCORD_IDS:
-        return False
-    return user_id in set(config.PANEL_LIFETIME_DISCORD_IDS)
+    lists = _get_portal_lists()
+    return user_id in set(lists["lifetime_discord_ids"])
+
+
+def _is_portal_admin(request: Request) -> bool:
+    user = request.session.get("oauth_user") or {}
+    provider = str(request.session.get("oauth_provider") or "")
+    lists = _get_portal_lists()
+    if not lists["admin_emails"] and not lists["admin_discord_ids"]:
+        return True
+    if provider == "google":
+        email = str(user.get("email") or "").lower()
+        return bool(email and email in set(lists["admin_emails"]))
+    if provider == "discord":
+        user_id = str(user.get("id") or "")
+        return bool(user_id and user_id in set(lists["admin_discord_ids"]))
+    return False
 
 
 def _is_lifetime_user(request: Request) -> bool:
@@ -253,6 +283,8 @@ def _render_guild_page(
 
 def _ensure_subscription(request: Request):
     if not _stripe_enabled():
+        return None
+    if _is_portal_admin(request):
         return None
     provider = str(request.session.get("oauth_provider") or "")
     user = request.session.get("oauth_user") or {}
@@ -361,16 +393,18 @@ def _load_access_store():
     except OSError:
         pass
     if not os.path.exists(ACCESS_STORE_PATH):
-        return {"codes": [], "logs": []}
+        return {"codes": [], "logs": [], "lifetime": {"emails": [], "discord_ids": []}, "admins": {"emails": [], "discord_ids": []}}
     try:
         with open(ACCESS_STORE_PATH, "r", encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, json.JSONDecodeError):
-        return {"codes": [], "logs": []}
+        return {"codes": [], "logs": [], "lifetime": {"emails": [], "discord_ids": []}, "admins": {"emails": [], "discord_ids": []}}
     if not isinstance(data, dict):
-        return {"codes": [], "logs": []}
+        return {"codes": [], "logs": [], "lifetime": {"emails": [], "discord_ids": []}, "admins": {"emails": [], "discord_ids": []}}
     data.setdefault("codes", [])
     data.setdefault("logs", [])
+    data.setdefault("lifetime", {"emails": [], "discord_ids": []})
+    data.setdefault("admins", {"emails": [], "discord_ids": []})
     return data
 
 
@@ -1065,7 +1099,12 @@ async def dashboard(request: Request):
     guilds = sorted(bot.guilds, key=lambda g: g.name.lower())
     return templates.TemplateResponse(
         "dashboard.html",
-        template_context(request, guilds=guilds),
+        template_context(
+            request,
+            guilds=guilds,
+            lifetime=_is_lifetime_user(request),
+            can_manage_billing=_is_portal_admin(request),
+        ),
     )
 
 
@@ -1077,6 +1116,8 @@ async def billing_view(request: Request):
     access_check = _ensure_access_code(request)
     if access_check:
         return access_check
+    if _is_lifetime_user(request) and not _is_portal_admin(request):
+        return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
     if not _stripe_enabled():
         return _render_login(request, "Assinaturas Stripe nao configuradas.")
     _ensure_billing_user(request)
@@ -1117,6 +1158,8 @@ async def billing_checkout(request: Request):
     access_check = _ensure_access_code(request)
     if access_check:
         return access_check
+    if _is_lifetime_user(request) and not _is_portal_admin(request):
+        return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
     if not _stripe_enabled():
         return _render_login(request, "Assinaturas Stripe nao configuradas.")
     user_key = _oauth_user_key(request)
@@ -1312,16 +1355,23 @@ async def access_codes_view(request: Request):
     subscription_check = _ensure_subscription(request)
     if subscription_check:
         return subscription_check
+    if not _is_portal_admin(request):
+        return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
     _ensure_csrf_token(request)
     data = _load_access_store()
     codes = data["codes"]
     logs = list(reversed(data["logs"]))[:50]
+    lists = _get_portal_lists()
     return templates.TemplateResponse(
         "access_codes.html",
         template_context(
             request,
             codes=codes,
             logs=logs,
+            lifetime_emails=lists["lifetime_emails"],
+            lifetime_discord_ids=lists["lifetime_discord_ids"],
+            admin_emails=lists["admin_emails"],
+            admin_discord_ids=lists["admin_discord_ids"],
             csrf_token=request.session.get("csrf_token"),
         ),
     )
@@ -1338,6 +1388,8 @@ async def access_codes_add(request: Request):
     subscription_check = _ensure_subscription(request)
     if subscription_check:
         return subscription_check
+    if not _is_portal_admin(request):
+        return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
     form = await request.form()
     csrf_token = request.session.get("csrf_token")
     form_token = str(form.get("csrf_token") or "")
@@ -1381,6 +1433,8 @@ async def access_codes_delete(request: Request):
     subscription_check = _ensure_subscription(request)
     if subscription_check:
         return subscription_check
+    if not _is_portal_admin(request):
+        return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
     form = await request.form()
     csrf_token = request.session.get("csrf_token")
     form_token = str(form.get("csrf_token") or "")
@@ -1404,6 +1458,8 @@ async def access_codes_toggle(request: Request):
     subscription_check = _ensure_subscription(request)
     if subscription_check:
         return subscription_check
+    if not _is_portal_admin(request):
+        return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
     form = await request.form()
     csrf_token = request.session.get("csrf_token")
     form_token = str(form.get("csrf_token") or "")
@@ -1430,6 +1486,8 @@ async def access_logs_clear(request: Request):
     subscription_check = _ensure_subscription(request)
     if subscription_check:
         return subscription_check
+    if not _is_portal_admin(request):
+        return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
     form = await request.form()
     csrf_token = request.session.get("csrf_token")
     form_token = str(form.get("csrf_token") or "")
@@ -1452,6 +1510,8 @@ async def access_logs_export(request: Request):
     subscription_check = _ensure_subscription(request)
     if subscription_check:
         return subscription_check
+    if not _is_portal_admin(request):
+        return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
     data = _load_access_store()
     logs = data["logs"]
     csv_content = _export_access_logs_csv(logs)
@@ -1463,6 +1523,64 @@ async def access_logs_export(request: Request):
             "Content-Disposition": f'attachment; filename="{filename}"',
         },
     )
+
+
+@app.post("/access/lifetime/save", response_class=HTMLResponse)
+async def access_lifetime_save(request: Request):
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    access_check = _ensure_access_code(request)
+    if access_check:
+        return access_check
+    subscription_check = _ensure_subscription(request)
+    if subscription_check:
+        return subscription_check
+    if not _is_portal_admin(request):
+        return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
+    form = await request.form()
+    csrf_token = request.session.get("csrf_token")
+    form_token = str(form.get("csrf_token") or "")
+    if not csrf_token or not secrets.compare_digest(form_token, csrf_token):
+        return _render_login(request, "Sessao expirada. Recarregue a pagina.")
+    emails = _normalize_list_text(str(form.get("lifetime_emails") or "")).copy()
+    discord_ids = _normalize_list_text(str(form.get("lifetime_discord_ids") or "")).copy()
+    data = _load_access_store()
+    data["lifetime"] = {
+        "emails": [e.lower() for e in emails],
+        "discord_ids": discord_ids,
+    }
+    _save_access_store(data)
+    return RedirectResponse("/access", status_code=HTTP_303_SEE_OTHER)
+
+
+@app.post("/access/admins/save", response_class=HTMLResponse)
+async def access_admins_save(request: Request):
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    access_check = _ensure_access_code(request)
+    if access_check:
+        return access_check
+    subscription_check = _ensure_subscription(request)
+    if subscription_check:
+        return subscription_check
+    if not _is_portal_admin(request):
+        return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
+    form = await request.form()
+    csrf_token = request.session.get("csrf_token")
+    form_token = str(form.get("csrf_token") or "")
+    if not csrf_token or not secrets.compare_digest(form_token, csrf_token):
+        return _render_login(request, "Sessao expirada. Recarregue a pagina.")
+    emails = _normalize_list_text(str(form.get("admin_emails") or "")).copy()
+    discord_ids = _normalize_list_text(str(form.get("admin_discord_ids") or "")).copy()
+    data = _load_access_store()
+    data["admins"] = {
+        "emails": [e.lower() for e in emails],
+        "discord_ids": discord_ids,
+    }
+    _save_access_store(data)
+    return RedirectResponse("/access", status_code=HTTP_303_SEE_OTHER)
 
 
 @app.get("/guild/{guild_id}", response_class=HTMLResponse)

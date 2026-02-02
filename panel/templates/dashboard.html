@@ -12,13 +12,17 @@
       <div class="brand compact">
         <span class="brand-dot"></span>
         <div>
-          <h1>Painel TDW</h1>
+          <h1>Painel</h1>
           <p>Servidores conectados</p>
         </div>
       </div>
       <div class="actions">
+        {% if can_manage_billing %}
         <a class="btn ghost" href="/billing">Assinatura</a>
+        {% endif %}
+        {% if can_manage_billing %}
         <a class="btn ghost" href="/access">Acessos</a>
+        {% endif %}
         <a class="btn ghost" href="/logout">Sair</a>
       </div>
     </header>

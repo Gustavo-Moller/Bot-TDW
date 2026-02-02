@@ -80,6 +80,44 @@
       </section>
 
       <section class="card">
+        <h2>Admins do painel</h2>
+        <p class="muted">
+          Quem estiver aqui pode ver Assinatura e Acessos no dashboard.
+        </p>
+        <form method="post" action="/access/admins/save" class="access-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
+          <label>
+            <span class="label-row">Emails (um por linha)</span>
+            <textarea name="admin_emails" rows="4" placeholder="email@dominio.com">{{ (admin_emails or []) | join('\n') }}</textarea>
+          </label>
+          <label>
+            <span class="label-row">Discord IDs (um por linha)</span>
+            <textarea name="admin_discord_ids" rows="4" placeholder="123456789012345678">{{ (admin_discord_ids or []) | join('\n') }}</textarea>
+          </label>
+          <button type="submit" class="btn primary">Salvar admins</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Acesso vital&iacute;cio</h2>
+        <p class="muted">
+          Quem estiver aqui ignora cobran&ccedil;a e entra direto no painel.
+        </p>
+        <form method="post" action="/access/lifetime/save" class="access-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
+          <label>
+            <span class="label-row">Emails (um por linha)</span>
+            <textarea name="lifetime_emails" rows="4" placeholder="email@dominio.com">{{ (lifetime_emails or []) | join('\n') }}</textarea>
+          </label>
+          <label>
+            <span class="label-row">Discord IDs (um por linha)</span>
+            <textarea name="lifetime_discord_ids" rows="4" placeholder="123456789012345678">{{ (lifetime_discord_ids or []) | join('\n') }}</textarea>
+          </label>
+          <button type="submit" class="btn primary">Salvar vital&iacute;cio</button>
+        </form>
+      </section>
+
+      <section class="card">
         <h2>Logs de acesso</h2>
         <div class="access-log-actions">
           <a class="btn ghost" href="/access/logs/export">Exportar CSV</a>
