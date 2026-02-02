@@ -41,6 +41,7 @@
           <button type="button" class="panel-link" data-target="sec-modulos">Módulos</button>
           <button type="button" class="panel-link" data-target="sec-slash">Slash</button>
           <button type="button" class="panel-link" data-target="sec-perms">Permissões</button>
+          <button type="button" class="panel-link" data-target="sec-seguranca">Segurança</button>
           <button type="button" class="panel-link" data-target="sec-avancado">Avançado</button>
         </nav>
         {% else %}
@@ -104,255 +105,277 @@
               </label>
             </div>
           </div>
-
           <div class="form-section section-block" id="sec-canais" data-section="sec-canais">
             <h3>Canais</h3>
-            <div class="grid-2 grid-2--boas">
-              <label class="has-help-text">
-                <span class="label-row">
-                  Categoria de logs
-                  <span
-                    class="help"
-                    title="Categoria onde criar canais de logs."
-                    >?</span
-                  >
-                </span>
-                <select name="log_category_id">
-                  <option value="0" {% if current.log_category_id == 0 %}selected{% endif %}>
-                    Auto
-                  </option>
-                  {% for category in categories %}
-                  <option
-                    value="{{ category.id }}"
-                    {% if current.log_category_id == category.id %}selected{% endif %}
-                  >
-                    {{ category.name }}
-                  </option>
-                  {% endfor %}
-                </select>
-              </label>
-              <label>
-                <span class="label-row">
-                  Canal de comandos
-                  <span
-                    class="help"
-                    title="Restringe comandos a este canal (admins ignoram)."
-                    >?</span
-                  >
-                </span>
-                <select name="command_channel_id">
-                  <option
-                    value="0"
-                    {% if current.command_channel_id == 0 %}selected{% endif %}
-                  >
-                    Qualquer canal
-                  </option>
-                  {% for channel in channels %}
-                  <option
-                    value="{{ channel.id }}"
-                    {% if current.command_channel_id == channel.id %}selected{% endif %}
-                  >
-                    # {{ channel.name | replace('|', ' | ') }}
-                  </option>
-                  {% endfor %}
-                </select>
-              </label>
-              <label>
-                <span class="label-row">
-                  Canal de boas-vindas
-                  <span
-                    class="help"
-                    title="Canal para mensagens de boas-vindas."
-                    >?</span
-                  >
-                </span>
-                <select name="welcome_channel_id">
-                  <option
-                    value="0"
-                    {% if current.welcome_channel_id == 0 %}selected{% endif %}
-                  >
-                    Auto
-                  </option>
-                  {% for channel in channels %}
-                  <option
-                    value="{{ channel.id }}"
-                    {% if current.welcome_channel_id == channel.id %}selected{% endif %}
-                  >
-                    # {{ channel.name | replace('|', ' | ') }}
-                  </option>
-                  {% endfor %}
-                </select>
-              </label>
-              <label>
-                <span class="label-row">
-                  Canal de regras
-                  <span
-                    class="help"
-                    title="Canal onde a embed de regras será enviada."
-                    >?</span
-                  >
-                </span>
-                <select name="rules_channel_id">
-                  <option
-                    value="0"
-                    {% if current.rules_channel_id == 0 %}selected{% endif %}
-                  >
-                    Não definido
-                  </option>
-                  {% for channel in channels %}
-                  <option
-                    value="{{ channel.id }}"
-                    {% if current.rules_channel_id == channel.id %}selected{% endif %}
-                  >
-                    # {{ channel.name | replace('|', ' | ') }}
-                  </option>
-                  {% endfor %}
-                </select>
-              </label>
-              <label>
-                <span class="label-row">
-                  Canal de booster
-                  <span
-                    class="help"
-                    title="Canal onde a embed de booster sera enviada."
-                    >?</span
-                  >
-                </span>
-                <select name="booster_channel_id">
-                  <option
-                    value="0"
-                    {% if current.booster_channel_id == 0 %}selected{% endif %}
-                  >
-                    Nao definido
-                  </option>
-                  {% for channel in channels %}
-                  <option
-                    value="{{ channel.id }}"
-                    {% if current.booster_channel_id == channel.id %}selected{% endif %}
-                  >
-                    # {{ channel.name | replace('|', ' | ') }}
-                  </option>
-                  {% endfor %}
-                </select>
-              </label>
-              <label>
-                <span class="label-row">
-                  Canal de influencer
-                  <span
-                    class="help"
-                    title="Canal onde a embed de influencer sera enviada."
-                    >?</span
-                  >
-                </span>
-                <select name="influencer_channel_id">
-                  <option
-                    value="0"
-                    {% if current.influencer_channel_id == 0 %}selected{% endif %}
-                  >
-                    Nao definido
-                  </option>
-                  {% for channel in channels %}
-                  <option
-                    value="{{ channel.id }}"
-                    {% if current.influencer_channel_id == channel.id %}selected{% endif %}
-                  >
-                    # {{ channel.name | replace('|', ' | ') }}
-                  </option>
-                  {% endfor %}
-                </select>
-              </label>
-              <label>
-                <span class="label-row">
-                  Canal de notificacoes
-                  <span
-                    class="help"
-                    title="Canal onde a embed de notificacoes sera enviada."
-                    >?</span
-                  >
-                </span>
-                <select name="notifications_channel_id">
-                  <option
-                    value="0"
-                    {% if current.notifications_channel_id == 0 %}selected{% endif %}
-                  >
-                    Nao definido
-                  </option>
-                  {% for channel in channels %}
-                  <option
-                    value="{{ channel.id }}"
-                    {% if current.notifications_channel_id == channel.id %}selected{% endif %}
-                  >
-                    # {{ channel.name | replace('|', ' | ') }}
-                  </option>
-                  {% endfor %}
-                </select>
-              </label>
-            </div>
-            <div class="section-actions">
-              <button type="submit" name="send_rules" value="1" class="btn ghost">
-                Enviar regras
-              </button>
-              <small>Envia a embed de regras no canal selecionado.</small>
-              <button type="submit" name="send_booster" value="1" class="btn ghost">
-                Enviar booster
-              </button>
-              <small>Envia a embed de booster no canal selecionado.</small>
-              <button type="submit" name="send_influencer" value="1" class="btn ghost">
-                Enviar influencer
-              </button>
-              <small>Envia a embed de influencer no canal selecionado.</small>
-              <button type="submit" name="send_notifications" value="1" class="btn ghost">
-                Enviar notificacoes
-              </button>
-              <small>Envia a embed de notificacoes no canal selecionado.</small>
-            </div>
-            <div class="grid-2">
-              <label>
-                <span class="label-row">
-                  Cargo mutado
-                  <span
-                    class="help"
-                    title="Cargo usado para mutar (apenas voz)."
-                    >?</span
-                  >
-                </span>
-                <select name="muted_role_id">
-                  <option value="0" {% if current.muted_role_id == 0 %}selected{% endif %}>
-                    Não definido
-                  </option>
-                  {% for role in roles %}
-                  <option
-                    value="{{ role.id }}"
-                    {% if current.muted_role_id == role.id %}selected{% endif %}
-                  >
-                    {{ role.name }}
-                  </option>
-                  {% endfor %}
-                </select>
-              </label>
-              <label>
-                <span class="label-row">
-                  Cargo castigo
-                  <span
-                    class="help"
-                    title="Cargo usado para castigo (voz e texto)."
-                    >?</span
-                  >
-                </span>
-                <select name="castigo_role_id">
-                  <option value="0" {% if current.castigo_role_id == 0 %}selected{% endif %}>
-                    Não definido
-                  </option>
-                  {% for role in roles %}
-                  <option
-                    value="{{ role.id }}"
-                    {% if current.castigo_role_id == role.id %}selected{% endif %}
-                  >
-                    {{ role.name }}
-                  </option>
-                  {% endfor %}
-                </select>
-              </label>
+            <div class="channel-layout">
+              <div class="channel-card">
+                <h4>Canais base</h4>
+                <div class="grid-2">
+                  <label class="has-help-text">
+                    <span class="label-row">
+                      Categoria de logs
+                      <span
+                        class="help"
+                        title="Categoria onde criar canais de logs."
+                        >?</span
+                      >
+                    </span>
+                    <select name="log_category_id">
+                      <option value="0" {% if current.log_category_id == 0 %}selected{% endif %}>
+                        Auto
+                      </option>
+                      {% for category in categories %}
+                      <option
+                        value="{{ category.id }}"
+                        {% if current.log_category_id == category.id %}selected{% endif %}
+                      >
+                        {{ category.name }}
+                      </option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Canal de comandos
+                      <span
+                        class="help"
+                        title="Restringe comandos a este canal (admins ignoram)."
+                        >?</span
+                      >
+                    </span>
+                    <select name="command_channel_id">
+                      <option
+                        value="0"
+                        {% if current.command_channel_id == 0 %}selected{% endif %}
+                      >
+                        Qualquer canal
+                      </option>
+                      {% for channel in channels %}
+                      <option
+                        value="{{ channel.id }}"
+                        {% if current.command_channel_id == channel.id %}selected{% endif %}
+                      >
+                        # {{ channel.name | replace('|', ' | ') }}
+                      </option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Canal de boas-vindas
+                      <span
+                        class="help"
+                        title="Canal para mensagens de boas-vindas."
+                        >?</span
+                      >
+                    </span>
+                    <select name="welcome_channel_id">
+                      <option
+                        value="0"
+                        {% if current.welcome_channel_id == 0 %}selected{% endif %}
+                      >
+                        Auto
+                      </option>
+                      {% for channel in channels %}
+                      <option
+                        value="{{ channel.id }}"
+                        {% if current.welcome_channel_id == channel.id %}selected{% endif %}
+                      >
+                        # {{ channel.name | replace('|', ' | ') }}
+                      </option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              <div class="channel-card">
+                <h4>Embeds automáticas</h4>
+                <div class="grid-2">
+                  <label>
+                    <span class="label-row">
+                      Canal de regras
+                      <span
+                        class="help"
+                        title="Canal onde a embed de regras será enviada."
+                        >?</span
+                      >
+                    </span>
+                    <select name="rules_channel_id">
+                      <option
+                        value="0"
+                        {% if current.rules_channel_id == 0 %}selected{% endif %}
+                      >
+                        Não definido
+                      </option>
+                      {% for channel in channels %}
+                      <option
+                        value="{{ channel.id }}"
+                        {% if current.rules_channel_id == channel.id %}selected{% endif %}
+                      >
+                        # {{ channel.name | replace('|', ' | ') }}
+                      </option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Canal de booster
+                      <span
+                        class="help"
+                        title="Canal onde a embed de booster será enviada."
+                        >?</span
+                      >
+                    </span>
+                    <select name="booster_channel_id">
+                      <option
+                        value="0"
+                        {% if current.booster_channel_id == 0 %}selected{% endif %}
+                      >
+                        Não definido
+                      </option>
+                      {% for channel in channels %}
+                      <option
+                        value="{{ channel.id }}"
+                        {% if current.booster_channel_id == channel.id %}selected{% endif %}
+                      >
+                        # {{ channel.name | replace('|', ' | ') }}
+                      </option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Canal de influencer
+                      <span
+                        class="help"
+                        title="Canal onde a embed de influencer será enviada."
+                        >?</span
+                      >
+                    </span>
+                    <select name="influencer_channel_id">
+                      <option
+                        value="0"
+                        {% if current.influencer_channel_id == 0 %}selected{% endif %}
+                      >
+                        Não definido
+                      </option>
+                      {% for channel in channels %}
+                      <option
+                        value="{{ channel.id }}"
+                        {% if current.influencer_channel_id == channel.id %}selected{% endif %}
+                      >
+                        # {{ channel.name | replace('|', ' | ') }}
+                      </option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Canal de notificações
+                      <span
+                        class="help"
+                        title="Canal onde a embed de notificações será enviada."
+                        >?</span
+                      >
+                    </span>
+                    <select name="notifications_channel_id">
+                      <option
+                        value="0"
+                        {% if current.notifications_channel_id == 0 %}selected{% endif %}
+                      >
+                        Não definido
+                      </option>
+                      {% for channel in channels %}
+                      <option
+                        value="{{ channel.id }}"
+                        {% if current.notifications_channel_id == channel.id %}selected{% endif %}
+                      >
+                        # {{ channel.name | replace('|', ' | ') }}
+                      </option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                </div>
+                <div class="channel-actions-grid">
+                  <div class="channel-action-item">
+                    <button type="submit" name="send_rules" value="1" class="btn ghost">
+                      Enviar regras
+                    </button>
+                    <small>Dispara a embed de regras no canal selecionado.</small>
+                  </div>
+                  <div class="channel-action-item">
+                    <button type="submit" name="send_booster" value="1" class="btn ghost">
+                      Enviar booster
+                    </button>
+                    <small>Dispara a embed de booster no canal selecionado.</small>
+                  </div>
+                  <div class="channel-action-item">
+                    <button type="submit" name="send_influencer" value="1" class="btn ghost">
+                      Enviar influencer
+                    </button>
+                    <small>Dispara a embed de influencer no canal selecionado.</small>
+                  </div>
+                  <div class="channel-action-item">
+                    <button type="submit" name="send_notifications" value="1" class="btn ghost">
+                      Enviar notificações
+                    </button>
+                    <small>Dispara a embed de notificações no canal selecionado.</small>
+                  </div>
+                </div>
+              </div>
+
+              <div class="channel-card">
+                <h4>Cargos de punição</h4>
+                <div class="grid-2">
+                  <label>
+                    <span class="label-row">
+                      Cargo mutado
+                      <span
+                        class="help"
+                        title="Cargo usado para mutar (apenas voz)."
+                        >?</span
+                      >
+                    </span>
+                    <select name="muted_role_id">
+                      <option value="0" {% if current.muted_role_id == 0 %}selected{% endif %}>
+                        Não definido
+                      </option>
+                      {% for role in roles %}
+                      <option
+                        value="{{ role.id }}"
+                        {% if current.muted_role_id == role.id %}selected{% endif %}
+                      >
+                        {{ role.name }}
+                      </option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Cargo castigo
+                      <span
+                        class="help"
+                        title="Cargo usado para castigo (voz e texto)."
+                        >?</span
+                      >
+                    </span>
+                    <select name="castigo_role_id">
+                      <option value="0" {% if current.castigo_role_id == 0 %}selected{% endif %}>
+                        Não definido
+                      </option>
+                      {% for role in roles %}
+                      <option
+                        value="{{ role.id }}"
+                        {% if current.castigo_role_id == role.id %}selected{% endif %}
+                      >
+                        {{ role.name }}
+                      </option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -756,8 +779,569 @@
             </div>
           </div>
 
+          <div class="form-section section-block" id="sec-seguranca" data-section="sec-seguranca">
+            <h3>Segurança</h3>
+            <div class="stack">
+              <div class="subcard">
+                <h4>Estabilidade</h4>
+                <div class="checks security-block">
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      name="anti_crash_enabled"
+                      {%
+                      if
+                      current.anti_crash_enabled
+                      %}checked{%
+                      endif
+                      %}
+                    />
+                    <span>Anti-crash ativado</span>
+                    <span
+                      class="help"
+                      title="Evita erros fatais e ativa proteções internas."
+                      >?</span
+                    >
+                  </label>
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      name="anti_crash_log"
+                      {%
+                      if
+                      current.anti_crash_log
+                      %}checked{%
+                      endif
+                      %}
+                    />
+                    <span>Registrar erros</span>
+                    <span class="help" title="Registra falhas no canal de logs."
+                      >?</span
+                    >
+                  </label>
+                </div>
+              </div>
+
+              <div class="subcard">
+                <h4>Proteção contra exclusão em massa de cargos</h4>
+                <div class="checks security-block">
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      name="anti_role_delete_enabled"
+                      {%
+                      if
+                      current.anti_role_delete_enabled
+                      %}checked{%
+                      endif
+                      %}
+                    />
+                    <span>Ativar proteção</span>
+                    <span
+                      class="help"
+                      title="Monitora exclusões de cargos e pune ao atingir o limite."
+                      >?</span
+                    >
+                  </label>
+                </div>
+                <div class="grid-4 security-block">
+                  <label>
+                    <span class="label-row">
+                      Limite de ação
+                      <span class="help" title="Quantidade permitida na janela."
+                        >?</span
+                      >
+                    </span>
+                    <input
+                      type="number"
+                      name="anti_role_delete_limit"
+                      min="1"
+                      max="50"
+                      value="{{ current.anti_role_delete_limit or 3 }}"
+                    />
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Tempo (minutos)
+                      <span class="help" title="Janela para contagem das ações."
+                        >?</span
+                      >
+                    </span>
+                    <input
+                      type="number"
+                      name="anti_role_delete_window_minutes"
+                      min="1"
+                      max="120"
+                      value="{{ current.anti_role_delete_window_minutes or 1 }}"
+                    />
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Canal de logs
+                      <span class="help" title="Canal para registrar eventos."
+                        >?</span
+                      >
+                    </span>
+                    <select name="anti_role_delete_log_channel_id">
+                      <option
+                        value="0"
+                        {% if (current.anti_role_delete_log_channel_id or 0) == 0 %}selected{% endif %}
+                      >
+                        Padrão de logs
+                      </option>
+                      {% for channel in channels %}
+                      <option
+                        value="{{ channel.id }}"
+                        {% if (current.anti_role_delete_log_channel_id or 0) == channel.id %}selected{% endif %}
+                      >
+                        # {{ channel.name | replace('|', ' | ') }}
+                      </option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Punição
+                      <span class="help" title="Ação aplicada ao atingir o limite."
+                        >?</span
+                      >
+                    </span>
+                    {% set anti_role_action = current.anti_role_delete_action or 'remove_roles' %}
+                    <select name="anti_role_delete_action">
+                      <option value="remove_roles" {% if anti_role_action == 'remove_roles' %}selected{% endif %}>Remover todos os cargos</option>
+                      <option value="timeout" {% if anti_role_action == 'timeout' %}selected{% endif %}>Timeout</option>
+                      <option value="kick" {% if anti_role_action == 'kick' %}selected{% endif %}>Expulsar</option>
+                      <option value="ban" {% if anti_role_action == 'ban' %}selected{% endif %}>Banir</option>
+                      <option value="none" {% if anti_role_action == 'none' %}selected{% endif %}>Apenas registrar</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              <div class="subcard">
+                <h4>Proteção contra kick em massa</h4>
+                <div class="checks security-block">
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      name="anti_kick_enabled"
+                      {%
+                      if
+                      current.anti_kick_enabled
+                      %}checked{%
+                      endif
+                      %}
+                    />
+                    <span>Ativar proteção</span>
+                    <span
+                      class="help"
+                      title="Monitora kicks e pune ao atingir o limite."
+                      >?</span
+                    >
+                  </label>
+                </div>
+                <div class="grid-4 security-block">
+                  <label>
+                    <span class="label-row">
+                      Limite de ação
+                      <span class="help" title="Quantidade permitida na janela."
+                        >?</span
+                      >
+                    </span>
+                    <input
+                      type="number"
+                      name="anti_kick_limit"
+                      min="1"
+                      max="50"
+                      value="{{ current.anti_kick_limit or 3 }}"
+                    />
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Tempo (minutos)
+                      <span class="help" title="Janela para contagem das ações."
+                        >?</span
+                      >
+                    </span>
+                    <input
+                      type="number"
+                      name="anti_kick_window_minutes"
+                      min="1"
+                      max="120"
+                      value="{{ current.anti_kick_window_minutes or 1 }}"
+                    />
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Canal de logs
+                      <span class="help" title="Canal para registrar eventos."
+                        >?</span
+                      >
+                    </span>
+                    <select name="anti_kick_log_channel_id">
+                      <option
+                        value="0"
+                        {% if (current.anti_kick_log_channel_id or 0) == 0 %}selected{% endif %}
+                      >
+                        Padrão de logs
+                      </option>
+                      {% for channel in channels %}
+                      <option
+                        value="{{ channel.id }}"
+                        {% if (current.anti_kick_log_channel_id or 0) == channel.id %}selected{% endif %}
+                      >
+                        # {{ channel.name | replace('|', ' | ') }}
+                      </option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Punição
+                      <span class="help" title="Ação aplicada ao atingir o limite."
+                        >?</span
+                      >
+                    </span>
+                    {% set anti_kick_action = current.anti_kick_action or 'remove_roles' %}
+                    <select name="anti_kick_action">
+                      <option value="remove_roles" {% if anti_kick_action == 'remove_roles' %}selected{% endif %}>Remover todos os cargos</option>
+                      <option value="timeout" {% if anti_kick_action == 'timeout' %}selected{% endif %}>Timeout</option>
+                      <option value="kick" {% if anti_kick_action == 'kick' %}selected{% endif %}>Expulsar</option>
+                      <option value="ban" {% if anti_kick_action == 'ban' %}selected{% endif %}>Banir</option>
+                      <option value="none" {% if anti_kick_action == 'none' %}selected{% endif %}>Apenas registrar</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              <div class="subcard">
+                <h4>Proteção contra ban em massa</h4>
+                <div class="checks security-block">
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      name="anti_ban_enabled"
+                      {%
+                      if
+                      current.anti_ban_enabled
+                      %}checked{%
+                      endif
+                      %}
+                    />
+                    <span>Ativar proteção</span>
+                    <span
+                      class="help"
+                      title="Monitora bans e pune ao atingir o limite."
+                      >?</span
+                    >
+                  </label>
+                </div>
+                <div class="grid-4 security-block">
+                  <label>
+                    <span class="label-row">
+                      Limite de ação
+                      <span class="help" title="Quantidade permitida na janela."
+                        >?</span
+                      >
+                    </span>
+                    <input
+                      type="number"
+                      name="anti_ban_limit"
+                      min="1"
+                      max="50"
+                      value="{{ current.anti_ban_limit or 3 }}"
+                    />
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Tempo (minutos)
+                      <span class="help" title="Janela para contagem das ações."
+                        >?</span
+                      >
+                    </span>
+                    <input
+                      type="number"
+                      name="anti_ban_window_minutes"
+                      min="1"
+                      max="120"
+                      value="{{ current.anti_ban_window_minutes or 1 }}"
+                    />
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Canal de logs
+                      <span class="help" title="Canal para registrar eventos."
+                        >?</span
+                      >
+                    </span>
+                    <select name="anti_ban_log_channel_id">
+                      <option
+                        value="0"
+                        {% if (current.anti_ban_log_channel_id or 0) == 0 %}selected{% endif %}
+                      >
+                        Padrão de logs
+                      </option>
+                      {% for channel in channels %}
+                      <option
+                        value="{{ channel.id }}"
+                        {% if (current.anti_ban_log_channel_id or 0) == channel.id %}selected{% endif %}
+                      >
+                        # {{ channel.name | replace('|', ' | ') }}
+                      </option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Punição
+                      <span class="help" title="Ação aplicada ao atingir o limite."
+                        >?</span
+                      >
+                    </span>
+                    {% set anti_ban_action = current.anti_ban_action or 'remove_roles' %}
+                    <select name="anti_ban_action">
+                      <option value="remove_roles" {% if anti_ban_action == 'remove_roles' %}selected{% endif %}>Remover todos os cargos</option>
+                      <option value="timeout" {% if anti_ban_action == 'timeout' %}selected{% endif %}>Timeout</option>
+                      <option value="kick" {% if anti_ban_action == 'kick' %}selected{% endif %}>Expulsar</option>
+                      <option value="ban" {% if anti_ban_action == 'ban' %}selected{% endif %}>Banir</option>
+                      <option value="none" {% if anti_ban_action == 'none' %}selected{% endif %}>Apenas registrar</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              <div class="subcard">
+                <h4>Proteção contra exclusão em massa de canais</h4>
+                <div class="checks security-block">
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      name="anti_channel_delete_enabled"
+                      {%
+                      if
+                      current.anti_channel_delete_enabled
+                      %}checked{%
+                      endif
+                      %}
+                    />
+                    <span>Ativar proteção</span>
+                    <span
+                      class="help"
+                      title="Monitora exclusões de canais e pune ao atingir o limite."
+                      >?</span
+                    >
+                  </label>
+                </div>
+                <div class="grid-4 security-block">
+                  <label>
+                    <span class="label-row">
+                      Limite de ação
+                      <span class="help" title="Quantidade permitida na janela."
+                        >?</span
+                      >
+                    </span>
+                    <input
+                      type="number"
+                      name="anti_channel_delete_limit"
+                      min="1"
+                      max="50"
+                      value="{{ current.anti_channel_delete_limit or 3 }}"
+                    />
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Tempo (minutos)
+                      <span class="help" title="Janela para contagem das ações."
+                        >?</span
+                      >
+                    </span>
+                    <input
+                      type="number"
+                      name="anti_channel_delete_window_minutes"
+                      min="1"
+                      max="120"
+                      value="{{ current.anti_channel_delete_window_minutes or 1 }}"
+                    />
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Canal de logs
+                      <span class="help" title="Canal para registrar eventos."
+                        >?</span
+                      >
+                    </span>
+                    <select name="anti_channel_delete_log_channel_id">
+                      <option
+                        value="0"
+                        {% if (current.anti_channel_delete_log_channel_id or 0) == 0 %}selected{% endif %}
+                      >
+                        Padrão de logs
+                      </option>
+                      {% for channel in channels %}
+                      <option
+                        value="{{ channel.id }}"
+                        {% if (current.anti_channel_delete_log_channel_id or 0) == channel.id %}selected{% endif %}
+                      >
+                        # {{ channel.name | replace('|', ' | ') }}
+                      </option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Punição
+                      <span class="help" title="Ação aplicada ao atingir o limite."
+                        >?</span
+                      >
+                    </span>
+                    {% set anti_channel_delete_action = current.anti_channel_delete_action or 'remove_roles' %}
+                    <select name="anti_channel_delete_action">
+                      <option value="remove_roles" {% if anti_channel_delete_action == 'remove_roles' %}selected{% endif %}>Remover todos os cargos</option>
+                      <option value="timeout" {% if anti_channel_delete_action == 'timeout' %}selected{% endif %}>Timeout</option>
+                      <option value="kick" {% if anti_channel_delete_action == 'kick' %}selected{% endif %}>Expulsar</option>
+                      <option value="ban" {% if anti_channel_delete_action == 'ban' %}selected{% endif %}>Banir</option>
+                      <option value="none" {% if anti_channel_delete_action == 'none' %}selected{% endif %}>Apenas registrar</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              <div class="subcard">
+                <h4>Anti-spam e contas novas</h4>
+                <div class="grid-4 security-block">
+                  <label>
+                    <span class="label-row">
+                      Limite anti-spam (mensagens)
+                      <span class="help" title="Quantidade máxima de mensagens na janela."
+                        >?</span
+                      >
+                    </span>
+                    <input
+                      type="number"
+                      name="anti_spam_message_limit"
+                      min="2"
+                      max="50"
+                      value="{{ current.anti_spam_message_limit }}"
+                    />
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Janela anti-spam (seg)
+                      <span class="help" title="Intervalo em segundos para contagem."
+                        >?</span
+                      >
+                    </span>
+                    <input
+                      type="number"
+                      name="anti_spam_window_seconds"
+                      min="2"
+                      max="120"
+                      value="{{ current.anti_spam_window_seconds }}"
+                    />
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Bloqueio do chat (min)
+                      <span class="help" title="Timeout aplicado após spam (0 desativa)."
+                        >?</span
+                      >
+                    </span>
+                    <input
+                      type="number"
+                      name="anti_spam_timeout_minutes"
+                      min="0"
+                      max="1440"
+                      value="{{ current.anti_spam_timeout_minutes }}"
+                    />
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Idade mínima da conta (dias)
+                      <span class="help" title="Bloqueia contas abaixo da idade mínima."
+                        >?</span
+                      >
+                    </span>
+                    <input
+                      type="number"
+                      name="min_account_age_days"
+                      min="0"
+                      max="3650"
+                      value="{{ current.min_account_age_days }}"
+                    />
+                  </label>
+                </div>
+                <div class="checks security-block">
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      name="anti_spam_enabled"
+                      {%
+                      if
+                      current.anti_spam_enabled
+                      %}checked{%
+                      endif
+                      %}
+                    />
+                    <span>Anti-spam ativado</span>
+                    <span class="help" title="Detecta flood de mensagens."
+                      >?</span
+                    >
+                  </label>
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      name="anti_spam_delete_messages"
+                      {%
+                      if
+                      current.anti_spam_delete_messages
+                      %}checked{%
+                      endif
+                      %}
+                    />
+                    <span>Apagar mensagens</span>
+                    <span class="help" title="Remove mensagens detectadas como spam."
+                      >?</span
+                    >
+                  </label>
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      name="anti_spam_log"
+                      {%
+                      if
+                      current.anti_spam_log
+                      %}checked{%
+                      endif
+                      %}
+                    />
+                    <span>Registrar spam</span>
+                    <span class="help" title="Registra eventos de spam no log."
+                      >?</span
+                    >
+                  </label>
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      name="min_account_age_enabled"
+                      {%
+                      if
+                      current.min_account_age_enabled
+                      %}checked{%
+                      endif
+                      %}
+                    />
+                    <span>Bloquear contas novas</span>
+                    <span class="help" title="Impede entrada de contas muito novas."
+                      >?</span
+                    >
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div class="form-section section-block" id="sec-avancado" data-section="sec-avancado">
-            <h3>Avan?ado</h3>
+            <h3>Avançado</h3>
             <div class="stack">
               <div class="subcard">
                 <h4>Auditoria e convites</h4>
@@ -941,186 +1525,6 @@
                       max="30"
                       value="{{ current.clear_purge_batch_delay_seconds }}"
                     />
-                  </label>
-                </div>
-              </div>
-
-              <div class="subcard">
-                <h4>Segurança</h4>
-                <div class="checks security-block">
-                  <label class="check">
-                    <input
-                      type="checkbox"
-                      name="anti_crash_enabled"
-                      {%
-                      if
-                      current.anti_crash_enabled
-                      %}checked{%
-                      endif
-                      %}
-                    />
-                    <span>Anti-crash ativado</span>
-                    <span
-                      class="help"
-                      title="Evita erros fatais e registra falhas."
-                      >?</span
-                    >
-                  </label>
-                  <label class="check">
-                    <input
-                      type="checkbox"
-                      name="anti_crash_log"
-                      {%
-                      if
-                      current.anti_crash_log
-                      %}checked{%
-                      endif
-                      %}
-                    />
-                    <span>Registrar erros</span>
-                    <span class="help" title="Registra falhas no canal de logs."
-                      >?</span
-                    >
-                  </label>
-                  <label class="check">
-                    <input
-                      type="checkbox"
-                      name="min_account_age_enabled"
-                      {%
-                      if
-                      current.min_account_age_enabled
-                      %}checked{%
-                      endif
-                      %}
-                    />
-                    <span>Bloquear contas novas</span>
-                    <span
-                      class="help"
-                      title="Remove contas abaixo da idade mínima."
-                      >?</span
-                    >
-                  </label>
-                </div>
-                <div class="grid-3 security-block">
-                  <label>
-                    <span class="label-row">
-                      Limite anti-spam (mensagens)
-                      <span
-                        class="help"
-                        title="Quantidade máxima de mensagens na janela."
-                        >?</span
-                      >
-                    </span>
-                    <input
-                      type="number"
-                      name="anti_spam_message_limit"
-                      min="2"
-                      max="50"
-                      value="{{ current.anti_spam_message_limit }}"
-                    />
-                  </label>
-                  <label>
-                    <span class="label-row">
-                      Janela anti-spam (seg)
-                      <span
-                        class="help"
-                        title="Intervalo em segundos para contar mensagens."
-                        >?</span
-                      >
-                    </span>
-                    <input
-                      type="number"
-                      name="anti_spam_window_seconds"
-                      min="2"
-                      max="120"
-                      value="{{ current.anti_spam_window_seconds }}"
-                    />
-                  </label>
-                  <label>
-                    <span class="label-row">
-                      Bloqueio do chat (min)
-                      <span
-                        class="help"
-                        title="Tempo sem enviar mensagens ao detectar spam (0 desativa)."
-                        >?</span
-                      >
-                    </span>
-                    <input
-                      type="number"
-                      name="anti_spam_timeout_minutes"
-                      min="0"
-                      max="1440"
-                      value="{{ current.anti_spam_timeout_minutes }}"
-                    />
-                  </label>
-                  <label>
-                    <span class="label-row">
-                      Idade mínima da conta (dias)
-                      <span
-                        class="help"
-                        title="Bloqueia entrada se a conta for mais nova que este valor."
-                        >?</span
-                      >
-                    </span>
-                    <input
-                      type="number"
-                      name="min_account_age_days"
-                      min="0"
-                      max="3650"
-                      value="{{ current.min_account_age_days }}"
-                    />
-                  </label>
-                </div>
-                <div class="checks security-block">
-                  <label class="check">
-                    <input
-                      type="checkbox"
-                      name="anti_spam_enabled"
-                      {%
-                      if
-                      current.anti_spam_enabled
-                      %}checked{%
-                      endif
-                      %}
-                    />
-                    <span>Anti-spam ativado</span>
-                    <span class="help" title="Detecta flood de mensagens."
-                      >?</span
-                    >
-                  </label>
-                  <label class="check">
-                    <input
-                      type="checkbox"
-                      name="anti_spam_delete_messages"
-                      {%
-                      if
-                      current.anti_spam_delete_messages
-                      %}checked{%
-                      endif
-                      %}
-                    />
-                    <span>Apagar mensagens</span>
-                    <span
-                      class="help"
-                      title="Remove mensagens detectadas como spam."
-                      >?</span
-                    >
-                  </label>
-                  <label class="check">
-                    <input
-                      type="checkbox"
-                      name="anti_spam_log"
-                      {%
-                      if
-                      current.anti_spam_log
-                      %}checked{%
-                      endif
-                      %}
-                    />
-                    <span>Registrar spam</span>
-                    <span class="help" title="Registra o evento de spam no log."
-                      >?</span
-                    >
                   </label>
                 </div>
               </div>
@@ -1383,57 +1787,6 @@
                   </label>
                 </div>
 
-                <div class="emoji-block">
-                  <div class="label-row">
-                    Emojis de reação
-                    <span
-                      class="help"
-                      title="Selecione os emojis para reação automática."
-                      >?</span
-                    >
-                  </div>
-                  {% if emoji_reaction_catalog and emoji_reaction_catalog|length
-                  %}
-                  <div class="emoji-grid emoji-select-grid">
-                    {% for emoji in emoji_reaction_catalog %}
-                    <label
-                      class="emoji-card emoji-option"
-                      data-emoji-name="{{ emoji.name | lower }}"
-                      title="{{ emoji.name }} ({{ emoji.id }})"
-                    >
-                      <input
-                        type="checkbox"
-                        name="insta_reaction_emoji_ids"
-                        value="{{ emoji.id }}"
-                        {%
-                        if
-                        emoji.id
-                        in
-                        (current.insta_reaction_emoji_ids
-                        or
-                        [])
-                        %}checked{%
-                        endif
-                        %}
-                      />
-                      <img
-                        src="{{ emoji.url }}"
-                        alt="{{ emoji.name }}"
-                        loading="lazy"
-                      />
-                      <div class="emoji-meta">
-                        <span class="emoji-name">{{ emoji.name }}</span>
-                        <span class="emoji-id">{{ emoji.id }}</span>
-                      </div>
-                    </label>
-                    {% endfor %}
-                  </div>
-                  {% else %}
-                  <div class="emoji-empty">
-                    Nenhum emoji customizado neste servidor.
-                  </div>
-                  {% endif %}
-                </div>
               </div>
 
               <div class="subcard">
@@ -1518,22 +1871,94 @@
                     >
                   </label>
                 </div>
-                <label>
+                <label class="member-topic-map">
                   <span class="label-row">
-                    Mapa de emojis (0=emoji_id)
+                    Mapa de emojis (0-9)
                     <span class="help" title="Formato: 0=emoji_id, 1=emoji_id."
                       >?</span
                     >
                   </span>
-                  <textarea
-                    name="member_topic_digit_emoji_ids"
-                    rows="4"
-                    class="emoji-map"
-                    data-autogrow="true"
-                  >
-{% for digit, emoji_id in (current.member_topic_digit_emoji_ids or {}).items() %}{{ digit }}={{ emoji_id }}{% if not loop.last %}{{ "\n" }}{% endif %}{% endfor %}</textarea
-                  >
-                  <small>Exemplo: 0=123, 1=456</small>
+                  <div class="digit-emoji-grid">
+                    {% for digit in range(10) %}
+                    {% set selected_id = (current.member_topic_digit_emoji_ids or {}).get(digit|string, "") %}
+                    {% set d = namespace(found=false, selected_name="", selected_url="") %}
+                    {% for emoji in emoji_catalog %}
+                      {% if selected_id and (selected_id|string) == (emoji.id|string) %}
+                        {% set d.found = true %}
+                        {% set d.selected_name = emoji.name %}
+                        {% set d.selected_url = emoji.url %}
+                      {% endif %}
+                    {% endfor %}
+                    <div class="digit-emoji-card">
+                      <span class="digit-badge">{{ digit }}</span>
+                      <div class="emoji-select" data-name="member_topic_digit_emoji_{{ digit }}">
+                        <input
+                          type="hidden"
+                          name="member_topic_digit_emoji_{{ digit }}"
+                          value="{{ selected_id }}"
+                        />
+                        <button
+                          type="button"
+                          class="emoji-select-trigger"
+                          aria-haspopup="listbox"
+                          aria-expanded="false"
+                        >
+                          <span class="emoji-select-label{% if not selected_id %} muted{% endif %}">
+                            {% if selected_id and d.found %}
+                            <img
+                              src="{{ d.selected_url }}"
+                              alt="{{ d.selected_name }}"
+                              loading="lazy"
+                              width="20"
+                              height="20"
+                            />
+                            <span class="emoji-divider">|</span>
+                            <span class="emoji-title">{{ d.selected_name }}</span>
+                            {% elif selected_id %}
+                            ID: {{ selected_id }}
+                            {% else %}
+                            Nenhum
+                            {% endif %}
+                          </span>
+                          <span class="emoji-select-caret">v</span>
+                        </button>
+                        <div class="emoji-select-menu" role="listbox">
+                          <button
+                            type="button"
+                            class="emoji-option"
+                            data-value=""
+                            data-label="Nenhum"
+                          >
+                            <span class="emoji-option-label">Nenhum</span>
+                          </button>
+                          {% for emoji in emoji_catalog %}
+                          <button
+                            type="button"
+                            class="emoji-option"
+                            data-value="{{ emoji.id }}"
+                            data-name="{{ emoji.name }}"
+                            data-url="{{ emoji.url }}"
+                          >
+                            <img
+                              src="{{ emoji.url }}"
+                              alt="{{ emoji.name }}"
+                              loading="lazy"
+                              width="20"
+                              height="20"
+                            />
+                            <span class="emoji-divider">|</span>
+                            <span class="emoji-option-label">{{ emoji.name }}</span>
+                          </button>
+                          {% endfor %}
+                        </div>
+                      </div>
+                    </div>
+                    {% endfor %}
+                  </div>
+                  <div class="map-hints">
+                    <small>Escolha um emoji para cada número.</small>
+                    <span class="map-chip">Vazio = sem emoji</span>
+                  </div>
                 </label>
               </div>
             </div>
@@ -1838,6 +2263,7 @@
           }
         });
       });
+
     </script>
 
     <script>

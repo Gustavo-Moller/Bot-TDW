@@ -1565,6 +1565,30 @@ async def guild_config_update(request: Request, guild_id: int):
         errors,
     )
     category_fields = _parse_category_fields(guild, form, ["log_category_id"], errors)
+    anti_role_delete_log_channel_id = _parse_channel_field(
+        guild,
+        form,
+        "anti_role_delete_log_channel_id",
+        errors,
+    )
+    anti_kick_log_channel_id = _parse_channel_field(
+        guild,
+        form,
+        "anti_kick_log_channel_id",
+        errors,
+    )
+    anti_ban_log_channel_id = _parse_channel_field(
+        guild,
+        form,
+        "anti_ban_log_channel_id",
+        errors,
+    )
+    anti_channel_delete_log_channel_id = _parse_channel_field(
+        guild,
+        form,
+        "anti_channel_delete_log_channel_id",
+        errors,
+    )
     int_fields = _parse_int_fields(
         form,
         [
@@ -1588,6 +1612,14 @@ async def guild_config_update(request: Request, guild_id: int):
             ("anti_spam_message_limit", 2, 50),
             ("anti_spam_window_seconds", 2, 120),
             ("anti_spam_timeout_minutes", 0, 1440),
+            ("anti_role_delete_limit", 1, 50),
+            ("anti_role_delete_window_minutes", 1, 120),
+            ("anti_kick_limit", 1, 50),
+            ("anti_kick_window_minutes", 1, 120),
+            ("anti_ban_limit", 1, 50),
+            ("anti_ban_window_minutes", 1, 120),
+            ("anti_channel_delete_limit", 1, 50),
+            ("anti_channel_delete_window_minutes", 1, 120),
             ("min_account_age_days", 0, 3650),
             ("xp_message_points", 0, 1000),
             ("xp_message_batch_size", 1, 1000),
@@ -1604,17 +1636,54 @@ async def guild_config_update(request: Request, guild_id: int):
         ],
         errors,
     )
-    member_topic_digit_emoji_ids, err = parse_digit_emoji_map(
-        form.get("member_topic_digit_emoji_ids")
-    )
-    if err:
-        errors.append(f"member_topic_digit_emoji_ids: {err}")
+    member_topic_digit_emoji_ids = {}
+    has_digit_select_fields = False
+    for digit in range(10):
+        field_name = f"member_topic_digit_emoji_{digit}"
+        raw_value = form.get(field_name)
+        if raw_value is None:
+            continue
+        has_digit_select_fields = True
+        value = str(raw_value).strip()
+        if not value:
+            continue
+        if not value.isdigit():
+            errors.append(f"{field_name}: valor invalido")
+            continue
+        emoji_id = int(value)
+        if emoji_id not in guild_emoji_ids:
+            errors.append(f"{field_name}: emoji nao encontrado neste servidor")
+            continue
+        member_topic_digit_emoji_ids[str(digit)] = str(emoji_id)
+
+    if not has_digit_select_fields:
+        member_topic_digit_emoji_ids, err = parse_digit_emoji_map(
+            form.get("member_topic_digit_emoji_ids")
+        )
+        if err:
+            errors.append(f"member_topic_digit_emoji_ids: {err}")
 
     anti_spam_enabled = bool(form.get("anti_spam_enabled"))
     anti_spam_delete_messages = bool(form.get("anti_spam_delete_messages"))
     anti_spam_log = bool(form.get("anti_spam_log"))
     anti_crash_enabled = bool(form.get("anti_crash_enabled"))
     anti_crash_log = bool(form.get("anti_crash_log"))
+    anti_role_delete_enabled = bool(form.get("anti_role_delete_enabled"))
+    anti_kick_enabled = bool(form.get("anti_kick_enabled"))
+    anti_ban_enabled = bool(form.get("anti_ban_enabled"))
+    anti_channel_delete_enabled = bool(form.get("anti_channel_delete_enabled"))
+    anti_role_delete_action = str(form.get("anti_role_delete_action") or "").strip().lower()
+    if anti_role_delete_action not in {"none", "remove_roles", "kick", "ban", "timeout"}:
+        anti_role_delete_action = "remove_roles"
+    anti_kick_action = str(form.get("anti_kick_action") or "").strip().lower()
+    if anti_kick_action not in {"none", "remove_roles", "kick", "ban", "timeout"}:
+        anti_kick_action = "remove_roles"
+    anti_ban_action = str(form.get("anti_ban_action") or "").strip().lower()
+    if anti_ban_action not in {"none", "remove_roles", "kick", "ban", "timeout"}:
+        anti_ban_action = "remove_roles"
+    anti_channel_delete_action = str(form.get("anti_channel_delete_action") or "").strip().lower()
+    if anti_channel_delete_action not in {"none", "remove_roles", "kick", "ban", "timeout"}:
+        anti_channel_delete_action = "remove_roles"
     min_account_age_enabled = bool(form.get("min_account_age_enabled"))
     voice_chat_cleanup_enabled = bool(form.get("voice_chat_cleanup_enabled"))
     voice_chat_cleanup_time, err = parse_time_hhmm(
@@ -1638,10 +1707,16 @@ async def guild_config_update(request: Request, guild_id: int):
     admin_user_ids = parse_csv_ids(form.get("admin_user_ids"))
     admin_role_ids = parse_valid_role_ids(guild, form.getlist("admin_role_ids"))
 
-    insta_reaction_emoji_ids = parse_emoji_ids(
-        form.getlist("insta_reaction_emoji_ids"),
-        guild_emoji_ids,
-    )
+    if "insta_reaction_emoji_ids" in form:
+        insta_reaction_emoji_ids = parse_emoji_ids(
+            form.getlist("insta_reaction_emoji_ids"),
+            guild_emoji_ids,
+        )
+    else:
+        # Keep current settings when the emoji picker section is hidden in the UI.
+        insta_reaction_emoji_ids = list(
+            getattr(config_obj, "insta_reaction_emoji_ids", []) or []
+        )
 
     enabled_modules = parse_enabled_modules(form.getlist("enabled_modules"), ALLOWED_MODULES)
 
@@ -1660,6 +1735,10 @@ async def guild_config_update(request: Request, guild_id: int):
         **category_fields,
         **int_fields,
         **float_fields,
+        "anti_role_delete_log_channel_id": anti_role_delete_log_channel_id,
+        "anti_kick_log_channel_id": anti_kick_log_channel_id,
+        "anti_ban_log_channel_id": anti_ban_log_channel_id,
+        "anti_channel_delete_log_channel_id": anti_channel_delete_log_channel_id,
         "admin_user_ids": admin_user_ids,
         "admin_role_ids": admin_role_ids,
         "enabled_modules": enabled_modules,
@@ -1676,6 +1755,14 @@ async def guild_config_update(request: Request, guild_id: int):
         "anti_spam_log": anti_spam_log,
         "anti_crash_enabled": anti_crash_enabled,
         "anti_crash_log": anti_crash_log,
+        "anti_role_delete_enabled": anti_role_delete_enabled,
+        "anti_kick_enabled": anti_kick_enabled,
+        "anti_ban_enabled": anti_ban_enabled,
+        "anti_channel_delete_enabled": anti_channel_delete_enabled,
+        "anti_role_delete_action": anti_role_delete_action,
+        "anti_kick_action": anti_kick_action,
+        "anti_ban_action": anti_ban_action,
+        "anti_channel_delete_action": anti_channel_delete_action,
         "min_account_age_enabled": min_account_age_enabled,
         "voice_chat_cleanup_enabled": voice_chat_cleanup_enabled,
         "voice_chat_cleanup_time": voice_chat_cleanup_time,

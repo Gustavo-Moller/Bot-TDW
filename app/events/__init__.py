@@ -5,3 +5,4 @@ from . import members  # noqa: F401
 from . import messages  # noqa: F401
 from . import voice  # noqa: F401
 from . import errors  # noqa: F401
+from . import role_protection  # noqa: F401

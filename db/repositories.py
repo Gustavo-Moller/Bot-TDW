@@ -14,6 +14,7 @@ from db.config_utils import (
     _deserialize_json_list,
     _normalize_command_role_ids,
     _normalize_command_names,
+    _normalize_role_delete_action,
     _normalize_digit_emoji_ids,
     _normalize_hhmm,
     _normalize_ids,
@@ -113,6 +114,82 @@ def init_guild_config_table() -> None:
         ("anti_spam_log", "INTEGER NOT NULL", config.DEFAULT_ANTI_SPAM_LOG),
         ("anti_crash_enabled", "INTEGER NOT NULL", config.DEFAULT_ANTI_CRASH_ENABLED),
         ("anti_crash_log", "INTEGER NOT NULL", config.DEFAULT_ANTI_CRASH_LOG),
+        (
+            "anti_role_delete_enabled",
+            "INTEGER NOT NULL",
+            config.DEFAULT_ANTI_ROLE_DELETE_ENABLED,
+        ),
+        (
+            "anti_role_delete_limit",
+            "INTEGER NOT NULL",
+            config.DEFAULT_ANTI_ROLE_DELETE_LIMIT,
+        ),
+        (
+            "anti_role_delete_window_minutes",
+            "INTEGER NOT NULL",
+            config.DEFAULT_ANTI_ROLE_DELETE_WINDOW_MINUTES,
+        ),
+        (
+            "anti_role_delete_log_channel_id",
+            "INTEGER NOT NULL",
+            config.DEFAULT_ANTI_ROLE_DELETE_LOG_CHANNEL_ID,
+        ),
+        (
+            "anti_role_delete_action",
+            "TEXT NOT NULL",
+            config.DEFAULT_ANTI_ROLE_DELETE_ACTION,
+        ),
+        ("anti_kick_enabled", "INTEGER NOT NULL", config.DEFAULT_ANTI_KICK_ENABLED),
+        ("anti_kick_limit", "INTEGER NOT NULL", config.DEFAULT_ANTI_KICK_LIMIT),
+        (
+            "anti_kick_window_minutes",
+            "INTEGER NOT NULL",
+            config.DEFAULT_ANTI_KICK_WINDOW_MINUTES,
+        ),
+        (
+            "anti_kick_log_channel_id",
+            "INTEGER NOT NULL",
+            config.DEFAULT_ANTI_KICK_LOG_CHANNEL_ID,
+        ),
+        ("anti_kick_action", "TEXT NOT NULL", config.DEFAULT_ANTI_KICK_ACTION),
+        ("anti_ban_enabled", "INTEGER NOT NULL", config.DEFAULT_ANTI_BAN_ENABLED),
+        ("anti_ban_limit", "INTEGER NOT NULL", config.DEFAULT_ANTI_BAN_LIMIT),
+        (
+            "anti_ban_window_minutes",
+            "INTEGER NOT NULL",
+            config.DEFAULT_ANTI_BAN_WINDOW_MINUTES,
+        ),
+        (
+            "anti_ban_log_channel_id",
+            "INTEGER NOT NULL",
+            config.DEFAULT_ANTI_BAN_LOG_CHANNEL_ID,
+        ),
+        ("anti_ban_action", "TEXT NOT NULL", config.DEFAULT_ANTI_BAN_ACTION),
+        (
+            "anti_channel_delete_enabled",
+            "INTEGER NOT NULL",
+            config.DEFAULT_ANTI_CHANNEL_DELETE_ENABLED,
+        ),
+        (
+            "anti_channel_delete_limit",
+            "INTEGER NOT NULL",
+            config.DEFAULT_ANTI_CHANNEL_DELETE_LIMIT,
+        ),
+        (
+            "anti_channel_delete_window_minutes",
+            "INTEGER NOT NULL",
+            config.DEFAULT_ANTI_CHANNEL_DELETE_WINDOW_MINUTES,
+        ),
+        (
+            "anti_channel_delete_log_channel_id",
+            "INTEGER NOT NULL",
+            config.DEFAULT_ANTI_CHANNEL_DELETE_LOG_CHANNEL_ID,
+        ),
+        (
+            "anti_channel_delete_action",
+            "TEXT NOT NULL",
+            config.DEFAULT_ANTI_CHANNEL_DELETE_ACTION,
+        ),
         ("min_account_age_enabled", "INTEGER NOT NULL", config.DEFAULT_MIN_ACCOUNT_AGE_ENABLED),
         ("min_account_age_days", "INTEGER NOT NULL", config.DEFAULT_MIN_ACCOUNT_AGE_DAYS),
         ("xp_enabled", "INTEGER NOT NULL", config.DEFAULT_XP_ENABLED),
@@ -228,6 +305,46 @@ def _build_default_config(guild_id: int) -> GuildConfig:
         anti_spam_log=_coerce_bool(config.DEFAULT_ANTI_SPAM_LOG, True),
         anti_crash_enabled=_coerce_bool(config.DEFAULT_ANTI_CRASH_ENABLED, True),
         anti_crash_log=_coerce_bool(config.DEFAULT_ANTI_CRASH_LOG, True),
+        anti_role_delete_enabled=_coerce_bool(
+            config.DEFAULT_ANTI_ROLE_DELETE_ENABLED, False
+        ),
+        anti_role_delete_limit=_coerce_int(config.DEFAULT_ANTI_ROLE_DELETE_LIMIT, 3),
+        anti_role_delete_window_minutes=_coerce_int(
+            config.DEFAULT_ANTI_ROLE_DELETE_WINDOW_MINUTES, 1
+        ),
+        anti_role_delete_log_channel_id=_coerce_int(
+            config.DEFAULT_ANTI_ROLE_DELETE_LOG_CHANNEL_ID, 0
+        ),
+        anti_role_delete_action=_normalize_role_delete_action(
+            config.DEFAULT_ANTI_ROLE_DELETE_ACTION, "remove_roles"
+        ),
+        anti_kick_enabled=_coerce_bool(config.DEFAULT_ANTI_KICK_ENABLED, False),
+        anti_kick_limit=_coerce_int(config.DEFAULT_ANTI_KICK_LIMIT, 3),
+        anti_kick_window_minutes=_coerce_int(config.DEFAULT_ANTI_KICK_WINDOW_MINUTES, 1),
+        anti_kick_log_channel_id=_coerce_int(config.DEFAULT_ANTI_KICK_LOG_CHANNEL_ID, 0),
+        anti_kick_action=_normalize_role_delete_action(
+            config.DEFAULT_ANTI_KICK_ACTION, "remove_roles"
+        ),
+        anti_ban_enabled=_coerce_bool(config.DEFAULT_ANTI_BAN_ENABLED, False),
+        anti_ban_limit=_coerce_int(config.DEFAULT_ANTI_BAN_LIMIT, 3),
+        anti_ban_window_minutes=_coerce_int(config.DEFAULT_ANTI_BAN_WINDOW_MINUTES, 1),
+        anti_ban_log_channel_id=_coerce_int(config.DEFAULT_ANTI_BAN_LOG_CHANNEL_ID, 0),
+        anti_ban_action=_normalize_role_delete_action(
+            config.DEFAULT_ANTI_BAN_ACTION, "remove_roles"
+        ),
+        anti_channel_delete_enabled=_coerce_bool(
+            config.DEFAULT_ANTI_CHANNEL_DELETE_ENABLED, False
+        ),
+        anti_channel_delete_limit=_coerce_int(config.DEFAULT_ANTI_CHANNEL_DELETE_LIMIT, 3),
+        anti_channel_delete_window_minutes=_coerce_int(
+            config.DEFAULT_ANTI_CHANNEL_DELETE_WINDOW_MINUTES, 1
+        ),
+        anti_channel_delete_log_channel_id=_coerce_int(
+            config.DEFAULT_ANTI_CHANNEL_DELETE_LOG_CHANNEL_ID, 0
+        ),
+        anti_channel_delete_action=_normalize_role_delete_action(
+            config.DEFAULT_ANTI_CHANNEL_DELETE_ACTION, "remove_roles"
+        ),
         min_account_age_enabled=_coerce_bool(config.DEFAULT_MIN_ACCOUNT_AGE_ENABLED, False),
         min_account_age_days=_coerce_int(config.DEFAULT_MIN_ACCOUNT_AGE_DAYS, 0),
         xp_enabled=_coerce_bool(config.DEFAULT_XP_ENABLED, False),
@@ -308,6 +425,26 @@ def _row_to_config(row) -> GuildConfig:
         anti_spam_log,
         anti_crash_enabled,
         anti_crash_log,
+        anti_role_delete_enabled,
+        anti_role_delete_limit,
+        anti_role_delete_window_minutes,
+        anti_role_delete_log_channel_id,
+        anti_role_delete_action,
+        anti_kick_enabled,
+        anti_kick_limit,
+        anti_kick_window_minutes,
+        anti_kick_log_channel_id,
+        anti_kick_action,
+        anti_ban_enabled,
+        anti_ban_limit,
+        anti_ban_window_minutes,
+        anti_ban_log_channel_id,
+        anti_ban_action,
+        anti_channel_delete_enabled,
+        anti_channel_delete_limit,
+        anti_channel_delete_window_minutes,
+        anti_channel_delete_log_channel_id,
+        anti_channel_delete_action,
         min_account_age_enabled,
         min_account_age_days,
         xp_enabled,
@@ -387,6 +524,34 @@ def _row_to_config(row) -> GuildConfig:
         anti_spam_log=_coerce_bool(anti_spam_log, True),
         anti_crash_enabled=_coerce_bool(anti_crash_enabled, True),
         anti_crash_log=_coerce_bool(anti_crash_log, True),
+        anti_role_delete_enabled=_coerce_bool(anti_role_delete_enabled, False),
+        anti_role_delete_limit=_coerce_int(anti_role_delete_limit, 3),
+        anti_role_delete_window_minutes=_coerce_int(anti_role_delete_window_minutes, 1),
+        anti_role_delete_log_channel_id=_coerce_int(anti_role_delete_log_channel_id, 0),
+        anti_role_delete_action=_normalize_role_delete_action(
+            anti_role_delete_action, "remove_roles"
+        ),
+        anti_kick_enabled=_coerce_bool(anti_kick_enabled, False),
+        anti_kick_limit=_coerce_int(anti_kick_limit, 3),
+        anti_kick_window_minutes=_coerce_int(anti_kick_window_minutes, 1),
+        anti_kick_log_channel_id=_coerce_int(anti_kick_log_channel_id, 0),
+        anti_kick_action=_normalize_role_delete_action(anti_kick_action, "remove_roles"),
+        anti_ban_enabled=_coerce_bool(anti_ban_enabled, False),
+        anti_ban_limit=_coerce_int(anti_ban_limit, 3),
+        anti_ban_window_minutes=_coerce_int(anti_ban_window_minutes, 1),
+        anti_ban_log_channel_id=_coerce_int(anti_ban_log_channel_id, 0),
+        anti_ban_action=_normalize_role_delete_action(anti_ban_action, "remove_roles"),
+        anti_channel_delete_enabled=_coerce_bool(anti_channel_delete_enabled, False),
+        anti_channel_delete_limit=_coerce_int(anti_channel_delete_limit, 3),
+        anti_channel_delete_window_minutes=_coerce_int(
+            anti_channel_delete_window_minutes, 1
+        ),
+        anti_channel_delete_log_channel_id=_coerce_int(
+            anti_channel_delete_log_channel_id, 0
+        ),
+        anti_channel_delete_action=_normalize_role_delete_action(
+            anti_channel_delete_action, "remove_roles"
+        ),
         min_account_age_enabled=_coerce_bool(min_account_age_enabled, False),
         min_account_age_days=_coerce_int(min_account_age_days, 0),
         xp_enabled=_coerce_bool(xp_enabled, False),
@@ -492,6 +657,26 @@ def _insert_config(config_obj: GuildConfig) -> None:
             anti_spam_log,
             anti_crash_enabled,
             anti_crash_log,
+            anti_role_delete_enabled,
+            anti_role_delete_limit,
+            anti_role_delete_window_minutes,
+            anti_role_delete_log_channel_id,
+            anti_role_delete_action,
+            anti_kick_enabled,
+            anti_kick_limit,
+            anti_kick_window_minutes,
+            anti_kick_log_channel_id,
+            anti_kick_action,
+            anti_ban_enabled,
+            anti_ban_limit,
+            anti_ban_window_minutes,
+            anti_ban_log_channel_id,
+            anti_ban_action,
+            anti_channel_delete_enabled,
+            anti_channel_delete_limit,
+            anti_channel_delete_window_minutes,
+            anti_channel_delete_log_channel_id,
+            anti_channel_delete_action,
             min_account_age_enabled,
             min_account_age_days,
             xp_enabled,
@@ -504,7 +689,7 @@ def _insert_config(config_obj: GuildConfig) -> None:
             voice_chat_cleanup_time,
             slash_enabled_commands,
             command_role_ids
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             int(config_obj.guild_id),
@@ -560,6 +745,26 @@ def _insert_config(config_obj: GuildConfig) -> None:
             1 if config_obj.anti_spam_log else 0,
             1 if config_obj.anti_crash_enabled else 0,
             1 if config_obj.anti_crash_log else 0,
+            1 if config_obj.anti_role_delete_enabled else 0,
+            int(config_obj.anti_role_delete_limit),
+            int(config_obj.anti_role_delete_window_minutes),
+            int(config_obj.anti_role_delete_log_channel_id),
+            str(config_obj.anti_role_delete_action or "remove_roles"),
+            1 if config_obj.anti_kick_enabled else 0,
+            int(config_obj.anti_kick_limit),
+            int(config_obj.anti_kick_window_minutes),
+            int(config_obj.anti_kick_log_channel_id),
+            str(config_obj.anti_kick_action or "remove_roles"),
+            1 if config_obj.anti_ban_enabled else 0,
+            int(config_obj.anti_ban_limit),
+            int(config_obj.anti_ban_window_minutes),
+            int(config_obj.anti_ban_log_channel_id),
+            str(config_obj.anti_ban_action or "remove_roles"),
+            1 if config_obj.anti_channel_delete_enabled else 0,
+            int(config_obj.anti_channel_delete_limit),
+            int(config_obj.anti_channel_delete_window_minutes),
+            int(config_obj.anti_channel_delete_log_channel_id),
+            str(config_obj.anti_channel_delete_action or "remove_roles"),
             1 if config_obj.min_account_age_enabled else 0,
             int(config_obj.min_account_age_days),
             1 if config_obj.xp_enabled else 0,
@@ -633,6 +838,26 @@ def _fetch_config(guild_id: int) -> GuildConfig | None:
             anti_spam_log,
             anti_crash_enabled,
             anti_crash_log,
+            anti_role_delete_enabled,
+            anti_role_delete_limit,
+            anti_role_delete_window_minutes,
+            anti_role_delete_log_channel_id,
+            anti_role_delete_action,
+            anti_kick_enabled,
+            anti_kick_limit,
+            anti_kick_window_minutes,
+            anti_kick_log_channel_id,
+            anti_kick_action,
+            anti_ban_enabled,
+            anti_ban_limit,
+            anti_ban_window_minutes,
+            anti_ban_log_channel_id,
+            anti_ban_action,
+            anti_channel_delete_enabled,
+            anti_channel_delete_limit,
+            anti_channel_delete_window_minutes,
+            anti_channel_delete_log_channel_id,
+            anti_channel_delete_action,
             min_account_age_enabled,
             min_account_age_days,
             xp_enabled,
@@ -760,6 +985,56 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
     config_obj.anti_spam_log = _coerce_bool(config_obj.anti_spam_log, True)
     config_obj.anti_crash_enabled = _coerce_bool(config_obj.anti_crash_enabled, True)
     config_obj.anti_crash_log = _coerce_bool(config_obj.anti_crash_log, True)
+    config_obj.anti_role_delete_enabled = _coerce_bool(
+        config_obj.anti_role_delete_enabled, False
+    )
+    config_obj.anti_role_delete_limit = _clamp_int(config_obj.anti_role_delete_limit, 1, 50)
+    config_obj.anti_role_delete_window_minutes = _clamp_int(
+        config_obj.anti_role_delete_window_minutes, 1, 120
+    )
+    config_obj.anti_role_delete_log_channel_id = max(
+        0, _coerce_int(config_obj.anti_role_delete_log_channel_id, 0)
+    )
+    config_obj.anti_role_delete_action = _normalize_role_delete_action(
+        config_obj.anti_role_delete_action, "remove_roles"
+    )
+    config_obj.anti_kick_enabled = _coerce_bool(config_obj.anti_kick_enabled, False)
+    config_obj.anti_kick_limit = _clamp_int(config_obj.anti_kick_limit, 1, 50)
+    config_obj.anti_kick_window_minutes = _clamp_int(
+        config_obj.anti_kick_window_minutes, 1, 120
+    )
+    config_obj.anti_kick_log_channel_id = max(
+        0, _coerce_int(config_obj.anti_kick_log_channel_id, 0)
+    )
+    config_obj.anti_kick_action = _normalize_role_delete_action(
+        config_obj.anti_kick_action, "remove_roles"
+    )
+    config_obj.anti_ban_enabled = _coerce_bool(config_obj.anti_ban_enabled, False)
+    config_obj.anti_ban_limit = _clamp_int(config_obj.anti_ban_limit, 1, 50)
+    config_obj.anti_ban_window_minutes = _clamp_int(
+        config_obj.anti_ban_window_minutes, 1, 120
+    )
+    config_obj.anti_ban_log_channel_id = max(
+        0, _coerce_int(config_obj.anti_ban_log_channel_id, 0)
+    )
+    config_obj.anti_ban_action = _normalize_role_delete_action(
+        config_obj.anti_ban_action, "remove_roles"
+    )
+    config_obj.anti_channel_delete_enabled = _coerce_bool(
+        config_obj.anti_channel_delete_enabled, False
+    )
+    config_obj.anti_channel_delete_limit = _clamp_int(
+        config_obj.anti_channel_delete_limit, 1, 50
+    )
+    config_obj.anti_channel_delete_window_minutes = _clamp_int(
+        config_obj.anti_channel_delete_window_minutes, 1, 120
+    )
+    config_obj.anti_channel_delete_log_channel_id = max(
+        0, _coerce_int(config_obj.anti_channel_delete_log_channel_id, 0)
+    )
+    config_obj.anti_channel_delete_action = _normalize_role_delete_action(
+        config_obj.anti_channel_delete_action, "remove_roles"
+    )
     config_obj.min_account_age_enabled = _coerce_bool(config_obj.min_account_age_enabled, False)
     config_obj.min_account_age_days = _clamp_int(config_obj.min_account_age_days, 0, 3650)
     config_obj.xp_enabled = _coerce_bool(config_obj.xp_enabled, False)
@@ -840,6 +1115,26 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             anti_spam_log = ?,
             anti_crash_enabled = ?,
             anti_crash_log = ?,
+            anti_role_delete_enabled = ?,
+            anti_role_delete_limit = ?,
+            anti_role_delete_window_minutes = ?,
+            anti_role_delete_log_channel_id = ?,
+            anti_role_delete_action = ?,
+            anti_kick_enabled = ?,
+            anti_kick_limit = ?,
+            anti_kick_window_minutes = ?,
+            anti_kick_log_channel_id = ?,
+            anti_kick_action = ?,
+            anti_ban_enabled = ?,
+            anti_ban_limit = ?,
+            anti_ban_window_minutes = ?,
+            anti_ban_log_channel_id = ?,
+            anti_ban_action = ?,
+            anti_channel_delete_enabled = ?,
+            anti_channel_delete_limit = ?,
+            anti_channel_delete_window_minutes = ?,
+            anti_channel_delete_log_channel_id = ?,
+            anti_channel_delete_action = ?,
             min_account_age_enabled = ?,
             min_account_age_days = ?,
             xp_enabled = ?,
@@ -907,6 +1202,26 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             1 if config_obj.anti_spam_log else 0,
             1 if config_obj.anti_crash_enabled else 0,
             1 if config_obj.anti_crash_log else 0,
+            1 if config_obj.anti_role_delete_enabled else 0,
+            int(config_obj.anti_role_delete_limit),
+            int(config_obj.anti_role_delete_window_minutes),
+            int(config_obj.anti_role_delete_log_channel_id),
+            str(config_obj.anti_role_delete_action or "remove_roles"),
+            1 if config_obj.anti_kick_enabled else 0,
+            int(config_obj.anti_kick_limit),
+            int(config_obj.anti_kick_window_minutes),
+            int(config_obj.anti_kick_log_channel_id),
+            str(config_obj.anti_kick_action or "remove_roles"),
+            1 if config_obj.anti_ban_enabled else 0,
+            int(config_obj.anti_ban_limit),
+            int(config_obj.anti_ban_window_minutes),
+            int(config_obj.anti_ban_log_channel_id),
+            str(config_obj.anti_ban_action or "remove_roles"),
+            1 if config_obj.anti_channel_delete_enabled else 0,
+            int(config_obj.anti_channel_delete_limit),
+            int(config_obj.anti_channel_delete_window_minutes),
+            int(config_obj.anti_channel_delete_log_channel_id),
+            str(config_obj.anti_channel_delete_action or "remove_roles"),
             1 if config_obj.min_account_age_enabled else 0,
             int(config_obj.min_account_age_days),
             1 if config_obj.xp_enabled else 0,
