@@ -8,6 +8,7 @@ from app.bot_instance import bot
 from app.discord_helpers import LOGS_BANS, LOGS_CANAIS, LOGS_CARGOS, LOGS_KICKS, ensure_log_channel
 from db.repositories import get_guild_config
 from utils.audit import can_view_audit_log
+from utils.permissions import is_admin
 
 _MASS_ACTION_HITS: dict[tuple[str, int, int], list[float]] = defaultdict(list)
 
@@ -225,6 +226,8 @@ async def _handle_mass_guard(
         return
 
     if bot.user and actor.id == bot.user.id:
+        return
+    if is_admin(actor, guild_config):
         return
 
     count = _register_hit(protection_key, guild.id, actor.id, window_minutes * 60)

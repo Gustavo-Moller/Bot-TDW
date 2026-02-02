@@ -1529,9 +1529,15 @@ async def guild_config_update(request: Request, guild_id: int):
     commands = list_commands()
     guild_emoji_ids = {int(emoji.id) for emoji in guild.emojis}
     form = await request.form()
+    wants_json = str(request.headers.get("x-requested-with") or "").lower() == "fetch"
     csrf_token = request.session.get("csrf_token")
     form_token = str(form.get("csrf_token") or "")
     if not csrf_token or not secrets.compare_digest(form_token, csrf_token):
+        if wants_json:
+            return JSONResponse(
+                {"ok": False, "error": "Sessao expirada. Recarregue a pagina."},
+                status_code=400,
+            )
         return _render_guild_error(request, "Sessao expirada. Recarregue a pagina.")
     errors = []
 
@@ -1772,6 +1778,8 @@ async def guild_config_update(request: Request, guild_id: int):
     }
 
     if errors:
+        if wants_json:
+            return JSONResponse({"ok": False, "errors": errors}, status_code=400)
         (
             channels,
             categories,
@@ -1809,26 +1817,36 @@ async def guild_config_update(request: Request, guild_id: int):
         rules_channel_id = int(form_data.get("rules_channel_id") or 0)
         err = await _send_rules_embed(guild, rules_channel_id)
         if err:
+            if wants_json:
+                return JSONResponse({"ok": False, "error": err}, status_code=400)
             return _render_guild_error(request, err)
 
     if form.get("send_booster"):
         booster_channel_id = int(form_data.get("booster_channel_id") or 0)
         err = await _send_booster_embed(guild, booster_channel_id)
         if err:
+            if wants_json:
+                return JSONResponse({"ok": False, "error": err}, status_code=400)
             return _render_guild_error(request, err)
 
     if form.get("send_influencer"):
         influencer_channel_id = int(form_data.get("influencer_channel_id") or 0)
         err = await _send_influencer_embed(guild, influencer_channel_id)
         if err:
+            if wants_json:
+                return JSONResponse({"ok": False, "error": err}, status_code=400)
             return _render_guild_error(request, err)
 
     if form.get("send_notifications"):
         notifications_channel_id = int(form_data.get("notifications_channel_id") or 0)
         err = await _send_notifications_embed(guild, notifications_channel_id)
         if err:
+            if wants_json:
+                return JSONResponse({"ok": False, "error": err}, status_code=400)
             return _render_guild_error(request, err)
 
+    if wants_json:
+        return JSONResponse({"ok": True, "saved": True})
     return RedirectResponse(f"/guild/{guild.id}?saved=1", status_code=HTTP_303_SEE_OTHER)
 
 

@@ -62,7 +62,12 @@
         </ul>
       </div>
       {% endif %} {% if saved %}
-      <div class="card alert alert-success">Configuração salva.</div>
+      <div class="toast-stack" aria-live="polite">
+        <div class="card alert alert-success toast toast-success" data-autohide="2600" role="status">
+          <span class="toast-icon" aria-hidden="true">OK</span>
+          <span class="toast-text">Configura&ccedil;&atilde;o salva.</span>
+        </div>
+      </div>
       {% endif %} {% if guild %} {% set current = form_data if form_data is not
       none else config %}
       <section class="card">
@@ -2285,6 +2290,91 @@
           link.addEventListener('click', () => show(link.dataset.target));
         });
         show('sec-canais');
+      })();
+    </script>
+
+    <script>
+      (function () {
+        const ensureStack = () => {
+          let stack = document.querySelector('.toast-stack');
+          if (!stack) {
+            stack = document.createElement('div');
+            stack.className = 'toast-stack';
+            stack.setAttribute('aria-live', 'polite');
+            document.body.appendChild(stack);
+          }
+          return stack;
+        };
+
+        const scheduleToast = (alert) => {
+          const raw = alert.getAttribute('data-autohide');
+          const ms = Math.max(800, Number(raw) || 2800);
+          alert.style.setProperty('--toast-life', `${ms}ms`);
+          window.setTimeout(() => {
+            alert.classList.add('is-hiding');
+            window.setTimeout(() => alert.remove(), 600);
+          }, ms);
+        };
+
+        const showToast = (message, type = 'success', life = 2600) => {
+          const stack = ensureStack();
+          const toast = document.createElement('div');
+          toast.className = `card alert alert-${type === 'error' ? 'error' : 'success'} toast toast-${type}`;
+          toast.setAttribute('data-autohide', String(life));
+          toast.setAttribute('role', 'status');
+          const icon = document.createElement('span');
+          icon.className = 'toast-icon';
+          icon.setAttribute('aria-hidden', 'true');
+          icon.textContent = type === 'error' ? 'ERRO' : 'OK';
+          const text = document.createElement('span');
+          text.className = 'toast-text';
+          text.textContent = message;
+          toast.append(icon, text);
+          stack.appendChild(toast);
+          scheduleToast(toast);
+        };
+
+        const initial = Array.from(document.querySelectorAll('.alert.toast[data-autohide]'));
+        initial.forEach((alert) => scheduleToast(alert));
+
+        const form = document.querySelector('form.form');
+        if (!form) {
+          return;
+        }
+        form.addEventListener('submit', async (event) => {
+          event.preventDefault();
+          const submitter = event.submitter;
+          const formData = new FormData(form);
+          if (submitter && submitter.name) {
+            formData.set(submitter.name, submitter.value || '1');
+          }
+          try {
+            const response = await fetch(form.action || window.location.pathname, {
+              method: 'POST',
+              headers: { 'X-Requested-With': 'fetch' },
+              body: formData,
+            });
+            if (response.ok) {
+              showToast('Configura\u00e7\u00e3o salva.');
+              return;
+            }
+            let payload = null;
+            try {
+              payload = await response.json();
+            } catch (err) {
+              payload = null;
+            }
+            if (payload && Array.isArray(payload.errors) && payload.errors.length) {
+              showToast(payload.errors[0], 'error', 4200);
+            } else if (payload && payload.error) {
+              showToast(payload.error, 'error', 4200);
+            } else {
+              showToast('Erro ao salvar.', 'error', 4200);
+            }
+          } catch (err) {
+            showToast('Erro ao salvar.', 'error', 4200);
+          }
+        });
       })();
     </script>
 
