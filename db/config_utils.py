@@ -150,3 +150,11 @@ def _normalize_command_names(values) -> list[str]:
         seen.add(name)
         names.append(name)
     return names
+
+
+def _normalize_role_delete_action(value, default: str = "remove_roles") -> str:
+    allowed = {"none", "remove_roles", "kick", "ban", "timeout"}
+    action = str(value or "").strip().lower()
+    if action in allowed:
+        return action
+    return default

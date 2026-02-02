@@ -15,7 +15,14 @@ from app.commands.moderation_helpers import (
     get_clear_settings,
     resolve_role,
 )
-from app.discord_helpers import ensure_punishment_role, log_ban_action, log_kick_action, log_punishment
+from app.discord_helpers import (
+    LOGS_COMANDOS,
+    ensure_log_channel,
+    ensure_punishment_role,
+    log_ban_action,
+    log_kick_action,
+    log_punishment,
+)
 from app.events.message_helpers import mark_skip_delete
 from app.utils import (
     can_manage_channels,
@@ -198,6 +205,47 @@ async def _safe_delete_command_message(ctx: commands.Context) -> None:
         return
 
 
+def _prefix_command_status(error: commands.CommandError | None) -> str:
+    if error is None:
+        return "OK"
+    if isinstance(error, commands.CommandInvokeError) and error.original is not None:
+        error = error.original
+    if isinstance(error, commands.MissingRequiredArgument):
+        return "Erro: argumento obrigatorio ausente"
+    if isinstance(error, commands.BadArgument):
+        return "Erro: argumento invalido"
+    return f"Erro: {type(error).__name__}"
+
+
+async def _log_prefix_command(
+    ctx: commands.Context, error: commands.CommandError | None = None
+) -> None:
+    if ctx.guild is None or ctx.command is None:
+        return
+    guild_config = await get_guild_config(ctx.guild.id)
+    channel = await ensure_log_channel(ctx.guild, LOGS_COMANDOS, guild_config=guild_config)
+    if channel is None:
+        return
+    command_text = (
+        str(ctx.message.content or "").strip()
+        if ctx.message is not None
+        else f"{ctx.prefix}{ctx.command.qualified_name}"
+    )
+    embed = discord.Embed(
+        title="<:cmd:1414310312546406531> Comando utilizado",
+        color=discord.Color.blue() if error is None else discord.Color.red(),
+        timestamp=discord.utils.utcnow(),
+    )
+    embed.add_field(name="Membro:", value=ctx.author.mention, inline=False)
+    embed.add_field(name="Canal:", value=ctx.channel.mention if ctx.channel else "DM", inline=False)
+    embed.add_field(name="Comando:", value=command_text or "desconhecido", inline=False)
+    embed.add_field(name="Status:", value=_prefix_command_status(error), inline=False)
+    try:
+        await channel.send(embed=embed)
+    except (discord.Forbidden, discord.HTTPException):
+        return
+
+
 def _resolve_duration_and_reason(
     tempo: str | None, motivo: str
 ) -> tuple[str | None, str, int | None, bool]:
@@ -244,6 +292,50 @@ async def t_mutar(
         await _send_transient(ctx, "Motivo obrigatorio.")
         await _safe_delete_command_message(ctx)
         return
+    muted_role_id = get_muted_role_id(guild_config)
+    role = await ensure_punishment_role(ctx.guild, MUTED_ROLE_FALLBACK, muted_role_id, "mutado")
+    if role is None:
+        await _send_transient(ctx, "Cargo de mute nao configurado.")
+        await _safe_delete_command_message(ctx)
+        return
+    if role not in usuario.roles:
+        existing = await db.get_mute(ctx.guild.id, usuario.id)
+        if existing and existing.get("role") == "mutado":
+            await _send_transient(ctx, "Este usuario ja esta mutado.")
+            await _safe_delete_command_message(ctx)
+            return
+
+        await usuario.add_roles(role, reason=reason)
+        if usuario.voice and usuario.voice.channel:
+            await set_voice_mute(usuario, True)
+
+        expires_at = time.time() + duration_seconds if duration_seconds else None
+        await db.upsert_mute(ctx.guild.id, usuario.id, "mutado", expires_at, reason)
+
+        tempo_text = tempo if duration_seconds else "Permanente"
+        embed = build_embed(
+            "Usuario mutado",
+            discord.Color.orange(),
+            [
+                ("Usuario", f"{usuario.mention} ({user_tag(usuario)})"),
+                ("Motivo", reason),
+                ("Tempo", tempo_text),
+            ],
+        )
+        await _send_transient(ctx, embed=embed)
+        await log_punishment(
+            ctx.guild,
+            "Mute aplicado",
+            discord.Color.orange(),
+            f"{usuario.mention} mutado por {ctx.author.mention}\nMotivo: {reason}",
+            guild_config=guild_config,
+            source="comando",
+        )
+        await _safe_delete_command_message(ctx)
+        return
+
+    await _send_transient(ctx, "Este usuario ja esta mutado.")
+    await _safe_delete_command_message(ctx)
 
 
 @bot.command(name="limpar")
@@ -805,55 +897,18 @@ async def on_command_error(ctx: commands.Context, error: commands.CommandError):
         if usage:
             await _send_transient(ctx, f"Uso: {usage}")
             await _safe_delete_command_message(ctx)
+        await _log_prefix_command(ctx, error)
         return
     if isinstance(error, commands.BadArgument):
         usage = PREFIX_USAGE.get(ctx.command.name) if ctx.command else None
         if usage:
             await _send_transient(ctx, f"Argumento invalido. Uso: {usage}")
             await _safe_delete_command_message(ctx)
+        await _log_prefix_command(ctx, error)
         return
+    await _log_prefix_command(ctx, error)
 
-    muted_role_id = get_muted_role_id(guild_config)
-    role = await ensure_punishment_role(ctx.guild, MUTED_ROLE_FALLBACK, muted_role_id, "mutado")
-    if role is None:
-        await _send_transient(ctx, "Cargo de mute nao configurado.")
-        await _safe_delete_command_message(ctx)
-        return
-    if role not in usuario.roles:
-        existing = await db.get_mute(ctx.guild.id, usuario.id)
-        if existing and existing.get("role") == "mutado":
-            await _send_transient(ctx, "Este usuario ja esta mutado.")
-            await _safe_delete_command_message(ctx)
-            return
 
-        await usuario.add_roles(role, reason=reason)
-        if usuario.voice and usuario.voice.channel:
-            await set_voice_mute(usuario, True)
-
-        expires_at = time.time() + duration_seconds if duration_seconds else None
-        await db.upsert_mute(ctx.guild.id, usuario.id, "mutado", expires_at, reason)
-
-        tempo_text = tempo if duration_seconds else "Permanente"
-        embed = build_embed(
-            "Usuario mutado",
-            discord.Color.orange(),
-            [
-                ("Usuario", f"{usuario.mention} ({user_tag(usuario)})"),
-                ("Motivo", reason),
-                ("Tempo", tempo_text),
-            ],
-        )
-        await _send_transient(ctx, embed=embed)
-        await log_punishment(
-            ctx.guild,
-            "Mute aplicado",
-            discord.Color.orange(),
-            f"{usuario.mention} mutado por {ctx.author.mention}\nMotivo: {reason}",
-            guild_config=guild_config,
-            source="comando",
-        )
-        await _safe_delete_command_message(ctx)
-        return
-
-    await _send_transient(ctx, "Este usuario ja esta mutado.")
-    await _safe_delete_command_message(ctx)
+@bot.event
+async def on_command_completion(ctx: commands.Context):
+    await _log_prefix_command(ctx, None)
