@@ -13,7 +13,7 @@
         <span class="brand-dot"></span>
         <div>
           <h1>Gerenciar acessos</h1>
-          <p>Codigos e logs de acesso</p>
+          <p>Admins, vitalício e logs</p>
         </div>
       </div>
       <div class="actions">
@@ -23,62 +23,6 @@
     </header>
 
     <main class="container">
-      <section class="card">
-        <h2>Gerar codigo</h2>
-        {% if new_code %}
-        <div class="alert alert-success">
-          Novo codigo: <strong>{{ new_code }}</strong>
-        </div>
-        {% endif %}
-        <form method="post" action="/access/add" class="access-form">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
-          <label>
-            <span class="label-row">Label (opcional)</span>
-            <input type="text" name="label" placeholder="Ex: Plano mensal" />
-          </label>
-          <label>
-            <span class="label-row">Codigo (opcional)</span>
-            <input type="text" name="code" placeholder="Deixe vazio para gerar" />
-          </label>
-          <button type="submit" class="btn primary">Gerar</button>
-        </form>
-      </section>
-
-      <section class="card">
-        <h2>Codigos ativos</h2>
-        {% if codes and codes|length %}
-        <div class="access-grid">
-          {% for code in codes %}
-          <div class="access-card">
-            <div class="access-card-title">{{ code.label }}</div>
-            <div class="access-card-code">{{ code.prefix }}...{{ code.suffix }}</div>
-            <div class="access-card-meta">Criado em {{ code.created_at }}</div>
-            <div class="access-card-meta">
-              Status:
-              <span class="{% if code.active %}access-status-ok{% else %}access-status-off{% endif %}">
-                {% if code.active %}Ativo{% else %}Desativado{% endif %}
-              </span>
-            </div>
-            <form method="post" action="/access/delete">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
-              <input type="hidden" name="code_hash" value="{{ code.hash }}" />
-              <button type="submit" class="btn ghost">Remover</button>
-            </form>
-            <form method="post" action="/access/toggle">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
-              <input type="hidden" name="code_hash" value="{{ code.hash }}" />
-              <button type="submit" class="btn ghost">
-                {% if code.active %}Desativar{% else %}Ativar{% endif %}
-              </button>
-            </form>
-          </div>
-          {% endfor %}
-        </div>
-        {% else %}
-        <div class="empty-state">Nenhum codigo criado.</div>
-        {% endif %}
-      </section>
-
       <section class="card">
         <h2>Admins do painel</h2>
         <p class="muted">

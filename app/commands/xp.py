@@ -3,7 +3,11 @@ from discord import app_commands
 
 from app import db
 from app.bot_instance import bot
-from app.commands.interaction_helpers import ensure_guild_interaction, resolve_member
+from app.commands.interaction_helpers import (
+    ensure_guild_interaction,
+    resolve_member,
+    send_public_followup,
+)
 from app.commands.guard_helpers import get_ready_config
 from app.utils import (
     can_manage_messages,
@@ -82,7 +86,7 @@ async def rank(interaction: discord.Interaction, usuario: discord.Member | None 
     total_xp = await db.get_xp_total(interaction.guild.id, member.id)
     bonus_xp = await _voice_bonus_xp(member, guild_config)
     embed = _build_rank_embed(member, total_xp, bonus_xp)
-    await interaction.followup.send(embed=embed)
+    await send_public_followup(interaction, guild_config, embed=embed)
 
 
 @bot.tree.command(name="top-xp", description="Mostrar top XP do servidor")
@@ -108,7 +112,7 @@ async def top_xp(interaction: discord.Interaction):
         lines.append(f"**{idx}.** {mention} — {int(total_xp)} XP (Nv {level})")
 
     embed = _build_top_xp_embed(lines)
-    await interaction.followup.send(embed=embed)
+    await send_public_followup(interaction, guild_config, embed=embed)
 
 
 @bot.tree.command(name="reset-xp", description="Resetar XP de um usuario")
@@ -133,4 +137,4 @@ async def reset_xp(interaction: discord.Interaction, usuario: discord.Member | N
         return
 
     await db.reset_xp(interaction.guild.id, target.id)
-    await interaction.followup.send(f"XP de {target.mention} resetado.")
+    await send_public_followup(interaction, guild_config, content=f"XP de {target.mention} resetado.")

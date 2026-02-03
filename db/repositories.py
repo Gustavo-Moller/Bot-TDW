@@ -59,6 +59,22 @@ def init_guild_config_table() -> None:
             "INTEGER NOT NULL",
             config.DEFAULT_NOTIFICATIONS_CHANNEL_ID,
         ),
+        ("rules_embed_text", "TEXT NOT NULL", config.DEFAULT_RULES_EMBED_TEXT),
+        ("rules_embed_image_url", "TEXT NOT NULL", config.DEFAULT_RULES_EMBED_IMAGE_URL),
+        ("booster_embed_text", "TEXT NOT NULL", config.DEFAULT_BOOSTER_EMBED_TEXT),
+        ("booster_embed_image_url", "TEXT NOT NULL", config.DEFAULT_BOOSTER_EMBED_IMAGE_URL),
+        ("influencer_embed_text", "TEXT NOT NULL", config.DEFAULT_INFLUENCER_EMBED_TEXT),
+        ("influencer_embed_image_url", "TEXT NOT NULL", config.DEFAULT_INFLUENCER_EMBED_IMAGE_URL),
+        (
+            "notifications_embed_text",
+            "TEXT NOT NULL",
+            config.DEFAULT_NOTIFICATIONS_EMBED_TEXT,
+        ),
+        (
+            "notifications_embed_image_url",
+            "TEXT NOT NULL",
+            config.DEFAULT_NOTIFICATIONS_EMBED_IMAGE_URL,
+        ),
         ("castigo_role_id", "INTEGER NOT NULL", config.DEFAULT_CASTIGO_ROLE_ID),
         ("muted_role_id", "INTEGER NOT NULL", config.DEFAULT_MUTED_ROLE_ID),
         ("log_category_id", "INTEGER NOT NULL", config.DEFAULT_LOG_CATEGORY_ID),
@@ -239,6 +255,140 @@ def init_guild_config_table() -> None:
         database.execute(f"ALTER TABLE guild_configs ADD COLUMN {definition}")
 
 
+def init_custom_embeds_table() -> None:
+    database.execute(
+        """
+        CREATE TABLE IF NOT EXISTS custom_embeds (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            guild_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            channel_id INTEGER NOT NULL,
+            description TEXT NOT NULL,
+            image_url TEXT NOT NULL,
+            color TEXT NOT NULL,
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL
+        )
+        """
+    )
+    database.execute(
+        "CREATE INDEX IF NOT EXISTS idx_custom_embeds_guild ON custom_embeds (guild_id)"
+    )
+    existing = {row[1] for row in database.fetchall("PRAGMA table_info(custom_embeds)")}
+    if "color" not in existing:
+        database.execute("ALTER TABLE custom_embeds ADD COLUMN color TEXT NOT NULL DEFAULT ''")
+
+
+def list_custom_embeds(guild_id: int) -> list[dict]:
+    rows = database.fetchall(
+        """
+        SELECT id, name, channel_id, description, image_url, color
+        FROM custom_embeds
+        WHERE guild_id = ?
+        ORDER BY name COLLATE NOCASE
+        """,
+        (_normalize_guild_id(guild_id),),
+    )
+    return [
+        {
+            "id": int(row[0]),
+            "name": str(row[1] or ""),
+            "channel_id": int(row[2] or 0),
+            "description": str(row[3] or ""),
+            "image_url": str(row[4] or ""),
+            "color": str(row[5] or ""),
+        }
+        for row in rows
+    ]
+
+
+def get_custom_embed(guild_id: int, embed_id: int) -> dict | None:
+    row = database.fetchone(
+        """
+        SELECT id, name, channel_id, description, image_url, color
+        FROM custom_embeds
+        WHERE guild_id = ? AND id = ?
+        """,
+        (_normalize_guild_id(guild_id), int(embed_id)),
+    )
+    if not row:
+        return None
+    return {
+        "id": int(row[0]),
+        "name": str(row[1] or ""),
+        "channel_id": int(row[2] or 0),
+        "description": str(row[3] or ""),
+        "image_url": str(row[4] or ""),
+        "color": str(row[5] or ""),
+    }
+
+
+def create_custom_embed(
+    guild_id: int,
+    name: str,
+    channel_id: int,
+    description: str,
+    image_url: str,
+    color: str,
+) -> int:
+    now = time.time()
+    database.execute(
+        """
+        INSERT INTO custom_embeds (
+            guild_id, name, channel_id, description, image_url, color, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            _normalize_guild_id(guild_id),
+            str(name),
+            int(channel_id),
+            str(description),
+            str(image_url),
+            str(color),
+            float(now),
+            float(now),
+        ),
+    )
+    row = database.fetchone("SELECT last_insert_rowid()")
+    return int(row[0]) if row else 0
+
+
+def update_custom_embed(
+    guild_id: int,
+    embed_id: int,
+    name: str,
+    channel_id: int,
+    description: str,
+    image_url: str,
+    color: str,
+) -> None:
+    now = time.time()
+    database.execute(
+        """
+        UPDATE custom_embeds
+        SET name = ?, channel_id = ?, description = ?, image_url = ?, color = ?, updated_at = ?
+        WHERE guild_id = ? AND id = ?
+        """,
+        (
+            str(name),
+            int(channel_id),
+            str(description),
+            str(image_url),
+            str(color),
+            float(now),
+            _normalize_guild_id(guild_id),
+            int(embed_id),
+        ),
+    )
+
+
+def delete_custom_embed(guild_id: int, embed_id: int) -> None:
+    database.execute(
+        "DELETE FROM custom_embeds WHERE guild_id = ? AND id = ?",
+        (_normalize_guild_id(guild_id), int(embed_id)),
+    )
+
+
 
 
 
@@ -254,6 +404,14 @@ def _build_default_config(guild_id: int) -> GuildConfig:
         booster_channel_id=config.DEFAULT_BOOSTER_CHANNEL_ID,
         influencer_channel_id=config.DEFAULT_INFLUENCER_CHANNEL_ID,
         notifications_channel_id=config.DEFAULT_NOTIFICATIONS_CHANNEL_ID,
+        rules_embed_text=str(config.DEFAULT_RULES_EMBED_TEXT or "").strip(),
+        rules_embed_image_url=str(config.DEFAULT_RULES_EMBED_IMAGE_URL or "").strip(),
+        booster_embed_text=str(config.DEFAULT_BOOSTER_EMBED_TEXT or "").strip(),
+        booster_embed_image_url=str(config.DEFAULT_BOOSTER_EMBED_IMAGE_URL or "").strip(),
+        influencer_embed_text=str(config.DEFAULT_INFLUENCER_EMBED_TEXT or "").strip(),
+        influencer_embed_image_url=str(config.DEFAULT_INFLUENCER_EMBED_IMAGE_URL or "").strip(),
+        notifications_embed_text=str(config.DEFAULT_NOTIFICATIONS_EMBED_TEXT or "").strip(),
+        notifications_embed_image_url=str(config.DEFAULT_NOTIFICATIONS_EMBED_IMAGE_URL or "").strip(),
         castigo_role_id=config.DEFAULT_CASTIGO_ROLE_ID,
         muted_role_id=config.DEFAULT_MUTED_ROLE_ID,
         log_category_id=config.DEFAULT_LOG_CATEGORY_ID,
@@ -382,6 +540,14 @@ def _row_to_config(row) -> GuildConfig:
         booster_channel_id,
         influencer_channel_id,
         notifications_channel_id,
+        rules_embed_text,
+        rules_embed_image_url,
+        booster_embed_text,
+        booster_embed_image_url,
+        influencer_embed_text,
+        influencer_embed_image_url,
+        notifications_embed_text,
+        notifications_embed_image_url,
         castigo_role_id,
         muted_role_id,
         log_category_id,
@@ -469,6 +635,14 @@ def _row_to_config(row) -> GuildConfig:
         booster_channel_id=_coerce_int(booster_channel_id, 0),
         influencer_channel_id=_coerce_int(influencer_channel_id, 0),
         notifications_channel_id=_coerce_int(notifications_channel_id, 0),
+        rules_embed_text=str(rules_embed_text or "").strip(),
+        rules_embed_image_url=str(rules_embed_image_url or "").strip(),
+        booster_embed_text=str(booster_embed_text or "").strip(),
+        booster_embed_image_url=str(booster_embed_image_url or "").strip(),
+        influencer_embed_text=str(influencer_embed_text or "").strip(),
+        influencer_embed_image_url=str(influencer_embed_image_url or "").strip(),
+        notifications_embed_text=str(notifications_embed_text or "").strip(),
+        notifications_embed_image_url=str(notifications_embed_image_url or "").strip(),
         castigo_role_id=_coerce_int(castigo_role_id, 0),
         muted_role_id=_coerce_int(muted_role_id, 0),
         log_category_id=_coerce_int(log_category_id, 0),
@@ -614,6 +788,14 @@ def _insert_config(config_obj: GuildConfig) -> None:
             booster_channel_id,
             influencer_channel_id,
             notifications_channel_id,
+            rules_embed_text,
+            rules_embed_image_url,
+            booster_embed_text,
+            booster_embed_image_url,
+            influencer_embed_text,
+            influencer_embed_image_url,
+            notifications_embed_text,
+            notifications_embed_image_url,
             castigo_role_id,
             muted_role_id,
             log_category_id,
@@ -689,7 +871,7 @@ def _insert_config(config_obj: GuildConfig) -> None:
             voice_chat_cleanup_time,
             slash_enabled_commands,
             command_role_ids
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             int(config_obj.guild_id),
@@ -702,6 +884,14 @@ def _insert_config(config_obj: GuildConfig) -> None:
             int(config_obj.booster_channel_id),
             int(config_obj.influencer_channel_id),
             int(config_obj.notifications_channel_id),
+            str(config_obj.rules_embed_text or ""),
+            str(config_obj.rules_embed_image_url or ""),
+            str(config_obj.booster_embed_text or ""),
+            str(config_obj.booster_embed_image_url or ""),
+            str(config_obj.influencer_embed_text or ""),
+            str(config_obj.influencer_embed_image_url or ""),
+            str(config_obj.notifications_embed_text or ""),
+            str(config_obj.notifications_embed_image_url or ""),
             int(config_obj.castigo_role_id),
             int(config_obj.muted_role_id),
             int(config_obj.log_category_id),
@@ -795,6 +985,14 @@ def _fetch_config(guild_id: int) -> GuildConfig | None:
             booster_channel_id,
             influencer_channel_id,
             notifications_channel_id,
+            rules_embed_text,
+            rules_embed_image_url,
+            booster_embed_text,
+            booster_embed_image_url,
+            influencer_embed_text,
+            influencer_embed_image_url,
+            notifications_embed_text,
+            notifications_embed_image_url,
             castigo_role_id,
             muted_role_id,
             log_category_id,
@@ -916,6 +1114,16 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
         0,
         _coerce_int(config_obj.notifications_channel_id, 0),
     )
+    config_obj.rules_embed_text = str(config_obj.rules_embed_text or "").strip()
+    config_obj.rules_embed_image_url = str(config_obj.rules_embed_image_url or "").strip()
+    config_obj.booster_embed_text = str(config_obj.booster_embed_text or "").strip()
+    config_obj.booster_embed_image_url = str(config_obj.booster_embed_image_url or "").strip()
+    config_obj.influencer_embed_text = str(config_obj.influencer_embed_text or "").strip()
+    config_obj.influencer_embed_image_url = str(config_obj.influencer_embed_image_url or "").strip()
+    config_obj.notifications_embed_text = str(config_obj.notifications_embed_text or "").strip()
+    config_obj.notifications_embed_image_url = str(
+        config_obj.notifications_embed_image_url or ""
+    ).strip()
     config_obj.castigo_role_id = max(0, _coerce_int(config_obj.castigo_role_id, 0))
     config_obj.muted_role_id = max(0, _coerce_int(config_obj.muted_role_id, 0))
     config_obj.log_category_id = max(0, _coerce_int(config_obj.log_category_id, 0))
@@ -1072,6 +1280,14 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             booster_channel_id = ?,
             influencer_channel_id = ?,
             notifications_channel_id = ?,
+            rules_embed_text = ?,
+            rules_embed_image_url = ?,
+            booster_embed_text = ?,
+            booster_embed_image_url = ?,
+            influencer_embed_text = ?,
+            influencer_embed_image_url = ?,
+            notifications_embed_text = ?,
+            notifications_embed_image_url = ?,
             castigo_role_id = ?,
             muted_role_id = ?,
             log_category_id = ?,
@@ -1159,6 +1375,14 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             int(config_obj.booster_channel_id),
             int(config_obj.influencer_channel_id),
             int(config_obj.notifications_channel_id),
+            str(config_obj.rules_embed_text or ""),
+            str(config_obj.rules_embed_image_url or ""),
+            str(config_obj.booster_embed_text or ""),
+            str(config_obj.booster_embed_image_url or ""),
+            str(config_obj.influencer_embed_text or ""),
+            str(config_obj.influencer_embed_image_url or ""),
+            str(config_obj.notifications_embed_text or ""),
+            str(config_obj.notifications_embed_image_url or ""),
             int(config_obj.castigo_role_id),
             int(config_obj.muted_role_id),
             int(config_obj.log_category_id),

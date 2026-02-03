@@ -4,7 +4,11 @@ import discord
 from discord import app_commands
 
 from app.bot_instance import bot
-from app.commands.interaction_helpers import ensure_guild_interaction, resolve_member
+from app.commands.interaction_helpers import (
+    ensure_guild_interaction,
+    resolve_member,
+    send_public_followup,
+)
 from app.commands.guard_helpers import get_ready_config
 from app.utils import command_logger, safe_defer
 
@@ -78,4 +82,4 @@ async def perfil(interaction: discord.Interaction, usuario: discord.Member | Non
     if banner_url:
         embed.set_image(url=banner_url)
 
-    await interaction.followup.send(embed=embed)
+    await send_public_followup(interaction, guild_config, embed=embed)

@@ -200,6 +200,7 @@ def init_db():
         """
     )
     guild_repositories.init_guild_config_table()
+    guild_repositories.init_custom_embeds_table()
     _migrate_json_data()
 
 

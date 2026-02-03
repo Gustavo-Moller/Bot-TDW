@@ -12,7 +12,7 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
 ## Recursos principais
 - Comandos de moderacao: castigo, t-mutar, unmute, kick, ban, unban, addcargo, removercargo.
 - Comandos do bot: setusername, setavatar, setbanner (requer Nitro).
-- Comandos de canal/voz: lock, unlok, nuke.
+- Comandos de canal/voz: lock, unlock, nuke.
 - Comandos de mensagens: limpar, limparall, purge (apaga suas mensagens).
 - Tempo em call: tempo-call e top-call.
 - Perfil do usuario via /perfil.
@@ -57,7 +57,7 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
 | `/setavatar` | Altera o avatar do bot. |
 | `/setbanner` | Altera o banner do bot (requer Nitro). |
 | `/lock` | Bloqueia a entrada no canal de voz. |
-| `/unlok` | Desbloqueia a entrada no canal de voz. |
+| `/unlock` | Desbloqueia a entrada no canal de voz. |
 | `/nuke` | Recria o canal e apaga mensagens. |
 | `/limpar` | Limpa mensagens do canal. |
 | `/limparall` | Apaga todas as mensagens do canal (em lotes). |

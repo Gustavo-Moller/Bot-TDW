@@ -158,11 +158,14 @@ async def _resolve_enabled_slash_commands() -> set[str]:
     configured = getattr(guild_config, "slash_enabled_commands", None)
     if configured is None:
         return default_names
-    return {
+    names = {
         str(name).strip().lower()
         for name in configured
         if str(name).strip()
     }
+    if "unlok" in names and "unlock" not in names:
+        names.add("unlock")
+    return names
 
 
 @bot.event

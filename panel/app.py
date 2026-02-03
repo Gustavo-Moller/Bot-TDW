@@ -13,7 +13,7 @@ import time
 from datetime import datetime, timezone
 
 import discord
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, UploadFile, File, Form
 from fastapi.responses import HTMLResponse, RedirectResponse, PlainTextResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
@@ -22,7 +22,15 @@ from starlette.status import HTTP_303_SEE_OTHER
 
 import config
 from app.bot_instance import bot
-from db.repositories import get_guild_config, update_guild_config
+from db.repositories import (
+    get_custom_embed,
+    list_custom_embeds,
+    create_custom_embed,
+    update_custom_embed,
+    delete_custom_embed,
+    get_guild_config,
+    update_guild_config,
+)
 from db import billing
 from panel.auth import RateLimiter, get_client_key, require_login
 from panel.helpers import (
@@ -49,6 +57,7 @@ TEMPLATES_DIR = os.path.join(BASE_DIR, "templates")
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 DATA_DIR = os.path.join(os.path.dirname(BASE_DIR), "data")
 ACCESS_STORE_PATH = os.path.join(DATA_DIR, "panel_access.json")
+UPLOADS_DIR = os.path.join(DATA_DIR, "panel_uploads")
 STRIPE_API_BASE = "https://api.stripe.com"
 
 app = FastAPI()
@@ -94,7 +103,9 @@ app.add_middleware(
     max_age=config.PANEL_SESSION_SECONDS,
 )
 
+os.makedirs(UPLOADS_DIR, exist_ok=True)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+app.mount("/uploads", StaticFiles(directory=UPLOADS_DIR), name="uploads")
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 
 login_limiter = RateLimiter(limit=5, window_seconds=300)
@@ -110,17 +121,12 @@ def _rate_limit_login(request: Request, limiter: RateLimiter, reason: str):
 
 
 def _render_login(request: Request, error: str | None):
-    access_required = _access_code_required()
-    access_code = str(request.session.get("access_code") or "").strip()
-    access_hash = str(request.session.get("access_code_hash") or "").strip()
     _ensure_csrf_token(request)
     return templates.TemplateResponse(
         "login.html",
         template_context(
             request,
             error=error,
-            access_required=access_required,
-            access_code_set=bool(access_code or access_hash),
             csrf_token=request.session.get("csrf_token"),
         ),
     )
@@ -132,6 +138,35 @@ def _build_public_base(request: Request) -> str:
     return str(request.base_url).rstrip("/")
 
 
+def _normalize_image_url_for_send(url: str, public_base: str | None = None) -> str:
+    raw = str(url or "").strip()
+    if not raw:
+        return ""
+    if raw.startswith("/"):
+        base = (public_base or str(config.PANEL_PUBLIC_URL or "")).rstrip("/")
+        if not base:
+            return raw
+        return f"{base}{raw}"
+    return raw
+
+
+def _normalize_embed_color(value: str | None) -> str:
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    if raw.startswith("#"):
+        raw = raw[1:]
+    if len(raw) == 3:
+        raw = "".join(ch * 2 for ch in raw)
+    if len(raw) != 6:
+        return ""
+    try:
+        int(raw, 16)
+    except ValueError:
+        return ""
+    return f"#{raw.lower()}"
+
+
 def _stripe_enabled() -> bool:
     if not config.STRIPE_SECRET_KEY:
         return False
@@ -140,12 +175,6 @@ def _stripe_enabled() -> bool:
         or config.STRIPE_PRICE_QUARTERLY
         or config.STRIPE_PRICE_YEARLY
     )
-
-
-def _access_code_required() -> bool:
-    if _stripe_enabled():
-        return False
-    return bool(config.PANEL_ACCESS_CODES)
 
 
 def _make_user_key(provider: str, user: dict) -> str:
@@ -247,37 +276,6 @@ def _is_lifetime_user(request: Request) -> bool:
     return False
 
 
-def _is_access_code_valid(request: Request) -> bool:
-    if not _access_code_required():
-        return True
-    if not config.PANEL_ACCESS_CODES and not _load_access_store()["codes"]:
-        return True
-    raw_code = str(request.session.get("access_code") or "").strip()
-    stored_hash = str(request.session.get("access_code_hash") or "").strip()
-    if not raw_code and not stored_hash:
-        return False
-    if raw_code and raw_code in set(config.PANEL_ACCESS_CODES):
-        return True
-    if raw_code and _is_code_in_store(raw_code):
-        return True
-    if stored_hash:
-        config_hashes = {_hash_code(code) for code in config.PANEL_ACCESS_CODES}
-        if stored_hash in config_hashes:
-            return True
-        data = _load_access_store()
-        return any(
-            entry.get("hash") == stored_hash and entry.get("active", True)
-            for entry in data["codes"]
-        )
-    return False
-
-
-def _ensure_access_code(request: Request):
-    if _is_access_code_valid(request):
-        return None
-    return _render_login(request, "Codigo de acesso invalido.")
-
-
 def _save_oauth_session(request: Request, provider: str, user: dict) -> None:
     request.session["auth"] = True
     request.session["oauth_provider"] = provider
@@ -315,6 +313,41 @@ def _render_guild_page(
             request,
             guild=guild,
             config=config_obj,
+            embed_defaults={
+                "rules_text": _default_rules_text(),
+                "booster_text": _default_booster_text(),
+                "influencer_text": _default_influencer_text(),
+                "notifications_text": _default_notifications_text(),
+            },
+            embed_values={
+                "rules_text": _fix_mojibake(getattr(config_obj, "rules_embed_text", "")),
+                "rules_image_url": str(getattr(config_obj, "rules_embed_image_url", "") or ""),
+                "booster_text": _fix_mojibake(getattr(config_obj, "booster_embed_text", "")),
+                "booster_image_url": str(getattr(config_obj, "booster_embed_image_url", "") or ""),
+                "influencer_text": _fix_mojibake(
+                    getattr(config_obj, "influencer_embed_text", "")
+                ),
+                "influencer_image_url": str(
+                    getattr(config_obj, "influencer_embed_image_url", "") or ""
+                ),
+                "notifications_text": _fix_mojibake(
+                    getattr(config_obj, "notifications_embed_text", "")
+                ),
+                "notifications_image_url": str(
+                    getattr(config_obj, "notifications_embed_image_url", "") or ""
+                ),
+            },
+            custom_embeds=[
+                {
+                    **emb,
+                    "name": _fix_mojibake(str(emb.get("name") or "")),
+                    "description": _fix_mojibake(str(emb.get("description") or "")),
+                    "image_url": str(emb.get("image_url") or ""),
+                    "color": _normalize_embed_color(emb.get("color")),
+                }
+                for emb in (list_custom_embeds(guild.id) if guild else [])
+            ],
+            channel_map={int(ch.id): str(ch.name) for ch in (channels or [])},
             channels=channels,
             categories=categories,
             roles=roles,
@@ -476,27 +509,6 @@ def _save_access_store(data):
         pass
 
 
-def _hash_code(code: str) -> str:
-    return hashlib.sha256(code.encode("utf-8")).hexdigest()
-
-
-def _is_code_in_store(code: str) -> bool:
-    data = _load_access_store()
-    target = _hash_code(code)
-    for entry in data["codes"]:
-        if entry.get("hash") == target and entry.get("active", True):
-            return True
-    return False
-
-
-def _mask_code_entry(entry: dict) -> str:
-    prefix = entry.get("prefix") or ""
-    suffix = entry.get("suffix") or ""
-    if prefix or suffix:
-        return f"{prefix}...{suffix}"
-    return "******"
-
-
 def _export_access_logs_csv(logs: list[dict]) -> str:
     header = "ts,ip,provider,user,success,reason"
     lines = [header]
@@ -597,42 +609,36 @@ def _ensure_csrf_token(request: Request) -> str:
     return token
 
 
-def _build_rules_embed() -> discord.Embed:
-    description = (
-        "Seja bem vindo à NECTAR.\n"
+def _default_rules_text() -> str:
+    return (
+        "Seja bem vindo \u00e0 NECTAR.\n"
         "Somos a maior comunidade independente brasileira.\n"
-        "Para manter uma relação saudável, siga as regras.\n\n"
+        "Para manter uma rela\u00e7\u00e3o saud\u00e1vel, siga as regras.\n\n"
         "Regras de comportamento:\n"
-        "`01` Respeite os Termos de Serviço do Discord;\n"
+        "`01` Respeite os Termos de Servi\u00e7o do Discord;\n"
         "`02` Respeite as Diretrizes da Comunidade;\n"
         "`03` Respeite todos os membros do servidor;\n"
-        "`04` Não pratique nenhum tipo de divulgação;\n"
-        "`05` Não compartilhe qualquer conteúdo adulto;\n"
+        "`04` N\u00e3o pratique nenhum tipo de divulga\u00e7\u00e3o;\n"
+        "`05` N\u00e3o compartilhe qualquer conte\u00fado adulto;\n"
         "`06` Use o bom senso ao interpretar as regras;\n"
-        "`07` Não organize, promova ou participe de qualquer tipo de comportamento ilegal.\n\n"
+        "`07` N\u00e3o organize, promova ou participe de qualquer tipo de comportamento ilegal.\n\n"
         "Regras para canais de texto:\n"
-        "`08` Não envie nenhum tipo de spam;\n"
+        "`08` N\u00e3o envie nenhum tipo de spam;\n"
         "`09` Evite marcar os admins e moderadores;\n"
-        "`10` Qualquer discriminação resultará em ban;\n"
-        "`11` Não pratique nenhum tipo de comércio.\n\n"
+        "`10` Qualquer discrimina\u00e7\u00e3o resultar\u00e1 em ban;\n"
+        "`11` N\u00e3o pratique nenhum tipo de com\u00e9rcio.\n\n"
         "Regras para canais de voz:\n"
         "`12` Utilize-os para conversar e fazer amizades;\n"
-        "`13` Não compartilhe conteúdo adulto em live;\n"
-        "`14` Evite qualquer poluição sonora;\n"
-        "`15` Não utilize modificadores de voz;\n"
-        "`16` Não incentive ou participe de brigas;\n"
-        "`17` Proibido qualquer tipo de uso de drogas ou bebidas alcoólicas."
+        "`13` N\u00e3o compartilhe conte\u00fado adulto em live;\n"
+        "`14` Evite qualquer polui\u00e7\u00e3o sonora;\n"
+        "`15` N\u00e3o utilize modificadores de voz;\n"
+        "`16` N\u00e3o incentive ou participe de brigas;\n"
+        "`17` Proibido qualquer tipo de uso de drogas ou bebidas alco\u00f3licas."
     )
-    embed = discord.Embed(
-        title="Regras",
-        description=description,
-        color=discord.Color.yellow(),
-    )
-    return embed
 
 
-def _build_booster_embed() -> discord.Embed:
-    description = (
+def _default_booster_text() -> str:
+    return (
         "Seja Booster\n"
         "Vantagens:\n"
         "`01` Cargo destacado no servidor: <@&1413153520869314662>;\n"
@@ -640,44 +646,10 @@ def _build_booster_embed() -> discord.Embed:
         "`03` Permissao de entrar nas call's da categoria: Family;\n"
         "`04` Cargo adicional de <@&1467562591764353127> e com o banner tambem!"
     )
-    embed = discord.Embed(
-        title="Seja Booster",
-        description=description,
-        color=discord.Color.gold(),
-    )
-    return embed
 
-async def _send_rules_embed(guild: discord.Guild, channel_id: int) -> str | None:
-    if not channel_id:
-        return "Canal de regras não definido."
-    channel = guild.get_channel(int(channel_id))
-    if not isinstance(channel, discord.TextChannel):
-        return "Canal de regras inválido."
-    embed = _build_rules_embed()
-    image_path = getattr(config, "RULES_IMAGE_PATH", "")
 
-    async def _send():
-        if image_path and os.path.exists(image_path):
-            filename = os.path.basename(image_path)
-            embed.set_image(url=f"attachment://{filename}")
-            await channel.send(embed=embed, file=discord.File(image_path, filename=filename))
-        else:
-            await channel.send(embed=embed)
-
-    try:
-        _, loop_err = await _run_in_bot_loop(_send())
-        if loop_err:
-            return loop_err
-    except discord.Forbidden:
-        return "Sem permissão para enviar mensagens no canal de regras."
-    except discord.HTTPException as exc:
-        return f"Falha ao enviar regras: {exc}"
-    except Exception as exc:
-        return f"Falha ao enviar regras: {exc}"
-    return None
-
-def _build_influencer_embed() -> discord.Embed:
-    description = (
+def _default_influencer_text() -> str:
+    return (
         "Seja Influencer\n"
         "Requisitos:\n"
         "`01` Possuir mais de 1000 seguidores;\n"
@@ -686,7 +658,6 @@ def _build_influencer_embed() -> discord.Embed:
         "`04` Postagens semanais na categoria social do servidor;\n"
         "`05` Link do servidor na bio por tempo indeterminado;\n"
         "`06` Tres stories divulgando o servidor por mes.\n"
-
         "Beneficios:\n"
         "`01` Tag <@&1466908375274098719> destacada na lateral;\n"
         "`02` Influenciador destaque ganha vip <@&1419799440700604517>;\n"
@@ -696,6 +667,92 @@ def _build_influencer_embed() -> discord.Embed:
         "`06` Permissao de entrar nas call's de categoria: Family.\n"
         "`07` Cargos de <@&1419379665474162719> e <@&1467571915634774016> fixos."
     )
+
+
+def _default_notifications_text() -> str:
+    return (
+        "NCT - Notificacoes\n"
+        "Quer ficar por dentro das nossas novidades?\n"
+        "Evite mencoes excessivas e fique ligado!\n\n"
+        "Como ser notificado?\n"
+        "Clique no botao abaixo e fique esperto para novas marcacoes."
+    )
+
+
+def _coerce_embed_text(value: str | None, fallback: str) -> str:
+    text = str(value or "").strip()
+    fallback = str(fallback or "").strip()
+    text = _fix_mojibake(text)
+    fallback = _fix_mojibake(fallback)
+    return text or fallback
+
+
+def _coerce_embed_image_url(value: str | None) -> str:
+    return str(value or "").strip()
+
+
+def _fix_mojibake(text: str) -> str:
+    if not text:
+        return text
+    if "Ã" in text or "Â" in text:
+        try:
+            return text.encode("latin1").decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            return text
+    return text
+
+
+def _build_rules_embed(guild_config=None) -> discord.Embed:
+    description = _coerce_embed_text(
+        getattr(guild_config, "rules_embed_text", ""),
+        _default_rules_text(),
+    )
+    embed = discord.Embed(
+        title="Regras",
+        description=description,
+        color=discord.Color.yellow(),
+    )
+    return embed
+
+def _build_booster_embed(guild_config=None) -> discord.Embed:
+    description = _coerce_embed_text(
+        getattr(guild_config, "booster_embed_text", ""),
+        _default_booster_text(),
+    )
+    embed = discord.Embed(
+        title="Seja Booster",
+        description=description,
+        color=discord.Color.gold(),
+    )
+    return embed
+
+async def _send_rules_embed(
+    guild: discord.Guild, channel_id: int, guild_config=None
+) -> str | None:
+    embed = _build_rules_embed(guild_config)
+    image_path = getattr(config, "RULES_IMAGE_PATH", "")
+    image_url = _normalize_image_url_for_send(
+        _coerce_embed_image_url(getattr(guild_config, "rules_embed_image_url", "")),
+        None,
+    )
+    return await _send_embed_to_channel(
+        guild=guild,
+        channel_id=channel_id,
+        embed=embed,
+        image_path=image_path,
+        image_url=image_url,
+        view=None,
+        missing_channel_message="Canal de regras n????o definido.",
+        invalid_channel_message="Canal de regras inv????lido.",
+        forbidden_message="Sem permiss????o para enviar mensagens no canal de regras.",
+        failure_prefix="Falha ao enviar regras",
+    )
+
+def _build_influencer_embed(guild_config=None) -> discord.Embed:
+    description = _coerce_embed_text(
+        getattr(guild_config, "influencer_embed_text", ""),
+        _default_influencer_text(),
+    )
     embed = discord.Embed(
         title="Seja Influencer",
         description=description,
@@ -703,13 +760,10 @@ def _build_influencer_embed() -> discord.Embed:
     )
     return embed
 
-def _build_notifications_embed() -> discord.Embed:
-    description = (
-        "NCT - Notificacoes\n"
-        "Quer ficar por dentro das nossas novidades?\n"
-        "Evite mencoes excessivas e fique ligado!\n\n"
-        "Como ser notificado?\n"
-        "Clique no botao abaixo e fique esperto para novas marcacoes."
+def _build_notifications_embed(guild_config=None) -> discord.Embed:
+    description = _coerce_embed_text(
+        getattr(guild_config, "notifications_embed_text", ""),
+        _default_notifications_text(),
     )
     embed = discord.Embed(
         title="NCT - Notificacoes",
@@ -717,7 +771,6 @@ def _build_notifications_embed() -> discord.Embed:
         color=discord.Color.yellow(),
     )
     return embed
-
 
 def _get_bot_loop() -> asyncio.AbstractEventLoop | None:
     try:
@@ -747,77 +800,30 @@ async def _run_in_bot_loop(coro):
         coro.close()
         return None, "Bot ainda nao esta pronto para enviar mensagens."
 
-async def _send_booster_embed(guild: discord.Guild, channel_id: int) -> str | None:
+async def _send_embed_to_channel(
+    *,
+    guild: discord.Guild,
+    channel_id: int,
+    embed: discord.Embed,
+    image_path: str,
+    image_url: str,
+    view: discord.ui.View | None = None,
+    missing_channel_message: str,
+    invalid_channel_message: str,
+    forbidden_message: str,
+    failure_prefix: str,
+) -> str | None:
     if not channel_id:
-        return "Canal de booster nao definido."
+        return missing_channel_message
     channel = guild.get_channel(int(channel_id))
     if not isinstance(channel, discord.TextChannel):
-        return "Canal de booster invalido."
-    embed = _build_booster_embed()
-    image_path = getattr(config, "BOOSTER_IMAGE_PATH", "")
+        return invalid_channel_message
 
     async def _send():
-        if image_path and os.path.exists(image_path):
-            filename = os.path.basename(image_path)
-            embed.set_image(url=f"attachment://{filename}")
-            await channel.send(embed=embed, file=discord.File(image_path, filename=filename))
-        else:
-            await channel.send(embed=embed)
-
-    try:
-        _, loop_err = await _run_in_bot_loop(_send())
-        if loop_err:
-            return loop_err
-    except discord.Forbidden:
-        return "Sem permissao para enviar mensagens no canal de booster."
-    except discord.HTTPException as exc:
-        return f"Falha ao enviar booster: {exc}"
-    except Exception as exc:
-        return f"Falha ao enviar booster: {exc}"
-    return None
-
-async def _send_influencer_embed(guild: discord.Guild, channel_id: int) -> str | None:
-    if not channel_id:
-        return "Canal de influencer nao definido."
-    channel = guild.get_channel(int(channel_id))
-    if not isinstance(channel, discord.TextChannel):
-        return "Canal de influencer invalido."
-    embed = _build_influencer_embed()
-    image_path = getattr(config, "INFLUENCER_IMAGE_PATH", "")
-
-    async def _send():
-        if image_path and os.path.exists(image_path):
-            filename = os.path.basename(image_path)
-            embed.set_image(url=f"attachment://{filename}")
-            await channel.send(embed=embed, file=discord.File(image_path, filename=filename))
-        else:
-            await channel.send(embed=embed)
-
-    try:
-        _, loop_err = await _run_in_bot_loop(_send())
-        if loop_err:
-            return loop_err
-    except discord.Forbidden:
-        return "Sem permissao para enviar mensagens no canal de influencer."
-    except discord.HTTPException as exc:
-        return f"Falha ao enviar influencer: {exc}"
-    except Exception as exc:
-        return f"Falha ao enviar influencer: {exc}"
-    return None
-
-async def _send_notifications_embed(guild: discord.Guild, channel_id: int) -> str | None:
-    if not channel_id:
-        return "Canal de notificacoes nao definido."
-    channel = guild.get_channel(int(channel_id))
-    if not isinstance(channel, discord.TextChannel):
-        return "Canal de notificacoes invalido."
-    from app.events.messages import NotificationsRoleView
-
-    embed = _build_notifications_embed()
-    image_path = getattr(config, "NOTIFICATIONS_IMAGE_PATH", "")
-    view = NotificationsRoleView()
-
-    async def _send():
+        if image_url:
+            embed.set_image(url=image_url)
+            await channel.send(embed=embed, view=view)
+            return
         if image_path and os.path.exists(image_path):
             filename = os.path.basename(image_path)
             embed.set_image(url=f"attachment://{filename}")
@@ -826,21 +832,89 @@ async def _send_notifications_embed(guild: discord.Guild, channel_id: int) -> st
                 file=discord.File(image_path, filename=filename),
                 view=view,
             )
-        else:
-            await channel.send(embed=embed, view=view)
+            return
+        await channel.send(embed=embed, view=view)
 
     try:
         _, loop_err = await _run_in_bot_loop(_send())
         if loop_err:
             return loop_err
     except discord.Forbidden:
-        return "Sem permissao para enviar mensagens no canal de notificacoes."
+        return forbidden_message
     except discord.HTTPException as exc:
-        return f"Falha ao enviar notificacoes: {exc}"
+        return f"{failure_prefix}: {exc}"
     except Exception as exc:
-        return f"Falha ao enviar notificacoes: {exc}"
+        return f"{failure_prefix}: {exc}"
     return None
 
+async def _send_booster_embed(
+    guild: discord.Guild, channel_id: int, guild_config=None
+) -> str | None:
+    embed = _build_booster_embed(guild_config)
+    image_path = getattr(config, "BOOSTER_IMAGE_PATH", "")
+    image_url = _normalize_image_url_for_send(
+        _coerce_embed_image_url(getattr(guild_config, "booster_embed_image_url", "")),
+        None,
+    )
+    return await _send_embed_to_channel(
+        guild=guild,
+        channel_id=channel_id,
+        embed=embed,
+        image_path=image_path,
+        image_url=image_url,
+        view=None,
+        missing_channel_message="Canal de booster nao definido.",
+        invalid_channel_message="Canal de booster invalido.",
+        forbidden_message="Sem permissao para enviar mensagens no canal de booster.",
+        failure_prefix="Falha ao enviar booster",
+    )
+
+async def _send_influencer_embed(
+    guild: discord.Guild, channel_id: int, guild_config=None
+) -> str | None:
+    embed = _build_influencer_embed(guild_config)
+    image_path = getattr(config, "INFLUENCER_IMAGE_PATH", "")
+    image_url = _normalize_image_url_for_send(
+        _coerce_embed_image_url(getattr(guild_config, "influencer_embed_image_url", "")),
+        None,
+    )
+    return await _send_embed_to_channel(
+        guild=guild,
+        channel_id=channel_id,
+        embed=embed,
+        image_path=image_path,
+        image_url=image_url,
+        view=None,
+        missing_channel_message="Canal de influencer nao definido.",
+        invalid_channel_message="Canal de influencer invalido.",
+        forbidden_message="Sem permissao para enviar mensagens no canal de influencer.",
+        failure_prefix="Falha ao enviar influencer",
+    )
+
+async def _send_notifications_embed(
+    guild: discord.Guild, channel_id: int, guild_config=None
+) -> str | None:
+    from app.events.messages import NotificationsRoleView
+
+    embed = _build_notifications_embed(guild_config)
+    image_path = getattr(config, "NOTIFICATIONS_IMAGE_PATH", "")
+    image_url = _normalize_image_url_for_send(
+        _coerce_embed_image_url(getattr(guild_config, "notifications_embed_image_url", "")),
+        None,
+    )
+    view = NotificationsRoleView()
+    return await _send_embed_to_channel(
+        guild=guild,
+        channel_id=channel_id,
+        embed=embed,
+        image_path=image_path,
+        image_url=image_url,
+        view=view,
+        missing_channel_message="Canal de notificacoes nao definido.",
+        invalid_channel_message="Canal de notificacoes invalido.",
+        forbidden_message="Sem permissao para enviar mensagens no canal de notificacoes.",
+        failure_prefix="Falha ao enviar notificacoes",
+    )
 
 def _parse_channel_field(guild, form, name: str, errors: list[str]):
     value, err = parse_channel_id(guild, form.get(name), name)
@@ -907,6 +981,188 @@ def _parse_float_fields(
     }
 
 
+def _guess_image_extension(filename: str | None, content_type: str | None) -> str:
+    name = (filename or "").lower().strip()
+    if "." in name:
+        ext = name.rsplit(".", 1)[-1]
+        if ext in {"png", "jpg", "jpeg", "gif", "webp"}:
+            return f".{ext}"
+    content_type = (content_type or "").lower().strip()
+    if content_type == "image/png":
+        return ".png"
+    if content_type in {"image/jpg", "image/jpeg"}:
+        return ".jpg"
+    if content_type == "image/gif":
+        return ".gif"
+    if content_type == "image/webp":
+        return ".webp"
+    return ".png"
+
+
+@app.post("/guild/{guild_id}/embed-upload", response_class=JSONResponse)
+async def embed_upload(
+    request: Request,
+    guild_id: int,
+    file: UploadFile = File(...),
+    embed_key: str = Form(""),
+    csrf_token: str = Form(""),
+):
+    redirect = require_login(request)
+    if redirect:
+        return JSONResponse({"ok": False, "error": "Nao autorizado."}, status_code=401)
+    subscription_check = _ensure_subscription(request)
+    if subscription_check:
+        return JSONResponse({"ok": False, "error": "Assinatura necessaria."}, status_code=403)
+    session_token = request.session.get("csrf_token")
+    if not session_token or not secrets.compare_digest(str(csrf_token or ""), session_token):
+        return JSONResponse({"ok": False, "error": "Sessao expirada."}, status_code=400)
+
+    embed_key = str(embed_key or "").strip().lower()
+    if embed_key not in {"rules", "booster", "influencer", "notifications", "custom"}:
+        return JSONResponse({"ok": False, "error": "Embed invalida."}, status_code=400)
+
+    content_type = str(file.content_type or "").lower()
+    if not content_type.startswith("image/"):
+        return JSONResponse({"ok": False, "error": "Envie uma imagem valida."}, status_code=400)
+
+    data = await file.read()
+    max_size = 8 * 1024 * 1024
+    if len(data) > max_size:
+        return JSONResponse({"ok": False, "error": "Imagem muito grande (max 8MB)."}, status_code=400)
+
+    ext = _guess_image_extension(file.filename, file.content_type)
+    filename = f"g{int(guild_id)}_{embed_key}_{int(time.time())}_{secrets.token_hex(6)}{ext}"
+    path = os.path.join(UPLOADS_DIR, filename)
+    try:
+        with open(path, "wb") as f:
+            f.write(data)
+    except OSError:
+        return JSONResponse({"ok": False, "error": "Falha ao salvar a imagem."}, status_code=500)
+
+    public_base = _build_public_base(request)
+    return JSONResponse({"ok": True, "url": f"{public_base}/uploads/{filename}"})
+
+
+@app.post("/guild/{guild_id}/custom-embeds/save", response_class=JSONResponse)
+async def custom_embed_save(request: Request, guild_id: int):
+    redirect = require_login(request)
+    if redirect:
+        return JSONResponse({"ok": False, "error": "Nao autorizado."}, status_code=401)
+    subscription_check = _ensure_subscription(request)
+    if subscription_check:
+        return JSONResponse({"ok": False, "error": "Assinatura necessaria."}, status_code=403)
+    form = await request.form()
+    csrf_token = request.session.get("csrf_token")
+    if not csrf_token or not secrets.compare_digest(
+        str(form.get("csrf_token") or ""), csrf_token
+    ):
+        return JSONResponse({"ok": False, "error": "Sessao expirada."}, status_code=400)
+
+    embed_id_raw = str(form.get("embed_id") or "").strip()
+    name = _safe_text(form.get("name"), 80, "")
+    guild, error_response = _get_guild_or_error(request, guild_id)
+    if error_response:
+        return JSONResponse({"ok": False, "error": "Servidor invalido."}, status_code=404)
+    channel_id, err = parse_channel_id(guild, form.get("channel_id"), "channel_id")
+    if err:
+        return JSONResponse({"ok": False, "error": f"Canal: {err}"}, status_code=400)
+    description = _safe_text(form.get("description"), 4000, "")
+    image_url = _safe_text(form.get("image_url"), 500, "")
+    color = _normalize_embed_color(form.get("color"))
+    if not name:
+        return JSONResponse({"ok": False, "error": "Nome obrigatorio."}, status_code=400)
+    if not channel_id:
+        return JSONResponse({"ok": False, "error": "Canal obrigatorio."}, status_code=400)
+
+    if embed_id_raw.isdigit():
+        update_custom_embed(
+            guild_id,
+            int(embed_id_raw),
+            name,
+            int(channel_id),
+            description,
+            image_url,
+            color,
+        )
+        return JSONResponse({"ok": True, "id": int(embed_id_raw)})
+
+    new_id = create_custom_embed(
+        guild_id, name, int(channel_id), description, image_url, color
+    )
+    return JSONResponse({"ok": True, "id": int(new_id)})
+
+
+@app.post("/guild/{guild_id}/custom-embeds/{embed_id}/delete", response_class=JSONResponse)
+async def custom_embed_delete(request: Request, guild_id: int, embed_id: int):
+    redirect = require_login(request)
+    if redirect:
+        return JSONResponse({"ok": False, "error": "Nao autorizado."}, status_code=401)
+    subscription_check = _ensure_subscription(request)
+    if subscription_check:
+        return JSONResponse({"ok": False, "error": "Assinatura necessaria."}, status_code=403)
+    form = await request.form()
+    csrf_token = request.session.get("csrf_token")
+    if not csrf_token or not secrets.compare_digest(
+        str(form.get("csrf_token") or ""), csrf_token
+    ):
+        return JSONResponse({"ok": False, "error": "Sessao expirada."}, status_code=400)
+    guild, error_response = _get_guild_or_error(request, guild_id)
+    if error_response:
+        return JSONResponse({"ok": False, "error": "Servidor invalido."}, status_code=404)
+    delete_custom_embed(guild_id, int(embed_id))
+    return JSONResponse({"ok": True})
+
+
+@app.post("/guild/{guild_id}/custom-embeds/{embed_id}/send", response_class=JSONResponse)
+async def custom_embed_send(request: Request, guild_id: int, embed_id: int):
+    redirect = require_login(request)
+    if redirect:
+        return JSONResponse({"ok": False, "error": "Nao autorizado."}, status_code=401)
+    subscription_check = _ensure_subscription(request)
+    if subscription_check:
+        return JSONResponse({"ok": False, "error": "Assinatura necessaria."}, status_code=403)
+    form = await request.form()
+    csrf_token = request.session.get("csrf_token")
+    if not csrf_token or not secrets.compare_digest(
+        str(form.get("csrf_token") or ""), csrf_token
+    ):
+        return JSONResponse({"ok": False, "error": "Sessao expirada."}, status_code=400)
+    guild, error_response = _get_guild_or_error(request, guild_id)
+    if error_response:
+        return JSONResponse({"ok": False, "error": "Servidor invalido."}, status_code=404)
+    embed_data = get_custom_embed(guild_id, embed_id)
+    if not embed_data:
+        return JSONResponse({"ok": False, "error": "Embed nao encontrada."}, status_code=404)
+    channel = guild.get_channel(int(embed_data.get("channel_id") or 0))
+    if not isinstance(channel, discord.TextChannel):
+        return JSONResponse({"ok": False, "error": "Canal invalido."}, status_code=400)
+    embed_color = _normalize_embed_color(embed_data.get("color"))
+    embed = discord.Embed(
+        title=embed_data.get("name") or "Embed",
+        description=embed_data.get("description") or "",
+        color=discord.Color(int(embed_color[1:], 16)) if embed_color else discord.Color.blurple(),
+    )
+    image_url = _normalize_image_url_for_send(
+        str(embed_data.get("image_url") or "").strip(),
+        _build_public_base(request),
+    )
+    if image_url:
+        embed.set_image(url=image_url)
+
+    async def _send():
+        await channel.send(embed=embed)
+
+    try:
+        _, loop_err = await _run_in_bot_loop(_send())
+        if loop_err:
+            return JSONResponse({"ok": False, "error": loop_err}, status_code=400)
+    except discord.Forbidden:
+        return JSONResponse({"ok": False, "error": "Sem permissao no canal."}, status_code=403)
+    except discord.HTTPException as exc:
+        return JSONResponse({"ok": False, "error": f"Falha ao enviar: {exc}"}, status_code=400)
+    return JSONResponse({"ok": True})
+
+
 
 @app.get("/", response_class=HTMLResponse)
 async def root(request: Request):
@@ -922,31 +1178,6 @@ async def login_submit(request: Request):
     return _render_login(request, "Login por senha desativado. Use Google ou Discord.")
 
 
-@app.post("/login/access", response_class=HTMLResponse)
-async def login_access_code(request: Request):
-    limited = _rate_limit_login(request, login_limiter, "Muitas tentativas. Aguarde alguns minutos.")
-    if limited:
-        return limited
-    form = await request.form()
-    csrf_token = request.session.get("csrf_token")
-    form_token = str(form.get("csrf_token") or "")
-    if not csrf_token or not secrets.compare_digest(form_token, csrf_token):
-        return _render_login(request, "Sessao expirada. Recarregue a pagina.")
-    access_code = _safe_text(form.get("access_code"), 64, "")
-    if not access_code:
-        return _render_login(request, "Informe o codigo de acesso.")
-    request.session["access_code"] = access_code
-    if not _is_access_code_valid(request):
-        request.session.pop("access_code", None)
-        request.session.pop("access_code_hash", None)
-        _log_access_event(request, "access_code", "n/a", False, "invalid_code")
-        return _render_login(request, "Codigo de acesso invalido.")
-    request.session["access_code_hash"] = _hash_code(access_code)
-    request.session.pop("access_code", None)
-    _log_access_event(request, "access_code", "n/a", True, "code_ok")
-    return RedirectResponse("/login", status_code=HTTP_303_SEE_OTHER)
-
-
 @app.get("/login/google", response_class=HTMLResponse)
 async def login_google(request: Request):
     limited = _rate_limit_login(request, oauth_limiter, "Muitas tentativas. Aguarde alguns minutos.")
@@ -954,9 +1185,6 @@ async def login_google(request: Request):
         return limited
     if not config.GOOGLE_CLIENT_ID or not config.GOOGLE_CLIENT_SECRET:
         return _render_login(request, "Google OAuth nao configurado.")
-    access_check = _ensure_access_code(request)
-    if access_check:
-        return access_check
     state = secrets.token_urlsafe(16)
     request.session["oauth_state"] = state
     params = {
@@ -980,9 +1208,6 @@ async def login_discord(request: Request):
     config_error = _discord_oauth_config_error()
     if config_error:
         return _render_login(request, config_error)
-    access_check = _ensure_access_code(request)
-    if access_check:
-        return access_check
     redirect_uri = _oauth_redirect_uri(request, "discord")
     print("[OAuth Discord] Login start")
     state = secrets.token_urlsafe(16)
@@ -995,8 +1220,31 @@ async def login_discord(request: Request):
         "state": state,
         "prompt": "consent",
     }
-    url = "https://discord.com/oauth2/authorize?" + urllib.parse.urlencode(params)
-    return RedirectResponse(url, status_code=HTTP_303_SEE_OTHER)
+    web_url = "https://discord.com/oauth2/authorize?" + urllib.parse.urlencode(params)
+    if str(request.query_params.get("app") or "") == "1":
+        app_url = "discord://oauth2/authorize?" + urllib.parse.urlencode(params)
+        html = f"""<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Redirecionando...</title>
+  </head>
+  <body>
+    <p>Redirecionando para o Discord...</p>
+    <script>
+      (function () {{
+        var web = {json.dumps(web_url)};
+        var app = {json.dumps(app_url)};
+        var fallback = function () {{ window.location = web; }};
+        var timer = window.setTimeout(fallback, 600);
+        window.location = app;
+      }})();
+    </script>
+  </body>
+</html>"""
+        return HTMLResponse(html)
+    return RedirectResponse(web_url, status_code=HTTP_303_SEE_OTHER)
 
 
 @app.get("/oauth/google/callback", response_class=HTMLResponse)
@@ -1047,9 +1295,6 @@ async def oauth_google_callback(request: Request):
     if not email or not _is_allowed_email(email):
         _log_access_event(request, "google", email or "unknown", False, "email_not_allowed")
         return _render_login(request, "Email nao autorizado.")
-    access_check = _ensure_access_code(request)
-    if access_check:
-        return access_check
     _save_oauth_session(
         request,
         "google",
@@ -1173,9 +1418,6 @@ async def oauth_discord_callback(request: Request):
     if not user_id or not _is_allowed_discord(user_id):
         _log_access_event(request, "discord", user_id or "unknown", False, "user_not_allowed")
         return _render_login(request, "Usuario Discord nao autorizado.")
-    access_check = _ensure_access_code(request)
-    if access_check:
-        return access_check
     _save_oauth_session(
         request,
         "discord",
@@ -1203,9 +1445,6 @@ async def dashboard(request: Request):
     redirect = require_login(request)
     if redirect:
         return redirect
-    access_check = _ensure_access_code(request)
-    if access_check:
-        return access_check
     subscription_check = _ensure_subscription(request)
     if subscription_check:
         return subscription_check
@@ -1236,9 +1475,6 @@ async def billing_view(request: Request):
     redirect = require_login(request)
     if redirect:
         return redirect
-    access_check = _ensure_access_code(request)
-    if access_check:
-        return access_check
     if _is_lifetime_user(request) and not _is_portal_admin(request):
         return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
     if not _stripe_enabled():
@@ -1278,9 +1514,8 @@ async def billing_checkout(request: Request):
     redirect = require_login(request)
     if redirect:
         return redirect
-    access_check = _ensure_access_code(request)
-    if access_check:
-        return access_check
+    if _is_lifetime_user(request) and not _is_portal_admin(request):
+        return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
     if _is_lifetime_user(request) and not _is_portal_admin(request):
         return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
     if not _stripe_enabled():
@@ -1339,9 +1574,6 @@ async def billing_success(request: Request):
     redirect = require_login(request)
     if redirect:
         return redirect
-    access_check = _ensure_access_code(request)
-    if access_check:
-        return access_check
     if not _stripe_enabled():
         return _render_login(request, "Assinaturas Stripe nao configuradas.")
     session_id = str(request.query_params.get("session_id") or "").strip()
@@ -1383,9 +1615,6 @@ async def billing_cancel(request: Request):
     redirect = require_login(request)
     if redirect:
         return redirect
-    access_check = _ensure_access_code(request)
-    if access_check:
-        return access_check
     return templates.TemplateResponse(
         "billing_cancel.html",
         template_context(request),
@@ -1397,9 +1626,8 @@ async def billing_portal(request: Request):
     redirect = require_login(request)
     if redirect:
         return redirect
-    access_check = _ensure_access_code(request)
-    if access_check:
-        return access_check
+    if _is_lifetime_user(request) and not _is_portal_admin(request):
+        return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
     if not _stripe_enabled():
         return _render_login(request, "Assinaturas Stripe nao configuradas.")
     user_key = _oauth_user_key(request)
@@ -1472,9 +1700,6 @@ async def access_codes_view(request: Request):
     redirect = require_login(request)
     if redirect:
         return redirect
-    access_check = _ensure_access_code(request)
-    if access_check:
-        return access_check
     subscription_check = _ensure_subscription(request)
     if subscription_check:
         return subscription_check
@@ -1482,14 +1707,12 @@ async def access_codes_view(request: Request):
         return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
     _ensure_csrf_token(request)
     data = _load_access_store()
-    codes = data["codes"]
     logs = list(reversed(data["logs"]))[:50]
     lists = _get_portal_lists()
     return templates.TemplateResponse(
         "access_codes.html",
         template_context(
             request,
-            codes=codes,
             logs=logs,
             lifetime_emails=lists["lifetime_emails"],
             lifetime_discord_ids=lists["lifetime_discord_ids"],
@@ -1500,112 +1723,11 @@ async def access_codes_view(request: Request):
     )
 
 
-@app.post("/access/add", response_class=HTMLResponse)
-async def access_codes_add(request: Request):
-    redirect = require_login(request)
-    if redirect:
-        return redirect
-    access_check = _ensure_access_code(request)
-    if access_check:
-        return access_check
-    subscription_check = _ensure_subscription(request)
-    if subscription_check:
-        return subscription_check
-    if not _is_portal_admin(request):
-        return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
-    form = await request.form()
-    csrf_token = request.session.get("csrf_token")
-    form_token = str(form.get("csrf_token") or "")
-    if not csrf_token or not secrets.compare_digest(form_token, csrf_token):
-        return _render_login(request, "Sessao expirada. Recarregue a pagina.")
-    label = str(form.get("label") or "").strip()
-    code = str(form.get("code") or "").strip()
-    if not code:
-        code = secrets.token_urlsafe(12).replace("-", "").replace("_", "")
-    data = _load_access_store()
-    entry = {
-        "hash": _hash_code(code),
-        "label": label or "Acesso",
-        "prefix": code[:2],
-        "suffix": code[-2:],
-        "active": True,
-        "created_at": _utc_now(),
-    }
-    data["codes"].append(entry)
-    _save_access_store(data)
-    return templates.TemplateResponse(
-        "access_codes.html",
-        template_context(
-            request,
-            codes=data["codes"],
-            logs=list(reversed(data["logs"]))[:50],
-            csrf_token=request.session.get("csrf_token"),
-            new_code=code,
-        ),
-    )
-
-
-@app.post("/access/delete", response_class=HTMLResponse)
-async def access_codes_delete(request: Request):
-    redirect = require_login(request)
-    if redirect:
-        return redirect
-    access_check = _ensure_access_code(request)
-    if access_check:
-        return access_check
-    subscription_check = _ensure_subscription(request)
-    if subscription_check:
-        return subscription_check
-    if not _is_portal_admin(request):
-        return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
-    form = await request.form()
-    csrf_token = request.session.get("csrf_token")
-    form_token = str(form.get("csrf_token") or "")
-    if not csrf_token or not secrets.compare_digest(form_token, csrf_token):
-        return _render_login(request, "Sessao expirada. Recarregue a pagina.")
-    code_hash = str(form.get("code_hash") or "")
-    data = _load_access_store()
-    data["codes"] = [c for c in data["codes"] if c.get("hash") != code_hash]
-    _save_access_store(data)
-    return RedirectResponse("/access", status_code=HTTP_303_SEE_OTHER)
-
-
-@app.post("/access/toggle", response_class=HTMLResponse)
-async def access_codes_toggle(request: Request):
-    redirect = require_login(request)
-    if redirect:
-        return redirect
-    access_check = _ensure_access_code(request)
-    if access_check:
-        return access_check
-    subscription_check = _ensure_subscription(request)
-    if subscription_check:
-        return subscription_check
-    if not _is_portal_admin(request):
-        return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
-    form = await request.form()
-    csrf_token = request.session.get("csrf_token")
-    form_token = str(form.get("csrf_token") or "")
-    if not csrf_token or not secrets.compare_digest(form_token, csrf_token):
-        return _render_login(request, "Sessao expirada. Recarregue a pagina.")
-    code_hash = str(form.get("code_hash") or "")
-    data = _load_access_store()
-    for entry in data["codes"]:
-        if entry.get("hash") == code_hash:
-            entry["active"] = not bool(entry.get("active", True))
-            break
-    _save_access_store(data)
-    return RedirectResponse("/access", status_code=HTTP_303_SEE_OTHER)
-
-
 @app.post("/access/logs/clear", response_class=HTMLResponse)
 async def access_logs_clear(request: Request):
     redirect = require_login(request)
     if redirect:
         return redirect
-    access_check = _ensure_access_code(request)
-    if access_check:
-        return access_check
     subscription_check = _ensure_subscription(request)
     if subscription_check:
         return subscription_check
@@ -1627,9 +1749,6 @@ async def access_logs_export(request: Request):
     redirect = require_login(request)
     if redirect:
         return redirect
-    access_check = _ensure_access_code(request)
-    if access_check:
-        return access_check
     subscription_check = _ensure_subscription(request)
     if subscription_check:
         return subscription_check
@@ -1653,9 +1772,6 @@ async def access_lifetime_save(request: Request):
     redirect = require_login(request)
     if redirect:
         return redirect
-    access_check = _ensure_access_code(request)
-    if access_check:
-        return access_check
     subscription_check = _ensure_subscription(request)
     if subscription_check:
         return subscription_check
@@ -1682,9 +1798,6 @@ async def access_admins_save(request: Request):
     redirect = require_login(request)
     if redirect:
         return redirect
-    access_check = _ensure_access_code(request)
-    if access_check:
-        return access_check
     subscription_check = _ensure_subscription(request)
     if subscription_check:
         return subscription_check
@@ -1711,9 +1824,6 @@ async def guild_config_view(request: Request, guild_id: int):
     redirect = require_login(request)
     if redirect:
         return redirect
-    access_check = _ensure_access_code(request)
-    if access_check:
-        return access_check
     subscription_check = _ensure_subscription(request)
     if subscription_check:
         return subscription_check
@@ -1750,9 +1860,6 @@ async def guild_config_update(request: Request, guild_id: int):
     redirect = require_login(request)
     if redirect:
         return redirect
-    access_check = _ensure_access_code(request)
-    if access_check:
-        return access_check
     subscription_check = _ensure_subscription(request)
     if subscription_check:
         return subscription_check
@@ -1939,7 +2046,7 @@ async def guild_config_update(request: Request, guild_id: int):
         commands,
     )
 
-    admin_user_ids = parse_csv_ids(form.get("admin_user_ids"))
+    admin_user_ids = []
     admin_role_ids = parse_valid_role_ids(guild, form.getlist("admin_role_ids"))
 
     enabled_modules = parse_enabled_modules(form.getlist("enabled_modules"), ALLOWED_MODULES)
@@ -1947,6 +2054,18 @@ async def guild_config_update(request: Request, guild_id: int):
     welcome_message_text = _safe_text(form.get("welcome_message_text"), 800, "")
     welcome_message_prefix = _safe_text(form.get("welcome_message_prefix"), 64, "")
     member_topic_template = _safe_text(form.get("member_topic_template"), 200, "")
+    rules_embed_text = _safe_text(form.get("rules_embed_text"), 4000, "")
+    rules_embed_image_url = _safe_text(form.get("rules_embed_image_url"), 500, "")
+    booster_embed_text = _safe_text(form.get("booster_embed_text"), 4000, "")
+    booster_embed_image_url = _safe_text(form.get("booster_embed_image_url"), 500, "")
+    influencer_embed_text = _safe_text(form.get("influencer_embed_text"), 4000, "")
+    influencer_embed_image_url = _safe_text(form.get("influencer_embed_image_url"), 500, "")
+    notifications_embed_text = _safe_text(form.get("notifications_embed_text"), 4000, "")
+    notifications_embed_image_url = _safe_text(
+        form.get("notifications_embed_image_url"),
+        500,
+        "",
+    )
     voice_audit_strict = bool(form.get("voice_audit_strict"))
     voice_audit_allow_multi_disconnect = bool(form.get("voice_audit_allow_multi_disconnect"))
     member_topic_use_emoji = bool(form.get("member_topic_use_emoji"))
@@ -1968,6 +2087,14 @@ async def guild_config_update(request: Request, guild_id: int):
         "enabled_modules": enabled_modules,
         "welcome_message_text": welcome_message_text,
         "welcome_message_prefix": welcome_message_prefix,
+        "rules_embed_text": rules_embed_text,
+        "rules_embed_image_url": rules_embed_image_url,
+        "booster_embed_text": booster_embed_text,
+        "booster_embed_image_url": booster_embed_image_url,
+        "influencer_embed_text": influencer_embed_text,
+        "influencer_embed_image_url": influencer_embed_image_url,
+        "notifications_embed_text": notifications_embed_text,
+        "notifications_embed_image_url": notifications_embed_image_url,
         "voice_audit_strict": voice_audit_strict,
         "voice_audit_allow_multi_disconnect": voice_audit_allow_multi_disconnect,
         "member_topic_template": member_topic_template,
@@ -2023,11 +2150,11 @@ async def guild_config_update(request: Request, guild_id: int):
         )
 
     updates = dict(form_data)
-    await update_guild_config(guild.id, updates)
+    config_obj = await update_guild_config(guild.id, updates)
 
     if form.get("send_rules"):
         rules_channel_id = int(form_data.get("rules_channel_id") or 0)
-        err = await _send_rules_embed(guild, rules_channel_id)
+        err = await _send_rules_embed(guild, rules_channel_id, config_obj)
         if err:
             if wants_json:
                 return JSONResponse({"ok": False, "error": err}, status_code=400)
@@ -2035,7 +2162,7 @@ async def guild_config_update(request: Request, guild_id: int):
 
     if form.get("send_booster"):
         booster_channel_id = int(form_data.get("booster_channel_id") or 0)
-        err = await _send_booster_embed(guild, booster_channel_id)
+        err = await _send_booster_embed(guild, booster_channel_id, config_obj)
         if err:
             if wants_json:
                 return JSONResponse({"ok": False, "error": err}, status_code=400)
@@ -2043,7 +2170,7 @@ async def guild_config_update(request: Request, guild_id: int):
 
     if form.get("send_influencer"):
         influencer_channel_id = int(form_data.get("influencer_channel_id") or 0)
-        err = await _send_influencer_embed(guild, influencer_channel_id)
+        err = await _send_influencer_embed(guild, influencer_channel_id, config_obj)
         if err:
             if wants_json:
                 return JSONResponse({"ok": False, "error": err}, status_code=400)
@@ -2051,7 +2178,7 @@ async def guild_config_update(request: Request, guild_id: int):
 
     if form.get("send_notifications"):
         notifications_channel_id = int(form_data.get("notifications_channel_id") or 0)
-        err = await _send_notifications_embed(guild, notifications_channel_id)
+        err = await _send_notifications_embed(guild, notifications_channel_id, config_obj)
         if err:
             if wants_json:
                 return JSONResponse({"ok": False, "error": err}, status_code=400)

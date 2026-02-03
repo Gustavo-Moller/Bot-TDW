@@ -22,7 +22,10 @@ def _prefix_text(guild_config) -> str:
 
 def _slash_enabled_set(guild_config) -> set[str]:
     values = getattr(guild_config, "slash_enabled_commands", []) or []
-    return {str(name).strip().lower() for name in values if str(name).strip()}
+    names = {str(name).strip().lower() for name in values if str(name).strip()}
+    if "unlok" in names and "unlock" not in names:
+        names.add("unlock")
+    return names
 
 
 def _command_label(name: str, prefix: str, slash_enabled: set[str]) -> str:
@@ -77,7 +80,7 @@ def _build_help_embed(guild_config=None) -> discord.Embed:
         name="Call / Voz",
         value=(
             f"{_command_label('lock', prefix, slash_enabled)} canal(opc)\n"
-            f"{_command_label('unlok', prefix, slash_enabled)} canal(opc)\n"
+            f"{_command_label('unlock', prefix, slash_enabled)} canal(opc)\n"
             f"{_command_label('tempo-call', prefix, slash_enabled)}\n"
             f"{_command_label('top-call', prefix, slash_enabled)}\n"
             f"{_command_label('reset-call', prefix, slash_enabled)} usuario(opc)\n"
@@ -111,7 +114,7 @@ def _build_help_embed(guild_config=None) -> discord.Embed:
         value=(
             "Moderacao exige permissao de moderar/banir/expulsar.\n"
             "Cargos exige permissao para gerenciar cargos.\n"
-            "Lock/unlok exige permissao para gerenciar canais.\n"
+            "Lock/unlock exige permissao para gerenciar canais.\n"
             "Limpar exige gerenciar mensagens ou admin.\n"
             "Comandos respeitam hierarquia de cargos."
         ),

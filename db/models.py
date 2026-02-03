@@ -15,6 +15,14 @@ class GuildConfig:
     booster_channel_id: int = 0
     influencer_channel_id: int = 0
     notifications_channel_id: int = 0
+    rules_embed_text: str = ""
+    rules_embed_image_url: str = ""
+    booster_embed_text: str = ""
+    booster_embed_image_url: str = ""
+    influencer_embed_text: str = ""
+    influencer_embed_image_url: str = ""
+    notifications_embed_text: str = ""
+    notifications_embed_image_url: str = ""
     castigo_role_id: int = 0
     muted_role_id: int = 0
     log_category_id: int = 0

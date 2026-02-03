@@ -6,7 +6,7 @@
     <title>Painel - Servidor</title>
     <link rel="stylesheet" href="/static/guild.css?v=2" />
   </head>
-  <body class="page page-guild">
+  <body class="page page-guild" {% if guild %}data-guild-id="{{ guild.id }}"{% endif %}>
     <div class="backdrop"></div>
     <header class="topbar">
       <div class="brand compact">
@@ -196,6 +196,46 @@
 
               <div class="channel-card">
                 <h4>Embeds automáticas</h4>
+                <input
+                  type="hidden"
+                  name="rules_embed_text"
+                  value="{{ embed_values.rules_text or embed_defaults.rules_text }}"
+                />
+                <input
+                  type="hidden"
+                  name="rules_embed_image_url"
+                  value="{{ embed_values.rules_image_url }}"
+                />
+                <input
+                  type="hidden"
+                  name="booster_embed_text"
+                  value="{{ embed_values.booster_text or embed_defaults.booster_text }}"
+                />
+                <input
+                  type="hidden"
+                  name="booster_embed_image_url"
+                  value="{{ embed_values.booster_image_url }}"
+                />
+                <input
+                  type="hidden"
+                  name="influencer_embed_text"
+                  value="{{ embed_values.influencer_text or embed_defaults.influencer_text }}"
+                />
+                <input
+                  type="hidden"
+                  name="influencer_embed_image_url"
+                  value="{{ embed_values.influencer_image_url }}"
+                />
+                <input
+                  type="hidden"
+                  name="notifications_embed_text"
+                  value="{{ embed_values.notifications_text or embed_defaults.notifications_text }}"
+                />
+                <input
+                  type="hidden"
+                  name="notifications_embed_image_url"
+                  value="{{ embed_values.notifications_image_url }}"
+                />
                 <div class="grid-2">
                   <label>
                     <span class="label-row">
@@ -307,11 +347,27 @@
                     <button type="submit" name="send_rules" value="1" class="btn ghost">
                       Enviar regras
                     </button>
+                    <button
+                      type="button"
+                      class="btn ghost embed-edit-btn"
+                      data-embed-edit="rules"
+                      data-embed-title="Regras"
+                    >
+                      Editar texto/imagem
+                    </button>
                     <small>Dispara a embed de regras no canal selecionado.</small>
                   </div>
                   <div class="channel-action-item">
                     <button type="submit" name="send_booster" value="1" class="btn ghost">
                       Enviar booster
+                    </button>
+                    <button
+                      type="button"
+                      class="btn ghost embed-edit-btn"
+                      data-embed-edit="booster"
+                      data-embed-title="Booster"
+                    >
+                      Editar texto/imagem
                     </button>
                     <small>Dispara a embed de booster no canal selecionado.</small>
                   </div>
@@ -319,14 +375,68 @@
                     <button type="submit" name="send_influencer" value="1" class="btn ghost">
                       Enviar influencer
                     </button>
+                    <button
+                      type="button"
+                      class="btn ghost embed-edit-btn"
+                      data-embed-edit="influencer"
+                      data-embed-title="Influencer"
+                    >
+                      Editar texto/imagem
+                    </button>
                     <small>Dispara a embed de influencer no canal selecionado.</small>
                   </div>
                   <div class="channel-action-item">
                     <button type="submit" name="send_notifications" value="1" class="btn ghost">
                       Enviar notificações
                     </button>
+                    <button
+                      type="button"
+                      class="btn ghost embed-edit-btn"
+                      data-embed-edit="notifications"
+                      data-embed-title="Notificacoes"
+                    >
+                      Editar texto/imagem
+                    </button>
                     <small>Dispara a embed de notificações no canal selecionado.</small>
                   </div>
+                </div>
+              </div>
+
+              <div class="channel-card">
+                <div class="custom-embed-header">
+                  <h4>Embeds customizadas</h4>
+                  <button type="button" class="btn ghost" id="custom-embed-create">
+                    Criar nova
+                  </button>
+                </div>
+                <div class="custom-embed-list">
+                  {% if custom_embeds and custom_embeds|length %}
+                  {% for emb in custom_embeds %}
+                  <div
+                    class="custom-embed-item"
+                    data-embed-id="{{ emb.id }}"
+                    data-embed-name='{{ emb.name | tojson }}'
+                    data-embed-channel="{{ emb.channel_id }}"
+                    data-embed-text='{{ emb.description | tojson }}'
+                    data-embed-image='{{ emb.image_url | tojson }}'
+                    data-embed-color='{{ emb.color | tojson }}'
+                  >
+                    <div class="custom-embed-info">
+                      <strong>{{ emb.name }}</strong>
+                      <small>
+                        Canal: #{{ channel_map.get(emb.channel_id, emb.channel_id) }}
+                      </small>
+                    </div>
+                    <div class="custom-embed-actions">
+                      <button type="button" class="btn ghost custom-embed-send">Enviar</button>
+                      <button type="button" class="btn ghost custom-embed-edit">Editar</button>
+                      <button type="button" class="btn ghost custom-embed-delete">Excluir</button>
+                    </div>
+                  </div>
+                  {% endfor %}
+                  {% else %}
+                  <div class="muted">Nenhuma embed criada.</div>
+                  {% endif %}
                 </div>
               </div>
 
@@ -600,23 +710,6 @@
           <div class="form-section section-block" id="sec-admins" data-section="sec-admins">
             <h3>Admins</h3>
             <div class="admin-panel">
-              <div class="admin-card">
-                <div class="admin-card-header">
-                  <span class="label">IDs de admins</span>
-                  <span
-                    class="help"
-                    title="IDs com acesso total (separe por vírgula)."
-                    >?</span
-                  >
-                </div>
-                <input
-                  type="text"
-                  name="admin_user_ids"
-                  value="{{ (current.admin_user_ids or []) | join(', ') }}"
-                />
-                <small>Separe por vírgula</small>
-              </div>
-
               <div class="admin-card admin-roles">
                 <div class="admin-card-header">
                   <div class="admin-card-title">
@@ -1916,6 +2009,109 @@
             </div>
           </div>
 
+          <dialog class="embed-modal" id="embed-modal" aria-labelledby="embed-modal-title">
+            <div class="modal-card">
+              <div class="modal-header">
+                <h4 id="embed-modal-title">Editar embed</h4>
+                <button type="button" class="btn ghost embed-modal-close" data-embed-close>
+                  Fechar
+                </button>
+              </div>
+              <label>
+                <span class="label-row">Texto</span>
+                <textarea
+                  id="embed-modal-text"
+                  rows="8"
+                  maxlength="4000"
+                  placeholder="Digite o texto da embed"
+                ></textarea>
+              </label>
+              <label>
+                <span class="label-row">Imagem (URL)</span>
+                <input
+                  type="text"
+                  id="embed-modal-image"
+                  maxlength="500"
+                  placeholder="https://..."
+                />
+              </label>
+              <label>
+                <span class="label-row">Upload de imagem</span>
+                <input
+                  type="file"
+                  id="embed-modal-file"
+                  accept="image/*"
+                />
+                <small class="muted embed-upload-status" id="embed-upload-status"></small>
+              </label>
+              <div class="embed-preview" id="embed-preview">
+                <div class="embed-preview-title" id="embed-preview-title">Preview</div>
+                <div class="embed-preview-text" id="embed-preview-text"></div>
+                <img class="embed-preview-image" id="embed-preview-image" alt="" />
+              </div>
+              <div class="modal-actions">
+                <button type="button" class="btn ghost" data-embed-cancel>Cancelar</button>
+                <button type="button" class="btn primary" data-embed-save>Salvar</button>
+              </div>
+            </div>
+          </dialog>
+
+          <dialog class="embed-modal" id="custom-embed-modal" aria-labelledby="custom-embed-title">
+            <div class="modal-card">
+              <div class="modal-header">
+                <h4 id="custom-embed-title">Nova embed</h4>
+                <button type="button" class="btn ghost" data-custom-embed-close>
+                  Fechar
+                </button>
+              </div>
+              <input type="hidden" id="custom-embed-id" />
+              <label>
+                <span class="label-row">Nome</span>
+                <input type="text" id="custom-embed-name" maxlength="80" />
+              </label>
+              <label>
+                <span class="label-row">Canal</span>
+                <select id="custom-embed-channel">
+                  <option value="0">Selecione</option>
+                  {% for channel in channels %}
+                  <option value="{{ channel.id }}"># {{ channel.name | replace('|', ' | ') }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+              <label>
+                <span class="label-row">Texto</span>
+                <textarea id="custom-embed-text" rows="8" maxlength="4000"></textarea>
+              </label>
+              <label>
+                <span class="label-row">Imagem (URL)</span>
+                <input type="text" id="custom-embed-image" maxlength="500" />
+              </label>
+              <label>
+                <span class="label-row">Cor da embed</span>
+                <input
+                  type="color"
+                  id="custom-embed-color"
+                  class="embed-color-input"
+                  value="#5865F2"
+                />
+              </label>
+              <label>
+                <span class="label-row">Upload de imagem</span>
+                <input type="file" id="custom-embed-file" accept="image/*" />
+                <small class="muted embed-upload-status" id="custom-embed-upload-status"></small>
+              </label>
+              <div class="embed-preview" id="custom-embed-preview">
+                <div class="embed-preview-title" id="custom-embed-preview-title">Preview</div>
+                <div class="embed-preview-text" id="custom-embed-preview-text"></div>
+                <img class="embed-preview-image" id="custom-embed-preview-image" alt="" />
+              </div>
+              <div class="modal-actions">
+                <button type="button" class="btn ghost" data-custom-embed-cancel>Cancelar</button>
+                <button type="button" class="btn primary" data-custom-embed-save>Salvar</button>
+              </div>
+            </div>
+          </dialog>
+
           <div class="form-actions">
             <button type="submit" class="btn primary">
               Salvar configuração
@@ -2220,6 +2416,500 @@
 
     <script>
       (function () {
+        const modal = document.getElementById("embed-modal");
+        if (!modal) {
+          return;
+        }
+        const titleEl = document.getElementById("embed-modal-title");
+        const textInput = document.getElementById("embed-modal-text");
+        const imageInput = document.getElementById("embed-modal-image");
+        const fileInput = document.getElementById("embed-modal-file");
+        const statusEl = document.getElementById("embed-upload-status");
+        const previewTitleEl = document.getElementById("embed-preview-title");
+        const previewTextEl = document.getElementById("embed-preview-text");
+        const previewImageEl = document.getElementById("embed-preview-image");
+        const saveBtn = modal.querySelector("[data-embed-save]");
+        const cancelBtn = modal.querySelector("[data-embed-cancel]");
+        const closeBtn = modal.querySelector("[data-embed-close]");
+        const guildId = document.body?.dataset?.guildId || "";
+        const csrfToken =
+          document.querySelector('input[name="csrf_token"]')?.value || "";
+        let currentKey = null;
+        let currentTitle = "Embed";
+
+        const getField = (key, suffix) => {
+          return document.querySelector(`input[name="${key}_embed_${suffix}"]`);
+        };
+
+        const updatePreview = () => {
+          if (previewTitleEl) {
+            previewTitleEl.textContent = currentTitle;
+          }
+          if (previewTextEl) {
+            previewTextEl.textContent = textInput.value || "";
+          }
+          if (previewImageEl) {
+            const url = imageInput.value || "";
+            previewImageEl.src = url;
+            previewImageEl.style.display = url ? "block" : "none";
+          }
+        };
+
+        const showStatus = (message, isError = false) => {
+          if (!statusEl) {
+            return;
+          }
+          statusEl.textContent = message || "";
+          statusEl.classList.toggle("is-error", Boolean(isError));
+        };
+
+        const openModal = (key, title) => {
+          currentKey = key;
+          currentTitle = title || "Embed";
+          if (titleEl) {
+            titleEl.textContent = `Editar ${currentTitle}`;
+          }
+          const textField = getField(key, "text");
+          const imageField = getField(key, "image_url");
+          textInput.value = textField ? textField.value : "";
+          imageInput.value = imageField ? imageField.value : "";
+          if (fileInput) {
+            fileInput.value = "";
+          }
+          showStatus("");
+          updatePreview();
+          if (typeof modal.showModal === "function") {
+            modal.showModal();
+          } else {
+            modal.setAttribute("open", "true");
+          }
+        };
+
+        const closeModal = () => {
+          if (typeof modal.close === "function") {
+            modal.close();
+          } else {
+            modal.removeAttribute("open");
+          }
+        };
+
+        document.querySelectorAll("[data-embed-edit]").forEach((button) => {
+          button.addEventListener("click", () => {
+            const key = button.getAttribute("data-embed-edit") || "";
+            const title = button.getAttribute("data-embed-title") || "Embed";
+            if (!key) {
+              return;
+            }
+            openModal(key, title);
+          });
+        });
+
+        if (saveBtn) {
+          saveBtn.addEventListener("click", () => {
+            if (!currentKey) {
+              closeModal();
+              return;
+            }
+            const textField = getField(currentKey, "text");
+            const imageField = getField(currentKey, "image_url");
+            if (textField) {
+              textField.value = textInput.value || "";
+            }
+            if (imageField) {
+              imageField.value = imageInput.value || "";
+            }
+            const form = document.querySelector("form.form");
+            if (form) {
+              const formData = new FormData(form);
+              fetch(form.action || window.location.pathname, {
+                method: "POST",
+                headers: { "X-Requested-With": "fetch" },
+                body: formData,
+              })
+                .then(async (response) => {
+                  if (response.ok) {
+                    window.showToast?.("Configuração salva.");
+                    return;
+                  }
+                  let payload = null;
+                  try {
+                    payload = await response.json();
+                  } catch (err) {
+                    payload = null;
+                  }
+                  window.showToast?.(payload?.error || "Erro ao salvar.", "error", 4200);
+                })
+                .catch(() => {
+                  window.showToast?.("Erro ao salvar.", "error", 4200);
+                })
+                .finally(() => closeModal());
+            } else {
+              closeModal();
+            }
+          });
+        }
+
+        textInput.addEventListener("input", updatePreview);
+        imageInput.addEventListener("input", updatePreview);
+
+        const uploadImage = async (file) => {
+          if (!file || !currentKey) {
+            return;
+          }
+          if (!guildId) {
+            showStatus("Servidor invalido.", true);
+            return;
+          }
+          const formData = new FormData();
+          formData.set("file", file);
+          formData.set("embed_key", currentKey);
+          formData.set("csrf_token", csrfToken);
+          showStatus("Enviando imagem...");
+          try {
+            const response = await fetch(`/guild/${guildId}/embed-upload`, {
+              method: "POST",
+              body: formData,
+            });
+            let payload = null;
+            try {
+              payload = await response.json();
+            } catch (err) {
+              payload = null;
+            }
+            if (!response.ok || !payload || !payload.ok) {
+              const message = payload?.error || "Falha ao enviar imagem.";
+              showStatus(message, true);
+              return;
+            }
+            imageInput.value = payload.url || "";
+            updatePreview();
+            showStatus("Imagem enviada.");
+          } catch (err) {
+            showStatus("Falha ao enviar imagem.", true);
+          }
+        };
+
+        if (fileInput) {
+          fileInput.addEventListener("change", () => {
+            const file = fileInput.files && fileInput.files[0];
+            if (!file) {
+              return;
+            }
+            uploadImage(file);
+          });
+        }
+
+        const cancelHandler = () => closeModal();
+        if (cancelBtn) {
+          cancelBtn.addEventListener("click", cancelHandler);
+        }
+        if (closeBtn) {
+          closeBtn.addEventListener("click", cancelHandler);
+        }
+        // Do not close when clicking outside; use explicit buttons.
+      })();
+    </script>
+
+    <script>
+      (function () {
+        const modal = document.getElementById("custom-embed-modal");
+        if (!modal) {
+          return;
+        }
+        const guildId = document.body?.dataset?.guildId || "";
+        const csrfToken = document.querySelector('input[name="csrf_token"]')?.value || "";
+        const createBtn = document.getElementById("custom-embed-create");
+        const idInput = document.getElementById("custom-embed-id");
+        const nameInput = document.getElementById("custom-embed-name");
+        const channelSelect = document.getElementById("custom-embed-channel");
+        const textInput = document.getElementById("custom-embed-text");
+        const imageInput = document.getElementById("custom-embed-image");
+        const colorInput = document.getElementById("custom-embed-color");
+        const fileInput = document.getElementById("custom-embed-file");
+        const statusEl = document.getElementById("custom-embed-upload-status");
+        const previewEl = document.getElementById("custom-embed-preview");
+        const previewTitleEl = document.getElementById("custom-embed-preview-title");
+        const previewTextEl = document.getElementById("custom-embed-preview-text");
+        const previewImageEl = document.getElementById("custom-embed-preview-image");
+        const saveBtn = modal.querySelector("[data-custom-embed-save]");
+        const cancelBtn = modal.querySelector("[data-custom-embed-cancel]");
+        const closeBtn = modal.querySelector("[data-custom-embed-close]");
+
+        const showStatus = (message, isError = false) => {
+          if (!statusEl) {
+            return;
+          }
+          statusEl.textContent = message || "";
+          statusEl.classList.toggle("is-error", Boolean(isError));
+        };
+
+        const updatePreview = () => {
+          if (previewTitleEl) {
+            previewTitleEl.textContent = nameInput.value || "Preview";
+          }
+          if (previewTextEl) {
+            previewTextEl.textContent = textInput.value || "";
+          }
+          if (previewImageEl) {
+            const url = imageInput.value || "";
+            previewImageEl.src = url;
+            previewImageEl.style.display = url ? "block" : "none";
+          }
+          if (previewEl) {
+            const color = colorInput?.value || "#5865F2";
+            previewEl.style.borderLeftColor = color;
+          }
+          if (colorInput) {
+            const color = colorInput.value || "#5865F2";
+            colorInput.style.setProperty("--embed-color", color);
+          }
+        };
+
+        const openModal = (data) => {
+          idInput.value = data.id || "";
+          nameInput.value = data.name || "";
+          channelSelect.value = String(data.channel_id || 0);
+          textInput.value = data.description || "";
+          imageInput.value = data.image_url || "";
+          if (colorInput) {
+            colorInput.value = data.color || "#5865F2";
+          }
+          if (fileInput) {
+            fileInput.value = "";
+          }
+          showStatus("");
+          updatePreview();
+          if (typeof modal.showModal === "function") {
+            modal.showModal();
+          } else {
+            modal.setAttribute("open", "true");
+          }
+        };
+
+        const closeModal = () => {
+          if (typeof modal.close === "function") {
+            modal.close();
+          } else {
+            modal.removeAttribute("open");
+          }
+        };
+
+        const uploadImage = async (file) => {
+          if (!file || !guildId) {
+            return;
+          }
+          const formData = new FormData();
+          formData.set("file", file);
+          formData.set("embed_key", "custom");
+          formData.set("csrf_token", csrfToken);
+          showStatus("Enviando imagem...");
+          try {
+            const response = await fetch(`/guild/${guildId}/embed-upload`, {
+              method: "POST",
+              body: formData,
+            });
+            const payload = await response.json().catch(() => null);
+            if (!response.ok || !payload || !payload.ok) {
+              showStatus(payload?.error || "Falha ao enviar imagem.", true);
+              return;
+            }
+            imageInput.value = payload.url || "";
+            updatePreview();
+            showStatus("Imagem enviada.");
+          } catch (err) {
+            showStatus("Falha ao enviar imagem.", true);
+          }
+        };
+
+        if (fileInput) {
+          fileInput.addEventListener("change", () => {
+            const file = fileInput.files && fileInput.files[0];
+            if (file) {
+              uploadImage(file);
+            }
+          });
+        }
+
+        [nameInput, textInput, imageInput, colorInput].forEach((el) => {
+          if (el) {
+            el.addEventListener("input", updatePreview);
+          }
+        });
+
+        if (createBtn) {
+          createBtn.addEventListener("click", () => {
+            openModal({
+              id: "",
+              name: "",
+              channel_id: 0,
+              description: "",
+              image_url: "",
+              color: "#5865F2",
+            });
+          });
+        }
+
+        const upsertEmbedItem = (data) => {
+          const list = document.querySelector(".custom-embed-list");
+          if (!list) {
+            return;
+          }
+          const embedId = String(data.id || "");
+          let item = list.querySelector(`.custom-embed-item[data-embed-id="${embedId}"]`);
+          if (!item) {
+            item = document.createElement("div");
+            item.className = "custom-embed-item";
+            item.innerHTML = `
+              <div class="custom-embed-info">
+                <strong></strong>
+                <small></small>
+              </div>
+              <div class="custom-embed-actions">
+                <button type="button" class="btn ghost custom-embed-send">Enviar</button>
+                <button type="button" class="btn ghost custom-embed-edit">Editar</button>
+                <button type="button" class="btn ghost custom-embed-delete">Excluir</button>
+              </div>
+            `;
+            list.prepend(item);
+            attachEmbedItemHandlers(item);
+          }
+          item.dataset.embedId = embedId;
+          item.dataset.embedName = JSON.stringify(data.name || "");
+          item.dataset.embedChannel = String(data.channel_id || 0);
+          item.dataset.embedText = JSON.stringify(data.description || "");
+          item.dataset.embedImage = JSON.stringify(data.image_url || "");
+          item.dataset.embedColor = JSON.stringify(data.color || "");
+          const titleEl = item.querySelector(".custom-embed-info strong");
+          const subtitleEl = item.querySelector(".custom-embed-info small");
+          if (titleEl) {
+            titleEl.textContent = data.name || "";
+          }
+          if (subtitleEl) {
+            const channelName = data.channel_name || data.channel_id || 0;
+            subtitleEl.textContent = `Canal: #${channelName}`;
+          }
+          const empty = list.querySelector(".muted");
+          if (empty) {
+            empty.remove();
+          }
+        };
+
+        const attachEmbedItemHandlers = (item) => {
+          const editBtn = item.querySelector(".custom-embed-edit");
+          const sendBtn = item.querySelector(".custom-embed-send");
+          const deleteBtn = item.querySelector(".custom-embed-delete");
+          const parseJsonValue = (value, fallback = "") => {
+            if (value === undefined || value === null || value === "") {
+              return fallback;
+            }
+            try {
+              return JSON.parse(value);
+            } catch (err) {
+              return value;
+            }
+          };
+
+          editBtn?.addEventListener("click", () => {
+            openModal({
+              id: item.dataset.embedId || "",
+              name: parseJsonValue(item.dataset.embedName, ""),
+              channel_id: item.dataset.embedChannel || 0,
+              description: parseJsonValue(item.dataset.embedText, ""),
+              image_url: parseJsonValue(item.dataset.embedImage, ""),
+              color: parseJsonValue(item.dataset.embedColor, "") || "#5865F2",
+            });
+          });
+
+          sendBtn?.addEventListener("click", async () => {
+            const embedId = item.dataset.embedId;
+            if (!embedId || !guildId) {
+              return;
+            }
+            const formData = new FormData();
+            formData.set("csrf_token", csrfToken);
+            const response = await fetch(`/guild/${guildId}/custom-embeds/${embedId}/send`, {
+              method: "POST",
+              body: formData,
+            });
+            const payload = await response.json().catch(() => null);
+            if (!response.ok || !payload || !payload.ok) {
+              window.showToast?.(payload?.error || "Erro ao enviar.", "error", 4200);
+              return;
+            }
+            window.showToast?.("Embed enviada.");
+          });
+
+          deleteBtn?.addEventListener("click", async () => {
+            const embedId = item.dataset.embedId;
+            if (!embedId || !guildId) {
+              return;
+            }
+            const formData = new FormData();
+            formData.set("csrf_token", csrfToken);
+            const response = await fetch(`/guild/${guildId}/custom-embeds/${embedId}/delete`, {
+              method: "POST",
+              body: formData,
+            });
+            const payload = await response.json().catch(() => null);
+            if (!response.ok || !payload || !payload.ok) {
+              window.showToast?.(payload?.error || "Erro ao excluir.", "error", 4200);
+              return;
+            }
+            item.remove();
+            window.showToast?.("Embed removida.");
+          });
+        };
+
+        document.querySelectorAll(".custom-embed-item").forEach((item) => {
+          attachEmbedItemHandlers(item);
+        });
+
+        if (saveBtn) {
+          saveBtn.addEventListener("click", async () => {
+            const formData = new FormData();
+            formData.set("csrf_token", csrfToken);
+            formData.set("embed_id", idInput.value || "");
+            formData.set("name", nameInput.value || "");
+            formData.set("channel_id", channelSelect.value || "0");
+            formData.set("description", textInput.value || "");
+            formData.set("image_url", imageInput.value || "");
+            formData.set("color", colorInput?.value || "");
+            const response = await fetch(`/guild/${guildId}/custom-embeds/save`, {
+              method: "POST",
+              body: formData,
+            });
+            const payload = await response.json().catch(() => null);
+            if (!response.ok || !payload || !payload.ok) {
+              window.showToast?.(payload?.error || "Erro ao salvar.", "error", 4200);
+              return;
+            }
+            const channelId = channelSelect.value || "0";
+            const channelName =
+              channelSelect.options[channelSelect.selectedIndex]?.textContent?.replace("#", "").trim() ||
+              channelId;
+            upsertEmbedItem({
+              id: payload.id || idInput.value,
+              name: nameInput.value || "",
+              channel_id: channelId,
+              channel_name: channelName,
+              description: textInput.value || "",
+              image_url: imageInput.value || "",
+              color: colorInput?.value || "",
+            });
+            window.showToast?.("Embed salva.");
+            closeModal();
+          });
+        }
+
+        const cancelHandler = () => closeModal();
+        cancelBtn?.addEventListener("click", cancelHandler);
+        closeBtn?.addEventListener("click", cancelHandler);
+        // Do not close when clicking outside; use explicit buttons.
+      })();
+    </script>
+
+    <script>
+      (function () {
         const panes = Array.from(document.querySelectorAll('.section-block[data-section]'));
         const links = Array.from(document.querySelectorAll('.panel-link'));
         if (!panes.length || !links.length) {
@@ -2280,6 +2970,7 @@
           stack.appendChild(toast);
           scheduleToast(toast);
         };
+        window.showToast = showToast;
 
         const initial = Array.from(document.querySelectorAll('.alert.toast[data-autohide]'));
         initial.forEach((alert) => scheduleToast(alert));

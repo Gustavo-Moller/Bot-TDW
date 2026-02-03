@@ -5,6 +5,7 @@ import discord
 from discord.ext import commands
 
 from app import db
+import config
 from app.bot_instance import bot
 from app.commands.moderation_helpers import (
     CASTIGO_ROLE_FALLBACK,
@@ -47,12 +48,18 @@ async def _send_transient(
     content: str | None = None,
     *,
     embed: discord.Embed | None = None,
-    delay_seconds: int = 5,
+    delay_seconds: int | None = None,
+    guild_config=None,
 ) -> None:
     try:
         message = await ctx.send(content=content, embed=embed)
     except (discord.Forbidden, discord.HTTPException):
         return
+    if delay_seconds is None:
+        if guild_config is None and ctx.guild is not None:
+            guild_config = await get_guild_config(ctx.guild.id)
+        fallback = int(getattr(config, "DEFAULT_COMMAND_DELETE_SECONDS", 0) or 0)
+        delay_seconds = int(getattr(guild_config, "command_delete_seconds", fallback) or 0)
     if delay_seconds <= 0:
         return
     try:
@@ -95,7 +102,7 @@ PREFIX_USAGE = {
     "addcargo": "addcargo @usuario Cargo com espaco | motivo(opc)",
     "removercargo": "removercargo @usuario Cargo com espaco | motivo(opc)",
     "lock": "lock (canal opc)",
-    "unlok": "unlok (canal opc)",
+    "unlock": "unlock (canal opc)",
     "limpar": "limpar 10",
     "limparall": "limparall",
     "purge": "purge 50(opc)",
@@ -138,8 +145,11 @@ async def _ensure_command_access(
 ) -> bool:
     if not await _ensure_prefix_ready(ctx, guild_config):
         return False
+    has_access = has_command_role(ctx.author, guild_config, command_name)
+    if not has_access and command_name == "unlock":
+        has_access = has_command_role(ctx.author, guild_config, "unlok")
     if not (
-        has_command_role(ctx.author, guild_config, command_name)
+        has_access
         or permission_check(ctx.author, guild_config)
     ):
         await _send_transient(ctx, "Sem permissao para usar este comando.")
@@ -247,7 +257,7 @@ async def _log_prefix_command(
 
 
 def _resolve_duration_and_reason(
-    tempo: str | None, motivo: str
+    tempo: str | None, motivo: str, default_minutes: int
 ) -> tuple[str | None, str, int | None, bool]:
     reason = motivo.strip()
     duration_seconds = parse_duration_to_seconds(tempo)
@@ -257,7 +267,16 @@ def _resolve_duration_and_reason(
         duration_seconds = None
     if tempo and duration_seconds is None:
         return tempo, reason, None, False
+    if (tempo is None or not str(tempo).strip()) and duration_seconds is None and default_minutes > 0:
+        duration_seconds = default_minutes * 60
+        tempo = f"{default_minutes}m"
     return tempo, reason, duration_seconds, True
+
+
+def _get_default_timeout_minutes(guild_config) -> int:
+    fallback = int(getattr(config, "DEFAULT_DEFAULT_TIMEOUT_MINUTES", 0) or 0)
+    value = int(getattr(guild_config, "default_timeout_minutes", fallback) or 0)
+    return max(0, value)
 
 
 @bot.command(name="mutar")
@@ -283,7 +302,10 @@ async def t_mutar(
         await _send_transient(ctx, "Nao posso mutar este usuario.")
         await _safe_delete_command_message(ctx)
         return
-    tempo, reason, duration_seconds, ok = _resolve_duration_and_reason(tempo, motivo)
+    default_minutes = _get_default_timeout_minutes(guild_config)
+    tempo, reason, duration_seconds, ok = _resolve_duration_and_reason(
+        tempo, motivo, default_minutes
+    )
     if not ok:
         await _send_transient(ctx, "Tempo invalido. Use 10m, 2h, 1d.")
         await _safe_delete_command_message(ctx)
@@ -422,7 +444,10 @@ async def t_castigo(
     guild_config = await get_guild_config(ctx.guild.id) if ctx.guild else None
     if not await _ensure_command_access(ctx, guild_config, "castigo", can_use_mod_commands, target=usuario):
         return
-    tempo, reason, duration_seconds, ok = _resolve_duration_and_reason(tempo, motivo)
+    default_minutes = _get_default_timeout_minutes(guild_config)
+    tempo, reason, duration_seconds, ok = _resolve_duration_and_reason(
+        tempo, motivo, default_minutes
+    )
     if not ok:
         await _send_transient(ctx, "Tempo invalido. Use 10m, 2h, 1d.")
         await _safe_delete_command_message(ctx)
@@ -737,10 +762,10 @@ async def t_lock(ctx: commands.Context, canal: discord.VoiceChannel | discord.St
     await _send_transient(ctx, f"Canal bloqueado: {channel.mention}")
 
 
-@bot.command(name="unlok")
-async def t_unlok(ctx: commands.Context, canal: discord.VoiceChannel | discord.StageChannel | None = None):
+@bot.command(name="unlock", aliases=["unlok"])
+async def t_unlock(ctx: commands.Context, canal: discord.VoiceChannel | discord.StageChannel | None = None):
     guild_config = await get_guild_config(ctx.guild.id) if ctx.guild else None
-    if not await _ensure_command_access(ctx, guild_config, "unlok", can_manage_channels):
+    if not await _ensure_command_access(ctx, guild_config, "unlock", can_manage_channels):
         return
     channel = canal
     if channel is None and ctx.author.voice:
@@ -892,6 +917,10 @@ async def t_setbanner(ctx: commands.Context):
 async def on_command_error(ctx: commands.Context, error: commands.CommandError):
     if hasattr(ctx.command, "on_error"):
         return
+    if isinstance(error, commands.CommandNotFound):
+        await _send_transient(ctx, "Esse comando não existe.")
+        await _safe_delete_command_message(ctx)
+        return
     if isinstance(error, commands.MissingRequiredArgument):
         usage = PREFIX_USAGE.get(ctx.command.name) if ctx.command else None
         if usage:
@@ -906,9 +935,11 @@ async def on_command_error(ctx: commands.Context, error: commands.CommandError):
             await _safe_delete_command_message(ctx)
         await _log_prefix_command(ctx, error)
         return
+    await _safe_delete_command_message(ctx)
     await _log_prefix_command(ctx, error)
 
 
 @bot.event
 async def on_command_completion(ctx: commands.Context):
+    await _safe_delete_command_message(ctx)
     await _log_prefix_command(ctx, None)

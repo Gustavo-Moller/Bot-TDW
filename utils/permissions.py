@@ -8,8 +8,6 @@ def is_config_admin(member: discord.Member, guild_config: GuildConfig | None) ->
         return False
     if member.guild and member.guild.owner_id == member.id:
         return True
-    if member.id in guild_config.admin_user_ids:
-        return True
     role_ids = {role.id for role in member.roles}
     return any(role_id in role_ids for role_id in guild_config.admin_role_ids)
 

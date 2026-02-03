@@ -19,26 +19,11 @@
 
       {% if error %}
       <div class="alert alert-error">{{ error }}</div>
-      {% endif %} {% if access_required %}
-      <form class="access-form" method="post" action="/login/access">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
-        <label>
-          <span class="label-row">Codigo de acesso</span>
-          <input
-            type="password"
-            name="access_code"
-            placeholder="Digite o codigo"
-            autocomplete="off"
-            required
-          />
-        </label>
-        <button type="submit" class="btn ghost">Validar codigo</button>
-      </form>
       {% endif %}
 
       <div class="oauth-buttons">
         <a class="btn oauth google" href="/login/google">Entrar com Google</a>
-        <a class="btn oauth discord" href="/login/discord"
+        <a class="btn oauth discord" href="/login/discord?app=1"
           >Entrar com Discord</a
         >
       </div>

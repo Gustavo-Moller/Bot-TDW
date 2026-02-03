@@ -4,7 +4,11 @@ import discord
 
 from app import db
 from app.bot_instance import bot
-from app.commands.interaction_helpers import ensure_guild_interaction, resolve_member
+from app.commands.interaction_helpers import (
+    ensure_guild_interaction,
+    resolve_member,
+    send_public_followup,
+)
 from app.commands.guard_helpers import get_ready_config
 from app.utils import (
     can_manage_messages,
@@ -71,7 +75,9 @@ async def top_call(interaction: discord.Interaction):
 
     rows = await db.get_top_voice_time(interaction.guild.id, limit=5)
     if not rows:
-        await interaction.followup.send("Ainda nao ha dados de tempo em call.")
+        await send_public_followup(
+            interaction, guild_config, content="Ainda nao ha dados de tempo em call."
+        )
         return
 
     lines = []
@@ -108,4 +114,6 @@ async def reset_call(interaction: discord.Interaction, usuario: discord.Member |
 
     await db.reset_voice_time(interaction.guild.id, target.id)
     await reset_voice_tracking(target)
-    await interaction.followup.send(f"Tempo em call de {target.mention} resetado.")
+    await send_public_followup(
+        interaction, guild_config, content=f"Tempo em call de {target.mention} resetado."
+    )

@@ -6,6 +6,7 @@ import discord
 from discord import app_commands
 
 from app import db
+import config
 from app.bot_instance import bot
 from app.discord_helpers import (
     LOGS_CANAIS,
@@ -17,6 +18,7 @@ from app.discord_helpers import (
     log_punishment,
 )
 from app.commands.guard_helpers import ensure_command_ready
+from app.commands.interaction_helpers import send_public_followup
 from app.commands.moderation_helpers import (
     CASTIGO_ROLE_FALLBACK as _CASTIGO_ROLE_FALLBACK,
     MUTED_ROLE_FALLBACK as _MUTED_ROLE_FALLBACK,
@@ -112,13 +114,24 @@ def _format_duration_text(tempo: str | None, duration_seconds: int | None) -> st
 
 
 async def _parse_duration_or_reply(
-    interaction: discord.Interaction, tempo: str | None
-) -> tuple[int | None, bool]:
+    interaction: discord.Interaction,
+    tempo: str | None,
+    default_minutes: int,
+) -> tuple[int | None, str | None, bool]:
     duration_seconds = parse_duration_to_seconds(tempo)
     if tempo and duration_seconds is None:
         await interaction.followup.send("Tempo invalido. Use 10m, 2h, 1d.", ephemeral=True)
-        return None, False
-    return duration_seconds, True
+        return None, tempo, False
+    if (tempo is None or not str(tempo).strip()) and duration_seconds is None and default_minutes > 0:
+        duration_seconds = default_minutes * 60
+        tempo = f"{default_minutes}m"
+    return duration_seconds, tempo, True
+
+
+def _get_default_timeout_minutes(guild_config) -> int:
+    fallback = int(getattr(config, "DEFAULT_DEFAULT_TIMEOUT_MINUTES", 0) or 0)
+    value = int(getattr(guild_config, "default_timeout_minutes", fallback) or 0)
+    return max(0, value)
 
 
 def _build_role_action_embed(
@@ -263,7 +276,10 @@ async def castigo(
         await interaction.followup.send("Este usuario ja esta em castigo.", ephemeral=True)
         return
 
-    duration_seconds, ok = await _parse_duration_or_reply(interaction, tempo)
+    default_minutes = _get_default_timeout_minutes(guild_config)
+    duration_seconds, tempo, ok = await _parse_duration_or_reply(
+        interaction, tempo, default_minutes
+    )
     if not ok:
         return
 
@@ -285,7 +301,7 @@ async def castigo(
         ],
     )
 
-    await interaction.followup.send(embed=embed)
+    await send_public_followup(interaction, guild_config, embed=embed)
 
     await log_punishment(
         interaction.guild,
@@ -345,7 +361,7 @@ async def unmute(interaction: discord.Interaction, usuario: discord.Member, moti
         ],
     )
 
-    await interaction.followup.send(embed=embed)
+    await send_public_followup(interaction, guild_config, embed=embed)
 
     await log_punishment(
         interaction.guild,
@@ -386,7 +402,7 @@ async def kick(interaction: discord.Interaction, usuario: discord.Member, motivo
             ("Motivo", reason),
         ],
     )
-    await interaction.followup.send(embed=embed)
+    await send_public_followup(interaction, guild_config, embed=embed)
 
     await log_kick_action(
         interaction.guild,
@@ -440,7 +456,7 @@ async def addcargo(
         role,
         reason,
     )
-    await interaction.followup.send(embed=embed)
+    await send_public_followup(interaction, guild_config, embed=embed)
 
     await _try_send_role_log(interaction.guild, embed, guild_config)
 
@@ -487,7 +503,7 @@ async def removercargo(
         role,
         reason,
     )
-    await interaction.followup.send(embed=embed)
+    await send_public_followup(interaction, guild_config, embed=embed)
 
     await _try_send_role_log(interaction.guild, embed, guild_config)
 
@@ -537,10 +553,10 @@ async def lock(
         await log_channel.send(embed=embed)
 
 
-@bot.tree.command(name="unlok", description="Desbloquear canal de voz")
+@bot.tree.command(name="unlock", description="Desbloquear canal de voz")
 @app_commands.describe(canal="Canal de voz (opcional)")
-@command_logger("unlok")
-async def unlok(
+@command_logger("unlock")
+async def unlock(
     interaction: discord.Interaction,
     canal: discord.VoiceChannel | discord.StageChannel | None = None,
 ):
@@ -611,7 +627,7 @@ async def ban(
         ],
     )
 
-    await interaction.followup.send(embed=embed)
+    await send_public_followup(interaction, guild_config, embed=embed)
 
     await log_ban_action(
         interaction.guild,
@@ -672,7 +688,7 @@ async def unban(
             ("Motivo", reason),
         ],
     )
-    await interaction.followup.send(embed=embed)
+    await send_public_followup(interaction, guild_config, embed=embed)
 
     await log_ban_action(
         interaction.guild,

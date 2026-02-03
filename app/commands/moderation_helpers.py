@@ -33,7 +33,11 @@ async def send_ephemeral_embed(interaction: discord.Interaction, embed: discord.
 
 
 def _user_has_command_access(user: discord.Member, guild_config, command_name: str) -> bool:
-    return has_command_role(user, guild_config, command_name)
+    if has_command_role(user, guild_config, command_name):
+        return True
+    if command_name == "unlock":
+        return has_command_role(user, guild_config, "unlok")
+    return False
 
 
 def build_embed(title: str, color: discord.Color, fields: list[tuple[str, str]]) -> discord.Embed:
