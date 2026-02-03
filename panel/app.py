@@ -29,13 +29,11 @@ from panel.helpers import (
     ALLOWED_MODULES,
     MODULE_OPTIONS,
     build_emoji_catalog,
-    build_emoji_previews,
     list_commands,
     parse_category_id,
     parse_channel_id,
     parse_csv_ids,
     parse_digit_emoji_map,
-    parse_emoji_ids,
     parse_enabled_modules,
     parse_limited_float,
     parse_limited_int,
@@ -43,7 +41,6 @@ from panel.helpers import (
     parse_selected_commands,
     parse_valid_role_ids,
     parse_time_hhmm,
-    prioritize_selected_emojis,
     template_context,
 )
 
@@ -59,6 +56,35 @@ app = FastAPI()
 _cookie_https_only = config.PANEL_COOKIE_SECURE or (
     bool(config.PANEL_PUBLIC_URL) and config.PANEL_PUBLIC_URL.startswith("https://")
 )
+_csp_parts = [
+    "default-src 'self'",
+    "img-src 'self' data: https:",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com",
+    "script-src 'self' 'unsafe-inline' https://js.stripe.com",
+    "connect-src 'self' https://*.stripe.com https://*.stripe.network",
+    "frame-src https://js.stripe.com https://*.stripe.com https://*.stripe.network",
+]
+_security_headers = {
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+    "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+    "Content-Security-Policy": "; ".join(_csp_parts),
+}
+
+
+@app.middleware("http")
+async def _security_headers_middleware(request: Request, call_next):
+    response = await call_next(request)
+    for key, value in _security_headers.items():
+        response.headers.setdefault(key, value)
+    if _cookie_https_only:
+        response.headers.setdefault(
+            "Strict-Transport-Security", "max-age=15552000; includeSubDomains"
+        )
+    return response
+
 app.add_middleware(
     SessionMiddleware,
     secret_key=config.PANEL_SECRET or "panel-disabled",
@@ -72,19 +98,30 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 
 login_limiter = RateLimiter(limit=5, window_seconds=300)
+oauth_limiter = RateLimiter(limit=20, window_seconds=300)
 update_limiter = RateLimiter(limit=30, window_seconds=60)
+
+
+def _rate_limit_login(request: Request, limiter: RateLimiter, reason: str):
+    key = get_client_key(request, "login")
+    if not limiter.allow(key):
+        return _render_login(request, reason)
+    return None
 
 
 def _render_login(request: Request, error: str | None):
     access_required = _access_code_required()
     access_code = str(request.session.get("access_code") or "").strip()
+    access_hash = str(request.session.get("access_code_hash") or "").strip()
+    _ensure_csrf_token(request)
     return templates.TemplateResponse(
         "login.html",
         template_context(
             request,
             error=error,
             access_required=access_required,
-            access_code_set=bool(access_code),
+            access_code_set=bool(access_code or access_hash),
+            csrf_token=request.session.get("csrf_token"),
         ),
     )
 
@@ -215,12 +252,24 @@ def _is_access_code_valid(request: Request) -> bool:
         return True
     if not config.PANEL_ACCESS_CODES and not _load_access_store()["codes"]:
         return True
-    code = str(request.session.get("access_code") or "").strip()
-    if not code:
+    raw_code = str(request.session.get("access_code") or "").strip()
+    stored_hash = str(request.session.get("access_code_hash") or "").strip()
+    if not raw_code and not stored_hash:
         return False
-    if code in set(config.PANEL_ACCESS_CODES):
+    if raw_code and raw_code in set(config.PANEL_ACCESS_CODES):
         return True
-    return _is_code_in_store(code)
+    if raw_code and _is_code_in_store(raw_code):
+        return True
+    if stored_hash:
+        config_hashes = {_hash_code(code) for code in config.PANEL_ACCESS_CODES}
+        if stored_hash in config_hashes:
+            return True
+        data = _load_access_store()
+        return any(
+            entry.get("hash") == stored_hash and entry.get("active", True)
+            for entry in data["codes"]
+        )
+    return False
 
 
 def _ensure_access_code(request: Request):
@@ -234,6 +283,9 @@ def _save_oauth_session(request: Request, provider: str, user: dict) -> None:
     request.session["oauth_provider"] = provider
     request.session["oauth_user"] = user
     request.session["billing_user_key"] = _make_user_key(provider, user)
+    request.session.pop("oauth_state", None)
+    if provider != "discord":
+        request.session.pop("discord_admin_guilds", None)
 
 
 def _render_guild_error(request: Request, message: str):
@@ -252,8 +304,6 @@ def _render_guild_page(
     categories,
     roles,
     emoji_catalog,
-    emoji_reaction_catalog,
-    insta_emoji_previews,
     errors,
     form_data,
     saved,
@@ -269,8 +319,6 @@ def _render_guild_page(
             categories=categories,
             roles=roles,
             emoji_catalog=emoji_catalog,
-            emoji_reaction_catalog=emoji_reaction_catalog,
-            insta_emoji_previews=insta_emoji_previews,
             errors=errors,
             form_data=form_data,
             saved=saved,
@@ -387,6 +435,17 @@ def _utc_now():
     return datetime.now(timezone.utc).isoformat()
 
 
+def _safe_text(raw, max_len: int, default: str = "") -> str:
+    if raw is None:
+        return default
+    text = str(raw).strip()
+    if not text:
+        return default
+    if len(text) > max_len:
+        return text[:max_len].rstrip()
+    return text
+
+
 def _load_access_store():
     try:
         os.makedirs(DATA_DIR, exist_ok=True)
@@ -477,14 +536,11 @@ def _log_access_event(request: Request, provider: str, user_label: str, success:
     _save_access_store(data)
 
 
-def _build_guild_context(guild, config_obj, emoji_ids=None, commands=None):
+def _build_guild_context(guild, config_obj, commands=None):
     channels = sorted(guild.text_channels, key=lambda c: c.position)
     categories = sorted(guild.categories, key=lambda c: c.position)
     roles = sorted([r for r in guild.roles if not r.is_default()], key=lambda r: r.position, reverse=True)
     emoji_catalog = build_emoji_catalog(guild)
-    selected_ids = config_obj.insta_reaction_emoji_ids if emoji_ids is None else emoji_ids
-    emoji_reaction_catalog = prioritize_selected_emojis(emoji_catalog, selected_ids)
-    insta_emoji_previews = build_emoji_previews(guild, selected_ids)
     if commands is None:
         commands = list_commands()
     return (
@@ -492,8 +548,6 @@ def _build_guild_context(guild, config_obj, emoji_ids=None, commands=None):
         categories,
         roles,
         emoji_catalog,
-        emoji_reaction_catalog,
-        insta_emoji_previews,
         commands,
     )
 
@@ -522,6 +576,16 @@ def _get_guild_or_error(request: Request, guild_id: int):
     guild = bot.get_guild(int(guild_id))
     if guild is None:
         return None, _render_guild_error(request, "Servidor nao encontrado.")
+    provider = str(request.session.get("oauth_provider") or "")
+    if provider == "discord":
+        allowed = request.session.get("discord_admin_guilds")
+        if isinstance(allowed, list) and allowed:
+            try:
+                allowed_ids = {int(x) for x in allowed}
+            except (TypeError, ValueError):
+                allowed_ids = set()
+            if allowed_ids and int(guild_id) not in allowed_ids:
+                return None, _render_guild_error(request, "Sem permissao neste servidor.")
     return guild, None
 
 
@@ -860,20 +924,34 @@ async def login_submit(request: Request):
 
 @app.post("/login/access", response_class=HTMLResponse)
 async def login_access_code(request: Request):
+    limited = _rate_limit_login(request, login_limiter, "Muitas tentativas. Aguarde alguns minutos.")
+    if limited:
+        return limited
     form = await request.form()
-    access_code = str(form.get("access_code") or "").strip()
+    csrf_token = request.session.get("csrf_token")
+    form_token = str(form.get("csrf_token") or "")
+    if not csrf_token or not secrets.compare_digest(form_token, csrf_token):
+        return _render_login(request, "Sessao expirada. Recarregue a pagina.")
+    access_code = _safe_text(form.get("access_code"), 64, "")
     if not access_code:
         return _render_login(request, "Informe o codigo de acesso.")
     request.session["access_code"] = access_code
     if not _is_access_code_valid(request):
+        request.session.pop("access_code", None)
+        request.session.pop("access_code_hash", None)
         _log_access_event(request, "access_code", "n/a", False, "invalid_code")
         return _render_login(request, "Codigo de acesso invalido.")
+    request.session["access_code_hash"] = _hash_code(access_code)
+    request.session.pop("access_code", None)
     _log_access_event(request, "access_code", "n/a", True, "code_ok")
     return RedirectResponse("/login", status_code=HTTP_303_SEE_OTHER)
 
 
 @app.get("/login/google", response_class=HTMLResponse)
 async def login_google(request: Request):
+    limited = _rate_limit_login(request, oauth_limiter, "Muitas tentativas. Aguarde alguns minutos.")
+    if limited:
+        return limited
     if not config.GOOGLE_CLIENT_ID or not config.GOOGLE_CLIENT_SECRET:
         return _render_login(request, "Google OAuth nao configurado.")
     access_check = _ensure_access_code(request)
@@ -896,6 +974,9 @@ async def login_google(request: Request):
 
 @app.get("/login/discord", response_class=HTMLResponse)
 async def login_discord(request: Request):
+    limited = _rate_limit_login(request, oauth_limiter, "Muitas tentativas. Aguarde alguns minutos.")
+    if limited:
+        return limited
     config_error = _discord_oauth_config_error()
     if config_error:
         return _render_login(request, config_error)
@@ -903,17 +984,14 @@ async def login_discord(request: Request):
     if access_check:
         return access_check
     redirect_uri = _oauth_redirect_uri(request, "discord")
-    print(
-        f"[OAuth Discord] Login start client_id={config.DISCORD_CLIENT_ID} "
-        f"redirect_uri={redirect_uri}"
-    )
+    print("[OAuth Discord] Login start")
     state = secrets.token_urlsafe(16)
     request.session["oauth_state"] = state
     params = {
         "client_id": config.DISCORD_CLIENT_ID,
         "redirect_uri": redirect_uri,
         "response_type": "code",
-        "scope": "identify email",
+        "scope": "identify email guilds",
         "state": state,
         "prompt": "consent",
     }
@@ -923,14 +1001,19 @@ async def login_discord(request: Request):
 
 @app.get("/oauth/google/callback", response_class=HTMLResponse)
 async def oauth_google_callback(request: Request):
+    limited = _rate_limit_login(request, oauth_limiter, "Muitas tentativas. Aguarde alguns minutos.")
+    if limited:
+        return limited
     params = request.query_params
     if params.get("error"):
         return _render_login(request, "Login Google cancelado.")
     if params.get("state") != request.session.get("oauth_state"):
+        request.session.pop("oauth_state", None)
         return _render_login(request, "Estado OAuth invalido.")
     code = params.get("code")
     if not code:
         return _render_login(request, "Codigo OAuth ausente.")
+    request.session.pop("oauth_state", None)
     data = {
         "code": code,
         "client_id": config.GOOGLE_CLIENT_ID,
@@ -983,6 +1066,9 @@ async def oauth_google_callback(request: Request):
 
 @app.get("/oauth/discord/callback", response_class=HTMLResponse)
 async def oauth_discord_callback(request: Request):
+    limited = _rate_limit_login(request, oauth_limiter, "Muitas tentativas. Aguarde alguns minutos.")
+    if limited:
+        return limited
     config_error = _discord_oauth_config_error()
     if config_error:
         return _render_login(request, config_error)
@@ -990,15 +1076,14 @@ async def oauth_discord_callback(request: Request):
     if params.get("error"):
         return _render_login(request, "Login Discord cancelado.")
     if params.get("state") != request.session.get("oauth_state"):
+        request.session.pop("oauth_state", None)
         return _render_login(request, "Estado OAuth invalido.")
     code = params.get("code")
     if not code:
         return _render_login(request, "Codigo OAuth ausente.")
+    request.session.pop("oauth_state", None)
     redirect_uri = _oauth_redirect_uri(request, "discord")
-    print(
-        f"[OAuth Discord] Callback client_id={config.DISCORD_CLIENT_ID} "
-        f"redirect_uri={redirect_uri} code_len={len(code)}"
-    )
+    print("[OAuth Discord] Callback start")
     data = {
         "client_id": config.DISCORD_CLIENT_ID,
         "grant_type": "authorization_code",
@@ -1028,17 +1113,44 @@ async def oauth_discord_callback(request: Request):
             )
     except urllib.error.HTTPError as exc:
         body = exc.read().decode() if exc.fp else ""
-        print(f"[OAuth Discord] Token HTTP {exc.code}: {body}")
+        print(f"[OAuth Discord] Token HTTP {exc.code}")
         return _render_login(
-            request, f"Falha ao obter token Discord (HTTP {exc.code}). {body}"
+            request, f"Falha ao obter token Discord (HTTP {exc.code})."
         )
     except Exception as exc:
-        print(f"[OAuth Discord] Token error: {exc}")
+        print("[OAuth Discord] Token error")
         return _render_login(request, "Falha ao obter token Discord.")
     access_token = token_data.get("access_token")
     if not access_token:
-        print(f"[OAuth Discord] Token payload: {token_data}")
         return _render_login(request, "Token Discord invalido.")
+    guilds_req = urllib.request.Request(
+        "https://discord.com/api/v10/users/@me/guilds",
+        headers={
+            "Authorization": f"Bearer {access_token}",
+            "User-Agent": "TDW-Panel/1.0",
+            "Accept": "application/json",
+        },
+    )
+    guild_admin_ids: list[int] = []
+    try:
+        with urllib.request.urlopen(guilds_req, timeout=15) as resp:
+            guilds_data = json.loads(resp.read().decode())
+            for entry in guilds_data or []:
+                try:
+                    gid = int(entry.get("id"))
+                except (TypeError, ValueError):
+                    continue
+                if entry.get("owner"):
+                    guild_admin_ids.append(gid)
+                    continue
+                try:
+                    perms = int(entry.get("permissions", 0))
+                except (TypeError, ValueError):
+                    perms = 0
+                if perms & (0x8 | 0x20):
+                    guild_admin_ids.append(gid)
+    except Exception:
+        return _render_login(request, "Falha ao validar permissoes do Discord.")
     user_req = urllib.request.Request(
         "https://discord.com/api/v10/users/@me",
         headers={
@@ -1074,6 +1186,7 @@ async def oauth_discord_callback(request: Request):
             "avatar": user_data.get("avatar"),
         },
     )
+    request.session["discord_admin_guilds"] = guild_admin_ids
     reason = "lifetime_access" if _is_lifetime_discord(user_id) else "login_ok"
     _log_access_event(request, "discord", user_id, True, reason)
     return _post_login_redirect(request)
@@ -1097,6 +1210,16 @@ async def dashboard(request: Request):
     if subscription_check:
         return subscription_check
     guilds = sorted(bot.guilds, key=lambda g: g.name.lower())
+    provider = str(request.session.get("oauth_provider") or "")
+    if provider == "discord":
+        allowed = request.session.get("discord_admin_guilds")
+        if isinstance(allowed, list) and allowed:
+            try:
+                allowed_ids = {int(x) for x in allowed}
+            except (TypeError, ValueError):
+                allowed_ids = set()
+            if allowed_ids:
+                guilds = [g for g in guilds if g.id in allowed_ids]
     return templates.TemplateResponse(
         "dashboard.html",
         template_context(
@@ -1605,8 +1728,6 @@ async def guild_config_view(request: Request, guild_id: int):
         categories,
         roles,
         emoji_catalog,
-        emoji_reaction_catalog,
-        insta_emoji_previews,
         commands,
     ) = _build_guild_context(guild, config_obj)
     return _render_guild_page(
@@ -1617,8 +1738,6 @@ async def guild_config_view(request: Request, guild_id: int):
         categories=categories,
         roles=roles,
         emoji_catalog=emoji_catalog,
-        emoji_reaction_catalog=emoji_reaction_catalog,
-        insta_emoji_previews=insta_emoji_previews,
         errors=[],
         form_data=None,
         saved=saved,
@@ -1659,8 +1778,8 @@ async def guild_config_update(request: Request, guild_id: int):
         return _render_guild_error(request, "Sessao expirada. Recarregue a pagina.")
     errors = []
 
-    prefix = str(form.get("prefix") or "").strip() or config.DEFAULT_PREFIX
-    language = str(form.get("language") or "").strip() or config.DEFAULT_LANGUAGE
+    prefix = _safe_text(form.get("prefix"), 32, config.DEFAULT_PREFIX)
+    language = _safe_text(form.get("language"), 16, config.DEFAULT_LANGUAGE)
 
     channel_fields = _parse_channel_fields(
         guild,
@@ -1730,8 +1849,6 @@ async def guild_config_update(request: Request, guild_id: int):
             ("clear_purge_batch_delay_seconds", 0, 30),
             ("call_time_delete_seconds", 0, 86400),
             ("top_call_delete_seconds", 0, 86400),
-            ("insta_reaction_min_interval_seconds", 0, 3600),
-            ("insta_reaction_cache_max", 100, 10000),
             ("member_topic_cooldown_seconds", 0, 3600),
             ("anti_spam_message_limit", 2, 50),
             ("anti_spam_window_seconds", 2, 120),
@@ -1753,13 +1870,7 @@ async def guild_config_update(request: Request, guild_id: int):
         ],
         errors,
     )
-    float_fields = _parse_float_fields(
-        form,
-        [
-            ("insta_reaction_delay_seconds", 0.0, 10.0),
-        ],
-        errors,
-    )
+    float_fields = _parse_float_fields(form, [], errors)
     member_topic_digit_emoji_ids = {}
     has_digit_select_fields = False
     for digit in range(10):
@@ -1831,22 +1942,11 @@ async def guild_config_update(request: Request, guild_id: int):
     admin_user_ids = parse_csv_ids(form.get("admin_user_ids"))
     admin_role_ids = parse_valid_role_ids(guild, form.getlist("admin_role_ids"))
 
-    if "insta_reaction_emoji_ids" in form:
-        insta_reaction_emoji_ids = parse_emoji_ids(
-            form.getlist("insta_reaction_emoji_ids"),
-            guild_emoji_ids,
-        )
-    else:
-        # Keep current settings when the emoji picker section is hidden in the UI.
-        insta_reaction_emoji_ids = list(
-            getattr(config_obj, "insta_reaction_emoji_ids", []) or []
-        )
-
     enabled_modules = parse_enabled_modules(form.getlist("enabled_modules"), ALLOWED_MODULES)
 
-    welcome_message_text = str(form.get("welcome_message_text") or "").strip()
-    welcome_message_prefix = str(form.get("welcome_message_prefix") or "").strip()
-    member_topic_template = str(form.get("member_topic_template") or "").strip()
+    welcome_message_text = _safe_text(form.get("welcome_message_text"), 800, "")
+    welcome_message_prefix = _safe_text(form.get("welcome_message_prefix"), 64, "")
+    member_topic_template = _safe_text(form.get("member_topic_template"), 200, "")
     voice_audit_strict = bool(form.get("voice_audit_strict"))
     voice_audit_allow_multi_disconnect = bool(form.get("voice_audit_allow_multi_disconnect"))
     member_topic_use_emoji = bool(form.get("member_topic_use_emoji"))
@@ -1870,7 +1970,6 @@ async def guild_config_update(request: Request, guild_id: int):
         "welcome_message_prefix": welcome_message_prefix,
         "voice_audit_strict": voice_audit_strict,
         "voice_audit_allow_multi_disconnect": voice_audit_allow_multi_disconnect,
-        "insta_reaction_emoji_ids": insta_reaction_emoji_ids,
         "member_topic_template": member_topic_template,
         "member_topic_use_emoji": member_topic_use_emoji,
         "member_topic_digit_emoji_ids": member_topic_digit_emoji_ids,
@@ -1903,13 +2002,10 @@ async def guild_config_update(request: Request, guild_id: int):
             categories,
             roles,
             emoji_catalog,
-            emoji_reaction_catalog,
-            insta_emoji_previews,
             _,
         ) = _build_guild_context(
             guild,
             config_obj,
-            emoji_ids=insta_reaction_emoji_ids,
             commands=commands,
         )
         return _render_guild_page(
@@ -1920,8 +2016,6 @@ async def guild_config_update(request: Request, guild_id: int):
             categories=categories,
             roles=roles,
             emoji_catalog=emoji_catalog,
-            emoji_reaction_catalog=emoji_reaction_catalog,
-            insta_emoji_previews=insta_emoji_previews,
             errors=errors,
             form_data=form_data,
             saved=False,

@@ -21,6 +21,7 @@
       <div class="alert alert-error">{{ error }}</div>
       {% endif %} {% if access_required %}
       <form class="access-form" method="post" action="/login/access">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
         <label>
           <span class="label-row">Codigo de acesso</span>
           <input

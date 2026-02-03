@@ -10,16 +10,14 @@ from app.bot_instance import bot
 from app.discord_helpers import LOGS_INSTA, LOGS_MENSAGENS, LOGS_URL, ensure_log_channel
 from app.events.message_helpers import (
     handle_anti_spam as _handle_anti_spam,
-    get_insta_channel_ids,
+    is_insta_channel,
     mark_skip_delete,
-    maybe_add_insta_reactions as _maybe_add_insta_reactions,
     should_skip_delete_log,
 )
 from app.utils import user_tag
 from app.xp.manager import award_message_xp
 from db.repositories import get_guild_config
 from utils.text import truncate_text
-from utils.permissions import module_enabled
 
 URL_REGEX = re.compile(r"https?://\S+", re.IGNORECASE)
 _insta_webhook_cache: dict[int, discord.Webhook] = {}
@@ -438,20 +436,8 @@ async def _get_insta_log_channel(guild: discord.Guild, guild_config):
     return await ensure_log_channel(guild, LOGS_INSTA, guild_config=guild_config)
 
 
-def _is_insta_channel(message: discord.Message, guild_config) -> bool:
-    channel_ids = get_insta_channel_ids(guild_config)
-    return bool(channel_ids) and message.channel.id in channel_ids
-
-
-async def _maybe_insta_reactions(message: discord.Message, guild_config) -> None:
-    if not config.INSTA_REACTIONS_ENABLED:
-        return
-    if module_enabled(guild_config, "utilities"):
-        await _maybe_add_insta_reactions(message, guild_config)
-
-
 async def _log_insta_post(message: discord.Message, guild_config) -> None:
-    if not _is_insta_channel(message, guild_config):
+    if not is_insta_channel(message, guild_config):
         return
     channel_logs = await _get_insta_log_channel(message.guild, guild_config)
     if channel_logs is None:
@@ -477,7 +463,7 @@ async def _log_insta_post(message: discord.Message, guild_config) -> None:
 
 
 async def _log_insta_delete(message: discord.Message, guild_config) -> None:
-    if not _is_insta_channel(message, guild_config):
+    if not is_insta_channel(message, guild_config):
         return
     channel_logs = await _get_insta_log_channel(message.guild, guild_config)
     if channel_logs is None:
@@ -504,7 +490,7 @@ async def _log_insta_delete(message: discord.Message, guild_config) -> None:
 async def _repost_insta_message(message: discord.Message, guild_config) -> bool:
     if not config.INSTA_REPOST_ENABLED:
         return False
-    if not _is_insta_channel(message, guild_config):
+    if not is_insta_channel(message, guild_config):
         return False
     if message.author.bot:
         return False
@@ -605,7 +591,6 @@ async def on_message_edit(before: discord.Message, after: discord.Message):
     if before.guild is None:
         return
     guild_config = await get_guild_config(before.guild.id)
-    await _maybe_insta_reactions(after, guild_config)
     if before.author.bot:
         return
     if before.content == after.content:
@@ -650,7 +635,6 @@ async def on_message(message: discord.Message):
     if message.guild is None:
         return
     guild_config = await get_guild_config(message.guild.id)
-    await _maybe_insta_reactions(message, guild_config)
     if message.author.bot:
         return
     if await _repost_insta_message(message, guild_config):

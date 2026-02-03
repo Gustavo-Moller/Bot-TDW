@@ -10,26 +10,9 @@ from app.discord_helpers import log_punishment
 from app.utils import user_tag
 from utils.permissions import can_manage_messages, is_admin
 
-MEDIA_EXTENSIONS = (
-    ".jpg",
-    ".jpeg",
-    ".png",
-    ".gif",
-    ".webp",
-    ".bmp",
-    ".tiff",
-    ".heic",
-    ".mp4",
-    ".mov",
-    ".webm",
-    ".mkv",
-    ".avi",
-    ".m4v",
-)
-_INSTA_REACTION_ATTEMPTS: dict[int, float] = {}
-_INSTA_REACTION_UNAVAILABLE: set[int] = set()
 _SPAM_BUCKETS: dict[tuple[int, int], deque[float]] = {}
 _SPAM_LAST_ACTION: dict[tuple[int, int], float] = {}
+_SPAM_LAST_PRUNE = 0.0
 _TEXT_MUTE_EXPIRY: dict[tuple[int, int, int], float] = {}
 _TEXT_MUTE_STATE: dict[tuple[int, int, int], dict[str, object]] = {}
 _TEXT_MUTE_TASKS: dict[tuple[int, int, int], asyncio.Task] = {}
@@ -54,45 +37,6 @@ def should_skip_delete_log(message_id: int, window_seconds: int = 30) -> bool:
     return False
 
 
-def _is_media_attachment(attachment: discord.Attachment) -> bool:
-    content_type = (attachment.content_type or "").lower()
-    if content_type.startswith(("image/", "video/")):
-        return True
-    if attachment.width and attachment.height:
-        return True
-    name = (attachment.filename or "").lower()
-    return name.endswith(MEDIA_EXTENSIONS)
-
-
-def _has_media(message: discord.Message) -> bool:
-    if any(_is_media_attachment(att) for att in message.attachments):
-        return True
-    for embed in message.embeds:
-        if _embed_has_media(embed):
-            return True
-    return False
-
-
-def _embed_has_media(embed: discord.Embed) -> bool:
-    if embed.image and embed.image.url:
-        return True
-    if embed.thumbnail and embed.thumbnail.url:
-        return True
-    if embed.video and embed.video.url:
-        return True
-    if embed.type in {"image", "video"} and embed.url:
-        return True
-    return False
-
-
-def _has_reaction(message: discord.Message, emoji_id: int) -> bool:
-    for reaction in message.reactions:
-        emoji = reaction.emoji
-        if isinstance(emoji, (discord.Emoji, discord.PartialEmoji)) and emoji.id == emoji_id:
-            return True
-    return False
-
-
 def _get_config_value(guild_config, name: str, default):
     value = getattr(guild_config, name, None)
     return default if value is None else value
@@ -104,10 +48,6 @@ def _clamp_int(value: int, minimum: int, maximum: int) -> int:
 
 def _get_int_attr(obj, name: str, default: int = 0) -> int:
     return int(getattr(obj, name, default) or default)
-
-
-def _get_float_attr(obj, name: str, default: float = 0.0) -> float:
-    return float(getattr(obj, name, default) or default)
 
 
 def _get_config_int(guild_config, name: str, default: int) -> int:
@@ -165,7 +105,21 @@ def _resolve_chat_channel(channel: discord.abc.GuildChannel | None):
     return None
 
 
-def _ensure_spam_bucket(key: tuple[int, int]) -> deque[float]:
+def _prune_spam_buckets(now: float, window: int) -> None:
+    global _SPAM_LAST_PRUNE
+    if now - _SPAM_LAST_PRUNE < max(30, window):
+        return
+    cutoff = now - max(window * 2, 30)
+    for key, bucket in list(_SPAM_BUCKETS.items()):
+        if not bucket or bucket[-1] < cutoff:
+            _SPAM_BUCKETS.pop(key, None)
+            _SPAM_LAST_ACTION.pop(key, None)
+    _SPAM_LAST_PRUNE = now
+
+
+def _ensure_spam_bucket(key: tuple[int, int], now: float, window: int) -> deque[float]:
+    if len(_SPAM_BUCKETS) > 5000:
+        _prune_spam_buckets(now, window)
     bucket = _SPAM_BUCKETS.get(key)
     if bucket is None:
         bucket = deque()
@@ -188,25 +142,9 @@ def get_insta_channel_ids(guild_config) -> set[int]:
     return _get_insta_channel_ids(guild_config)
 
 
-def _get_insta_emoji_ids(guild_config):
-    emoji_ids = getattr(guild_config, "insta_reaction_emoji_ids", None)
-    if not emoji_ids:
-        return getattr(config, "DEFAULT_INSTA_REACTION_EMOJI_IDS", [])
-    return emoji_ids
-
-
-def _get_insta_emoji_id_ints(guild_config) -> list[int]:
-    return [int(emoji_id) for emoji_id in _get_insta_emoji_ids(guild_config)]
-
-
-def _prune_insta_attempts(now: float, min_interval: int, cache_max: int) -> None:
-    cache_max = max(100, int(cache_max))
-    if len(_INSTA_REACTION_ATTEMPTS) <= cache_max:
-        return
-    cutoff = now - max(min_interval * 3, 30)
-    for key, ts in list(_INSTA_REACTION_ATTEMPTS.items()):
-        if ts < cutoff:
-            _INSTA_REACTION_ATTEMPTS.pop(key, None)
+def is_insta_channel(message: discord.Message, guild_config) -> bool:
+    channel_ids = _get_insta_channel_ids(guild_config)
+    return bool(channel_ids) and message.channel.id in channel_ids
 
 
 async def _text_mute_watcher(guild_id: int, channel_id: int, member_id: int):
@@ -308,7 +246,7 @@ async def handle_anti_spam(message: discord.Message, guild_config) -> bool:
 
     now = time.monotonic()
     key = (message.guild.id, message.author.id)
-    bucket = _ensure_spam_bucket(key)
+    bucket = _ensure_spam_bucket(key, now, window)
     _update_spam_bucket(bucket, now, window)
     if len(bucket) <= limit:
         return False
@@ -339,19 +277,6 @@ async def handle_anti_spam(message: discord.Message, guild_config) -> bool:
     return True
 
 
-def _should_attempt_insta_reactions(
-    message_id: int, min_interval_seconds: int, cache_max: int
-) -> bool:
-    now = time.monotonic()
-    min_interval = max(0, int(min_interval_seconds))
-    last = _INSTA_REACTION_ATTEMPTS.get(message_id)
-    if last and now - last < min_interval:
-        return False
-    _INSTA_REACTION_ATTEMPTS[message_id] = now
-    _prune_insta_attempts(now, min_interval, cache_max)
-    return True
-
-
 def _build_spam_log_description(
     message: discord.Message,
     limit: int,
@@ -368,36 +293,3 @@ def _build_spam_log_description(
         f"Aplicado: {'sim' if muted else 'nao'}\n"
         f"Motivo: {reason}"
     )
-
-
-async def maybe_add_insta_reactions(message: discord.Message, guild_config) -> None:
-    channel_ids = _get_insta_channel_ids(guild_config)
-    if not channel_ids or message.channel.id not in channel_ids:
-        return
-    if not _has_media(message):
-        return
-    min_interval = _get_int_attr(guild_config, "insta_reaction_min_interval_seconds")
-    cache_max = _get_int_attr(guild_config, "insta_reaction_cache_max")
-    if not _should_attempt_insta_reactions(message.id, min_interval, cache_max):
-        return
-    delay_seconds = _get_float_attr(guild_config, "insta_reaction_delay_seconds")
-    delay_seconds = max(0.0, delay_seconds)
-    attempts = 0
-    for emoji_id_int in _get_insta_emoji_id_ints(guild_config):
-        if emoji_id_int in _INSTA_REACTION_UNAVAILABLE:
-            continue
-        if _has_reaction(message, emoji_id_int):
-            continue
-        if attempts and delay_seconds:
-            await asyncio.sleep(delay_seconds)
-        attempts += 1
-        emoji = message.guild.get_emoji(emoji_id_int) or bot.get_emoji(emoji_id_int)
-        reaction = emoji or discord.PartialEmoji(name=f"emoji_{emoji_id_int}", id=emoji_id_int)
-        try:
-            await message.add_reaction(reaction)
-        except discord.Forbidden:
-            continue
-        except discord.HTTPException as exc:
-            if getattr(exc, "code", None) == 10014:
-                _INSTA_REACTION_UNAVAILABLE.add(emoji_id_int)
-            continue

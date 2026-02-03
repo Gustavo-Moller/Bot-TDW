@@ -44,6 +44,13 @@ async def _ensure_prefix_ready(ctx: commands.Context, module_name: str):
     if not module_enabled(guild_config, module_name):
         await _send_transient(ctx, f"Modulo {module_name} desativado.")
         return None
+    command_name = getattr(ctx.command, "name", None)
+    if command_name and not is_admin(ctx.author, guild_config):
+        from app.utils import has_command_role
+
+        if not has_command_role(ctx.author, guild_config, command_name):
+            await _send_transient(ctx, "Sem permissao para usar este comando.")
+            return None
     channel_id = int(getattr(guild_config, "command_channel_id", 0) or 0)
     if channel_id and not is_admin(ctx.author, guild_config):
         if ctx.channel is None or ctx.channel.id != channel_id:

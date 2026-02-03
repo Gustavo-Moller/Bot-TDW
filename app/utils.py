@@ -76,9 +76,11 @@ def has_command_role(member: discord.Member, guild_config, command_name: str) ->
     if not isinstance(member, discord.Member) or guild_config is None:
         return False
     mapping = getattr(guild_config, "command_role_ids", {}) or {}
-    allowed = mapping.get(command_name, [])
+    if command_name not in mapping:
+        return True
+    allowed = mapping.get(command_name) or []
     if not allowed:
-        return False
+        return True
     member_role_ids = {role.id for role in member.roles}
     return any(role_id in member_role_ids for role_id in allowed)
 

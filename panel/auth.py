@@ -10,6 +10,8 @@ class RateLimiter:
         self.limit = int(limit)
         self.window_seconds = int(window_seconds)
         self._hits: dict[str, list[float]] = {}
+        self._last_prune = 0.0
+        self._max_keys = 5000
 
     def allow(self, key: str) -> bool:
         now = time.monotonic()
@@ -20,14 +22,25 @@ class RateLimiter:
             return False
         hits.append(now)
         self._hits[key] = hits
+        if now - self._last_prune > self.window_seconds and len(self._hits) > self._max_keys:
+            stale_before = now - (self.window_seconds * 2)
+            self._hits = {k: v for k, v in self._hits.items() if v and v[-1] >= stale_before}
+            self._last_prune = now
         return True
 
 
 def get_client_key(request: Request, prefix: str) -> str:
     host = "unknown"
-    if request.client and request.client.host:
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        host = forwarded.split(",")[0].strip() or host
+    elif request.headers.get("x-real-ip"):
+        host = request.headers.get("x-real-ip").strip() or host
+    elif request.client and request.client.host:
         host = request.client.host
-    return f"{prefix}:{host}"
+    session = getattr(request, "session", {}) or {}
+    user_key = str(session.get("billing_user_key") or session.get("oauth_provider") or "anon")
+    return f"{prefix}:{host}:{user_key}"
 
 
 def is_logged_in(request: Request) -> bool:
