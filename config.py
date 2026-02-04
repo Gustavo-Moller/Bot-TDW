@@ -90,13 +90,6 @@ PANEL_ALLOWED_EMAILS = _env_csv_strings("PANEL_ALLOWED_EMAILS", [])
 PANEL_ALLOWED_DISCORD_IDS = _env_csv_strings("PANEL_ALLOWED_DISCORD_IDS", [])
 PANEL_ACCESS_CODES = _env_csv_strings("PANEL_ACCESS_CODES", [])
 
-# Stripe billing
-STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY", "").strip()
-STRIPE_PUBLISHABLE_KEY = os.getenv("STRIPE_PUBLISHABLE_KEY", "").strip()
-STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "").strip()
-STRIPE_PRICE_MONTHLY = os.getenv("STRIPE_PRICE_MONTHLY", "").strip()
-STRIPE_PRICE_QUARTERLY = os.getenv("STRIPE_PRICE_QUARTERLY", "").strip()
-STRIPE_PRICE_YEARLY = os.getenv("STRIPE_PRICE_YEARLY", "").strip()
 
 # ------------------------------
 # Channels and logs

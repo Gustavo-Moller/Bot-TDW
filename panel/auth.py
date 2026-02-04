@@ -39,8 +39,10 @@ def get_client_key(request: Request, prefix: str) -> str:
     elif request.client and request.client.host:
         host = request.client.host
     session = getattr(request, "session", {}) or {}
-    user_key = str(session.get("billing_user_key") or session.get("oauth_provider") or "anon")
-    return f"{prefix}:{host}:{user_key}"
+    provider = str(session.get("oauth_provider") or "anon")
+    user = session.get("oauth_user") or {}
+    user_id = str(user.get("id") or user.get("email") or "anon")
+    return f"{prefix}:{host}:{provider}:{user_id}"
 
 
 def is_logged_in(request: Request) -> bool:

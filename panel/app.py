@@ -31,7 +31,6 @@ from db.repositories import (
     get_guild_config,
     update_guild_config,
 )
-from db import billing
 from panel.auth import RateLimiter, get_client_key, require_login
 from panel.helpers import (
     ALLOWED_MODULES,
@@ -58,7 +57,6 @@ STATIC_DIR = os.path.join(BASE_DIR, "static")
 DATA_DIR = os.path.join(os.path.dirname(BASE_DIR), "data")
 ACCESS_STORE_PATH = os.path.join(DATA_DIR, "panel_access.json")
 UPLOADS_DIR = os.path.join(DATA_DIR, "panel_uploads")
-STRIPE_API_BASE = "https://api.stripe.com"
 
 app = FastAPI()
 
@@ -70,9 +68,9 @@ _csp_parts = [
     "img-src 'self' data: https:",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
-    "script-src 'self' 'unsafe-inline' https://js.stripe.com",
-    "connect-src 'self' https://*.stripe.com https://*.stripe.network",
-    "frame-src https://js.stripe.com https://*.stripe.com https://*.stripe.network",
+    "script-src 'self' 'unsafe-inline'",
+    "connect-src 'self'",
+    "frame-src 'self'",
 ]
 _security_headers = {
     "X-Frame-Options": "DENY",
@@ -167,16 +165,6 @@ def _normalize_embed_color(value: str | None) -> str:
     return f"#{raw.lower()}"
 
 
-def _stripe_enabled() -> bool:
-    if not config.STRIPE_SECRET_KEY:
-        return False
-    return bool(
-        config.STRIPE_PRICE_MONTHLY
-        or config.STRIPE_PRICE_QUARTERLY
-        or config.STRIPE_PRICE_YEARLY
-    )
-
-
 def _make_user_key(provider: str, user: dict) -> str:
     provider = (provider or "").strip().lower()
     if provider == "google":
@@ -210,12 +198,20 @@ def _oauth_redirect_uri(request: Request, provider: str) -> str:
 
 def _is_allowed_email(email: str) -> bool:
     if not config.PANEL_ALLOWED_EMAILS:
+        lists = _get_portal_lists()
+        allowed = set(lists["admin_emails"]) | set(lists["lifetime_emails"])
+        if allowed:
+            return email.lower() in allowed
         return True
     return email.lower() in {e.lower() for e in config.PANEL_ALLOWED_EMAILS}
 
 
 def _is_allowed_discord(user_id: str) -> bool:
     if not config.PANEL_ALLOWED_DISCORD_IDS:
+        lists = _get_portal_lists()
+        allowed = set(lists["admin_discord_ids"]) | set(lists["lifetime_discord_ids"])
+        if allowed:
+            return user_id in allowed
         return True
     return user_id in set(config.PANEL_ALLOWED_DISCORD_IDS)
 
@@ -280,7 +276,6 @@ def _save_oauth_session(request: Request, provider: str, user: dict) -> None:
     request.session["auth"] = True
     request.session["oauth_provider"] = provider
     request.session["oauth_user"] = user
-    request.session["billing_user_key"] = _make_user_key(provider, user)
     request.session.pop("oauth_state", None)
     if provider != "discord":
         request.session.pop("discord_admin_guilds", None)
@@ -362,106 +357,8 @@ def _render_guild_page(
     )
 
 
-def _ensure_subscription(request: Request):
-    if not _stripe_enabled():
-        return None
-    if _is_portal_admin(request):
-        return None
-    provider = str(request.session.get("oauth_provider") or "")
-    user = request.session.get("oauth_user") or {}
-    if provider == "google" and _is_lifetime_email(str(user.get("email") or "")):
-        return None
-    if provider == "discord" and _is_lifetime_discord(str(user.get("id") or "")):
-        return None
-    user_key = _oauth_user_key(request)
-    if not user_key:
-        return _render_login(request, "Sessao expirada. Faca login novamente.")
-    if billing.has_active_subscription(user_key):
-        return None
-    return RedirectResponse("/billing", status_code=HTTP_303_SEE_OTHER)
-
-
-def _ensure_billing_user(request: Request):
-    if not _stripe_enabled():
-        return
-    provider = str(request.session.get("oauth_provider") or "")
-    user = request.session.get("oauth_user") or {}
-    user_key = _make_user_key(provider, user)
-    if not user_key:
-        return
-    user_id = user.get("id") if provider == "discord" else user.get("email")
-    billing.upsert_subscription(
-        user_key=user_key,
-        provider=provider or "unknown",
-        user_id=str(user_id or user_key),
-        email=user.get("email"),
-        customer_id=None,
-        subscription_id=None,
-        status=None,
-        current_period_end=None,
-    )
-
-
 def _post_login_redirect(request: Request):
-    _ensure_billing_user(request)
-    if _stripe_enabled():
-        user_key = _oauth_user_key(request)
-        if not billing.has_active_subscription(user_key):
-            return RedirectResponse("/billing", status_code=HTTP_303_SEE_OTHER)
     return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
-
-
-def _stripe_headers():
-    return {
-        "Authorization": f"Bearer {config.STRIPE_SECRET_KEY}",
-        "Content-Type": "application/x-www-form-urlencoded",
-    }
-
-
-def _stripe_request_sync(method: str, path: str, data: dict | None = None):
-    payload = None
-    if data is not None:
-        payload = urllib.parse.urlencode(data).encode()
-    req = urllib.request.Request(
-        f"{STRIPE_API_BASE}{path}",
-        data=payload,
-        method=method.upper(),
-        headers=_stripe_headers(),
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            return json.loads(resp.read().decode()), None
-    except urllib.error.HTTPError as exc:
-        body = exc.read().decode() if exc.fp else ""
-        return None, f"{exc.code} {body}"
-    except Exception as exc:
-        return None, str(exc)
-
-
-async def _stripe_request(method: str, path: str, data: dict | None = None):
-    return await asyncio.to_thread(_stripe_request_sync, method, path, data)
-
-
-def _stripe_verify_signature(payload: bytes, sig_header: str, secret: str, tolerance: int = 300) -> bool:
-    if not sig_header or not secret:
-        return False
-    items = {}
-    for part in sig_header.split(","):
-        if "=" in part:
-            key, value = part.split("=", 1)
-            items.setdefault(key.strip(), []).append(value.strip())
-    try:
-        timestamp = int(items.get("t", [0])[0])
-    except ValueError:
-        return False
-    if abs(int(time.time()) - timestamp) > tolerance:
-        return False
-    signed_payload = f"{timestamp}.".encode() + payload
-    expected = hmac.new(secret.encode(), signed_payload, hashlib.sha256).hexdigest()
-    for signature in items.get("v1", []):
-        if hmac.compare_digest(signature, expected):
-            return True
-    return False
 
 
 def _utc_now():
@@ -1010,9 +907,6 @@ async def embed_upload(
     redirect = require_login(request)
     if redirect:
         return JSONResponse({"ok": False, "error": "Nao autorizado."}, status_code=401)
-    subscription_check = _ensure_subscription(request)
-    if subscription_check:
-        return JSONResponse({"ok": False, "error": "Assinatura necessaria."}, status_code=403)
     session_token = request.session.get("csrf_token")
     if not session_token or not secrets.compare_digest(str(csrf_token or ""), session_token):
         return JSONResponse({"ok": False, "error": "Sessao expirada."}, status_code=400)
@@ -1048,9 +942,6 @@ async def custom_embed_save(request: Request, guild_id: int):
     redirect = require_login(request)
     if redirect:
         return JSONResponse({"ok": False, "error": "Nao autorizado."}, status_code=401)
-    subscription_check = _ensure_subscription(request)
-    if subscription_check:
-        return JSONResponse({"ok": False, "error": "Assinatura necessaria."}, status_code=403)
     form = await request.form()
     csrf_token = request.session.get("csrf_token")
     if not csrf_token or not secrets.compare_digest(
@@ -1097,9 +988,6 @@ async def custom_embed_delete(request: Request, guild_id: int, embed_id: int):
     redirect = require_login(request)
     if redirect:
         return JSONResponse({"ok": False, "error": "Nao autorizado."}, status_code=401)
-    subscription_check = _ensure_subscription(request)
-    if subscription_check:
-        return JSONResponse({"ok": False, "error": "Assinatura necessaria."}, status_code=403)
     form = await request.form()
     csrf_token = request.session.get("csrf_token")
     if not csrf_token or not secrets.compare_digest(
@@ -1118,9 +1006,6 @@ async def custom_embed_send(request: Request, guild_id: int, embed_id: int):
     redirect = require_login(request)
     if redirect:
         return JSONResponse({"ok": False, "error": "Nao autorizado."}, status_code=401)
-    subscription_check = _ensure_subscription(request)
-    if subscription_check:
-        return JSONResponse({"ok": False, "error": "Assinatura necessaria."}, status_code=403)
     form = await request.form()
     csrf_token = request.session.get("csrf_token")
     if not csrf_token or not secrets.compare_digest(
@@ -1445,9 +1330,6 @@ async def dashboard(request: Request):
     redirect = require_login(request)
     if redirect:
         return redirect
-    subscription_check = _ensure_subscription(request)
-    if subscription_check:
-        return subscription_check
     guilds = sorted(bot.guilds, key=lambda g: g.name.lower())
     provider = str(request.session.get("oauth_provider") or "")
     if provider == "discord":
@@ -1465,234 +1347,8 @@ async def dashboard(request: Request):
             request,
             guilds=guilds,
             lifetime=_is_lifetime_user(request),
-            can_manage_billing=_is_portal_admin(request),
         ),
     )
-
-
-@app.get("/billing", response_class=HTMLResponse)
-async def billing_view(request: Request):
-    redirect = require_login(request)
-    if redirect:
-        return redirect
-    if _is_lifetime_user(request) and not _is_portal_admin(request):
-        return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
-    if not _stripe_enabled():
-        return _render_login(request, "Assinaturas Stripe nao configuradas.")
-    _ensure_billing_user(request)
-    user_key = _oauth_user_key(request)
-    subscription = billing.get_subscription(user_key) if user_key else None
-    active = billing.has_active_subscription(user_key) if user_key else False
-    lifetime = _is_lifetime_user(request)
-    subscription_end = None
-    if subscription and subscription.get("current_period_end"):
-        try:
-            dt = datetime.fromtimestamp(int(subscription["current_period_end"]), tz=timezone.utc)
-            subscription_end = dt.strftime("%d/%m/%Y")
-        except (ValueError, TypeError):
-            subscription_end = None
-    _ensure_csrf_token(request)
-    return templates.TemplateResponse(
-        "billing.html",
-        template_context(
-            request,
-            subscription=subscription,
-            active=active,
-            lifetime=lifetime,
-            subscription_end=subscription_end,
-            csrf_token=request.session.get("csrf_token"),
-            price_monthly=config.STRIPE_PRICE_MONTHLY,
-            price_quarterly=config.STRIPE_PRICE_QUARTERLY,
-            price_yearly=config.STRIPE_PRICE_YEARLY,
-            stripe_publishable_key=config.STRIPE_PUBLISHABLE_KEY,
-        ),
-    )
-
-
-@app.post("/billing/checkout", response_class=HTMLResponse)
-async def billing_checkout(request: Request):
-    redirect = require_login(request)
-    if redirect:
-        return redirect
-    if _is_lifetime_user(request) and not _is_portal_admin(request):
-        return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
-    if _is_lifetime_user(request) and not _is_portal_admin(request):
-        return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
-    if not _stripe_enabled():
-        return _render_login(request, "Assinaturas Stripe nao configuradas.")
-    user_key = _oauth_user_key(request)
-    if not user_key:
-        return _render_login(request, "Sessao expirada. Faca login novamente.")
-    form = await request.form()
-    csrf_token = request.session.get("csrf_token")
-    form_token = str(form.get("csrf_token") or "")
-    if not csrf_token or not secrets.compare_digest(form_token, csrf_token):
-        return _render_login(request, "Sessao expirada. Recarregue a pagina.")
-    plan = str(form.get("plan") or "").strip().lower()
-    price_map = {
-        "monthly": config.STRIPE_PRICE_MONTHLY,
-        "quarterly": config.STRIPE_PRICE_QUARTERLY,
-        "yearly": config.STRIPE_PRICE_YEARLY,
-    }
-    price_id = price_map.get(plan)
-    if not price_id:
-        return _render_login(request, "Plano invalido.")
-    if billing.has_active_subscription(user_key):
-        return RedirectResponse("/billing", status_code=HTTP_303_SEE_OTHER)
-    user = request.session.get("oauth_user") or {}
-    email = str(user.get("email") or "").strip()
-    public_base = _build_public_base(request)
-    data = {
-        "mode": "subscription",
-        "ui_mode": "embedded",
-        "line_items[0][price]": price_id,
-        "line_items[0][quantity]": 1,
-        "return_url": f"{public_base}/billing/success?session_id={{CHECKOUT_SESSION_ID}}",
-        "client_reference_id": user_key,
-        "metadata[user_key]": user_key,
-        "metadata[provider]": request.session.get("oauth_provider") or "",
-    }
-    if email:
-        data["customer_email"] = email
-    subscription = billing.get_subscription(user_key)
-    if subscription and subscription.get("customer_id"):
-        data["customer"] = subscription["customer_id"]
-    session_data, err = await _stripe_request("POST", "/v1/checkout/sessions", data)
-    if err or not session_data:
-        return JSONResponse(
-            {"ok": False, "error": f"Falha ao criar checkout Stripe: {err or 'erro desconhecido'}."},
-            status_code=400,
-        )
-    client_secret = session_data.get("client_secret")
-    if not client_secret:
-        return JSONResponse({"ok": False, "error": "Stripe nao retornou client_secret."}, status_code=400)
-    return JSONResponse({"ok": True, "client_secret": client_secret})
-
-
-@app.get("/billing/success", response_class=HTMLResponse)
-async def billing_success(request: Request):
-    redirect = require_login(request)
-    if redirect:
-        return redirect
-    if not _stripe_enabled():
-        return _render_login(request, "Assinaturas Stripe nao configuradas.")
-    session_id = str(request.query_params.get("session_id") or "").strip()
-    if session_id:
-        session_data, err = await _stripe_request("GET", f"/v1/checkout/sessions/{session_id}")
-        if session_data and not err:
-            subscription_id = session_data.get("subscription")
-            customer_id = session_data.get("customer")
-            user_key = session_data.get("client_reference_id") or _oauth_user_key(request)
-            if customer_id and user_key:
-                billing.update_customer_for_user(user_key, customer_id)
-            if subscription_id and user_key:
-                sub_data, sub_err = await _stripe_request("GET", f"/v1/subscriptions/{subscription_id}")
-                status = sub_data.get("status") if sub_data and not sub_err else None
-                period_end = (
-                    int(sub_data.get("current_period_end"))
-                    if sub_data and sub_data.get("current_period_end")
-                    else None
-                )
-                existing = billing.get_subscription(user_key)
-                billing.upsert_subscription(
-                    user_key=user_key,
-                    provider=existing["provider"] if existing else (request.session.get("oauth_provider") or "unknown"),
-                    user_id=existing["user_id"] if existing else (user_key or "unknown"),
-                    email=existing["email"] if existing else None,
-                    customer_id=customer_id,
-                    subscription_id=subscription_id,
-                    status=status,
-                    current_period_end=period_end,
-                )
-    return templates.TemplateResponse(
-        "billing_success.html",
-        template_context(request),
-    )
-
-
-@app.get("/billing/cancel", response_class=HTMLResponse)
-async def billing_cancel(request: Request):
-    redirect = require_login(request)
-    if redirect:
-        return redirect
-    return templates.TemplateResponse(
-        "billing_cancel.html",
-        template_context(request),
-    )
-
-
-@app.get("/billing/portal", response_class=HTMLResponse)
-async def billing_portal(request: Request):
-    redirect = require_login(request)
-    if redirect:
-        return redirect
-    if _is_lifetime_user(request) and not _is_portal_admin(request):
-        return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
-    if not _stripe_enabled():
-        return _render_login(request, "Assinaturas Stripe nao configuradas.")
-    user_key = _oauth_user_key(request)
-    subscription = billing.get_subscription(user_key)
-    customer_id = subscription.get("customer_id") if subscription else None
-    if not customer_id:
-        return RedirectResponse("/billing", status_code=HTTP_303_SEE_OTHER)
-    portal_data, err = await _stripe_request(
-        "POST",
-        "/v1/billing_portal/sessions",
-        {
-            "customer": customer_id,
-            "return_url": f"{_build_public_base(request)}/billing",
-        },
-    )
-    if err or not portal_data:
-        return _render_login(request, "Falha ao abrir portal Stripe.")
-    return RedirectResponse(portal_data.get("url"), status_code=HTTP_303_SEE_OTHER)
-
-
-@app.post("/webhook/stripe")
-async def stripe_webhook(request: Request):
-    payload = await request.body()
-    sig_header = request.headers.get("stripe-signature", "")
-    if not _stripe_verify_signature(payload, sig_header, config.STRIPE_WEBHOOK_SECRET):
-        return PlainTextResponse("invalid signature", status_code=400)
-    try:
-        event = json.loads(payload.decode())
-    except json.JSONDecodeError:
-        return PlainTextResponse("invalid payload", status_code=400)
-    event_type = event.get("type")
-    data_obj = (event.get("data") or {}).get("object") or {}
-    if event_type == "checkout.session.completed":
-        user_key = data_obj.get("client_reference_id") or (data_obj.get("metadata") or {}).get("user_key")
-        subscription_id = data_obj.get("subscription")
-        customer_id = data_obj.get("customer")
-        email = (data_obj.get("customer_details") or {}).get("email")
-        if user_key and customer_id:
-            billing.update_customer_for_user(user_key, customer_id)
-        if user_key and subscription_id:
-            sub_data, sub_err = await _stripe_request("GET", f"/v1/subscriptions/{subscription_id}")
-            status = sub_data.get("status") if sub_data and not sub_err else None
-            period_end = (
-                int(sub_data.get("current_period_end"))
-                if sub_data and sub_data.get("current_period_end")
-                else None
-            )
-            existing = billing.get_subscription(user_key)
-            billing.upsert_subscription(
-                user_key=user_key,
-                provider=existing["provider"] if existing else (data_obj.get("metadata") or {}).get("provider") or "unknown",
-                user_id=existing["user_id"] if existing else user_key,
-                email=existing["email"] if existing else email,
-                customer_id=customer_id,
-                subscription_id=subscription_id,
-                status=status,
-                current_period_end=period_end,
-            )
-    elif event_type in {"customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted"}:
-        subscription_id = data_obj.get("id")
-        status = data_obj.get("status")
-        period_end = data_obj.get("current_period_end")
-        if subscription_id:
-            billing.update_subscription_by_id(subscription_id, status, int(period_end) if period_end else None)
-    return PlainTextResponse("ok", status_code=200)
 
 
 @app.get("/access", response_class=HTMLResponse)
@@ -1700,9 +1356,6 @@ async def access_codes_view(request: Request):
     redirect = require_login(request)
     if redirect:
         return redirect
-    subscription_check = _ensure_subscription(request)
-    if subscription_check:
-        return subscription_check
     if not _is_portal_admin(request):
         return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
     _ensure_csrf_token(request)
@@ -1728,9 +1381,6 @@ async def access_logs_clear(request: Request):
     redirect = require_login(request)
     if redirect:
         return redirect
-    subscription_check = _ensure_subscription(request)
-    if subscription_check:
-        return subscription_check
     if not _is_portal_admin(request):
         return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
     form = await request.form()
@@ -1749,9 +1399,6 @@ async def access_logs_export(request: Request):
     redirect = require_login(request)
     if redirect:
         return redirect
-    subscription_check = _ensure_subscription(request)
-    if subscription_check:
-        return subscription_check
     if not _is_portal_admin(request):
         return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
     data = _load_access_store()
@@ -1772,9 +1419,6 @@ async def access_lifetime_save(request: Request):
     redirect = require_login(request)
     if redirect:
         return redirect
-    subscription_check = _ensure_subscription(request)
-    if subscription_check:
-        return subscription_check
     if not _is_portal_admin(request):
         return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
     form = await request.form()
@@ -1798,9 +1442,6 @@ async def access_admins_save(request: Request):
     redirect = require_login(request)
     if redirect:
         return redirect
-    subscription_check = _ensure_subscription(request)
-    if subscription_check:
-        return subscription_check
     if not _is_portal_admin(request):
         return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
     form = await request.form()
@@ -1824,9 +1465,6 @@ async def guild_config_view(request: Request, guild_id: int):
     redirect = require_login(request)
     if redirect:
         return redirect
-    subscription_check = _ensure_subscription(request)
-    if subscription_check:
-        return subscription_check
     _ensure_csrf_token(request)
     guild, error_response = _get_guild_or_error(request, guild_id)
     if error_response:
@@ -1860,9 +1498,6 @@ async def guild_config_update(request: Request, guild_id: int):
     redirect = require_login(request)
     if redirect:
         return redirect
-    subscription_check = _ensure_subscription(request)
-    if subscription_check:
-        return subscription_check
     key = get_client_key(request, "update")
     if not update_limiter.allow(key):
         return _render_guild_error(request, "Limite de atualizacao atingido.")

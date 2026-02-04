@@ -154,22 +154,6 @@ def init_db():
     )
     _db_execute(
         """
-        CREATE TABLE IF NOT EXISTS billing_subscriptions (
-            user_key TEXT PRIMARY KEY,
-            provider TEXT NOT NULL,
-            user_id TEXT NOT NULL,
-            email TEXT,
-            customer_id TEXT,
-            subscription_id TEXT,
-            status TEXT,
-            current_period_end INTEGER,
-            created_at TEXT,
-            updated_at TEXT
-        )
-        """
-    )
-    _db_execute(
-        """
         CREATE TABLE IF NOT EXISTS insta_posts (
             message_id INTEGER PRIMARY KEY,
             channel_id INTEGER NOT NULL,
