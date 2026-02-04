@@ -1,5 +1,49 @@
 @import url("/static/style.css?v=14");
 
+.billing-layout {
+  display: grid;
+  gap: 18px;
+}
+
+.billing-section {
+  padding: 22px;
+}
+
+.billing-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.billing-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.billing-title-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 1rem;
+}
+
+.billing-alert {
+  margin: 0 0 12px 0;
+}
+
+.pill-btn {
+  border-radius: 999px;
+  padding: 10px 20px;
+}
+
 .billing-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -19,6 +63,28 @@
   display: grid;
   gap: 10px;
   box-shadow: var(--shadow);
+}
+
+.billing-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.billing-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #112019;
+  background: linear-gradient(120deg, #5ad6a3, #a5f3c1);
+}
+
+.billing-pill.soft {
+  color: #20140f;
+  background: linear-gradient(120deg, #f4b77a, #f7d2a5);
 }
 
 .billing-card h3 {
@@ -42,4 +108,16 @@
   border: 1px dashed rgba(255, 255, 255, 0.12);
   padding: 12px;
   background: rgba(10, 9, 8, 0.55);
+}
+
+.checkout-placeholder {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  min-height: 220px;
+  color: var(--muted);
+  text-align: center;
+  border-radius: 12px;
+  border: 1px dashed rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.2);
 }

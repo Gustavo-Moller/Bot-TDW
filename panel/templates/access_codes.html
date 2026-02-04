@@ -22,63 +22,100 @@
       </div>
     </header>
 
-    <main class="container">
-      <section class="card">
-        <h2>Admins do painel</h2>
-        <p class="muted">
-          Quem estiver aqui pode ver Assinatura e Acessos no dashboard.
-        </p>
+    <main class="container access-layout">
+      <section class="card access-section">
+        <div class="access-header">
+          <div>
+            <div class="access-title">
+              <span class="access-title-icon">👑</span>
+              <h2>Admins do painel</h2>
+            </div>
+            <p class="muted">
+              Quem estiver aqui pode ver Assinatura e Acessos no dashboard.
+            </p>
+          </div>
+        </div>
         <form method="post" action="/access/admins/save" class="access-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
-          <label>
-            <span class="label-row">Emails (um por linha)</span>
-            <textarea name="admin_emails" rows="4" placeholder="email@dominio.com">{{ (admin_emails or []) | join('\n') }}</textarea>
-          </label>
-          <label>
-            <span class="label-row">Discord IDs (um por linha)</span>
-            <textarea name="admin_discord_ids" rows="4" placeholder="123456789012345678">{{ (admin_discord_ids or []) | join('\n') }}</textarea>
-          </label>
-          <button type="submit" class="btn primary">Salvar admins</button>
+          <div class="access-fields">
+            <label>
+              <span class="label-row">Emails (um por linha)</span>
+              <textarea name="admin_emails" rows="5" placeholder="email@dominio.com">{{ (admin_emails or []) | join('\n') }}</textarea>
+            </label>
+            <label>
+              <span class="label-row">Discord IDs (um por linha)</span>
+              <textarea name="admin_discord_ids" rows="5" placeholder="123456789012345678">{{ (admin_discord_ids or []) | join('\n') }}</textarea>
+            </label>
+          </div>
+          <div class="access-actions">
+            <button type="submit" class="btn primary pill-btn">Salvar admins</button>
+          </div>
         </form>
       </section>
 
-      <section class="card">
-        <h2>Acesso vital&iacute;cio</h2>
-        <p class="muted">
-          Quem estiver aqui ignora cobran&ccedil;a e entra direto no painel.
-        </p>
+      <section class="card access-section">
+        <div class="access-header">
+          <div>
+            <div class="access-title">
+              <span class="access-title-icon">✨</span>
+              <h2>Acesso vital&iacute;cio</h2>
+            </div>
+            <p class="muted">
+              Quem estiver aqui ignora cobran&ccedil;a e entra direto no painel.
+            </p>
+          </div>
+        </div>
         <form method="post" action="/access/lifetime/save" class="access-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
-          <label>
-            <span class="label-row">Emails (um por linha)</span>
-            <textarea name="lifetime_emails" rows="4" placeholder="email@dominio.com">{{ (lifetime_emails or []) | join('\n') }}</textarea>
-          </label>
-          <label>
-            <span class="label-row">Discord IDs (um por linha)</span>
-            <textarea name="lifetime_discord_ids" rows="4" placeholder="123456789012345678">{{ (lifetime_discord_ids or []) | join('\n') }}</textarea>
-          </label>
-          <button type="submit" class="btn primary">Salvar vital&iacute;cio</button>
+          <div class="access-fields">
+            <label>
+              <span class="label-row">Emails (um por linha)</span>
+              <textarea name="lifetime_emails" rows="5" placeholder="email@dominio.com">{{ (lifetime_emails or []) | join('\n') }}</textarea>
+            </label>
+            <label>
+              <span class="label-row">Discord IDs (um por linha)</span>
+              <textarea name="lifetime_discord_ids" rows="5" placeholder="123456789012345678">{{ (lifetime_discord_ids or []) | join('\n') }}</textarea>
+            </label>
+          </div>
+          <div class="access-actions">
+            <button type="submit" class="btn primary pill-btn">Salvar vital&iacute;cio</button>
+          </div>
         </form>
       </section>
 
-      <section class="card">
-        <h2>Logs de acesso</h2>
-        <div class="access-log-actions">
-          <a class="btn ghost" href="/access/logs/export">Exportar CSV</a>
-          <form method="post" action="/access/logs/clear">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
-            <button type="submit" class="btn ghost">Limpar logs</button>
-          </form>
+      <section class="card access-section">
+        <div class="access-header access-header-row">
+          <div>
+            <div class="access-title">
+              <span class="access-title-icon">🧾</span>
+              <h2>Logs de acesso</h2>
+            </div>
+            <p class="muted">Acompanhe entradas recentes no painel.</p>
+          </div>
+          <div class="access-log-actions">
+            <a class="btn ghost pill-btn" href="/access/logs/export">Exportar CSV</a>
+            <form method="post" action="/access/logs/clear">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
+              <button type="submit" class="btn ghost pill-btn">Limpar logs</button>
+            </form>
+          </div>
         </div>
         {% if logs and logs|length %}
         <div class="access-logs">
+          <div class="access-log-row access-log-header">
+            <span>Data</span>
+            <span>Origem</span>
+            <span>Usuário</span>
+            <span>Status</span>
+            <span>Motivo</span>
+          </div>
           {% for entry in logs %}
-          <div class="access-log-row">
+          <div class="access-log-row access-log-item">
             <span class="access-log-time">{{ entry.ts }}</span>
             <span class="access-log-provider">{{ entry.provider }}</span>
             <span class="access-log-user">{{ entry.user }}</span>
             <span class="access-log-result {% if entry.success %}ok{% else %}fail{% endif %}">
-              {% if entry.success %}OK{% else %}Falhou{% endif %}
+              {% if entry.success %}<span class="access-badge ok">OK</span>{% else %}<span class="access-badge fail">Falhou</span>{% endif %}
             </span>
             <span class="access-log-reason">{{ entry.reason }}</span>
           </div>

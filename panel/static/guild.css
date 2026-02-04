@@ -427,7 +427,7 @@
 }
 
 .command-perms .command-role-grid {
-  max-height: 220px;
+  max-height: 360px;
 }
 
 .command-perms .role-search-row {
@@ -435,6 +435,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .command-perms .role-search-row .label {
@@ -451,6 +455,15 @@
 .command-perms .role-search {
   width: 220px;
   margin: 0;
+}
+
+.command-perms .role-group-label {
+  grid-column: 1 / -1;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.55);
+  margin-top: 6px;
 }
 
 .role-loading {
@@ -530,8 +543,8 @@
 
 .admin-panel {
   display: grid;
-  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
-  gap: 24px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
 }
 
 .admin-card {
@@ -571,9 +584,25 @@
 }
 
 .admin-role-grid {
-  max-height: 320px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  max-height: 420px;
   overflow-y: auto;
-  padding-right: 4px;
+  padding-right: 6px;
+}
+
+.admin-role-search {
+  margin-bottom: 8px;
+}
+
+.role-group-label {
+  grid-column: 1 / -1;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.55);
+  margin-top: 6px;
 }
 
 .panel-content .form-actions {

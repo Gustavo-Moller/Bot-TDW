@@ -722,9 +722,42 @@
                     >?</span
                   >
                 </div>
+                <div class="role-search-row admin-role-search">
+                  <label class="label">Buscar cargo</label>
+                  <div class="role-search-actions">
+                    <input
+                      type="text"
+                      class="role-search"
+                      placeholder="Buscar cargo..."
+                      data-admin-role-search="true"
+                    />
+                  </div>
+                </div>
                 <div class="role-grid admin-role-grid">
+                  {% set positions = roles | map(attribute='position') | list %}
+                  {% set max_pos = positions | max %}
+                  {% set min_pos = positions | min %}
+                  {% set step = ((max_pos - min_pos) / 3) if max_pos != min_pos else 1 %}
+                  {% set high_cut = max_pos - step %}
+                  {% set mid_cut = max_pos - (step * 2) %}
+                  {% set flags = namespace(mid=false, low=false) %}
                   {% for role in roles %}
-                  <label class="role-item" title="{{ role.name }}">
+                  {% if loop.index0 == 0 %}
+                  <div class="role-group-label" data-role-group="high">Alta hierarquia</div>
+                  {% endif %}
+                  {% if (not flags.mid) and role.position <= high_cut %}
+                  <div class="role-group-label" data-role-group="mid">Hierarquia média</div>
+                  {% set flags.mid = true %}
+                  {% endif %}
+                  {% if (not flags.low) and role.position <= mid_cut %}
+                  <div class="role-group-label" data-role-group="low">Hierarquia baixa</div>
+                  {% set flags.low = true %}
+                  {% endif %}
+                  <label
+                    class="role-item"
+                    title="{{ role.name }}"
+                    data-role-name="{{ role.name | lower }}"
+                  >
                     <span class="role-name">{{ role.name }}</span>
                     <input
                       type="checkbox"
@@ -2126,7 +2159,7 @@
     <script type="application/json" id="all-roles-data">
       [
         {% for role in roles %}
-        {"id": {{ role.id }}, "name": {{ role.name | tojson }}, "lower": {{ role.name | lower | tojson }}}{% if not loop.last %},{% endif %}
+        {"id": {{ role.id }}, "name": {{ role.name | tojson }}, "lower": {{ role.name | lower | tojson }}, "position": {{ role.position }}}{% if not loop.last %},{% endif %}
         {% endfor %}
       ]
     </script>
@@ -2260,6 +2293,25 @@
         });
       });
 
+      const updateRoleGroupVisibility = (grid) => {
+        if (!grid) {
+          return;
+        }
+        const groupLabels = Array.from(grid.querySelectorAll(".role-group-label"));
+        groupLabels.forEach((label) => {
+          let hasVisible = false;
+          let next = label.nextElementSibling;
+          while (next && !next.classList.contains("role-group-label")) {
+            if (next.classList.contains("role-item") && next.style.display !== "none") {
+              hasVisible = true;
+              break;
+            }
+            next = next.nextElementSibling;
+          }
+          label.style.display = hasVisible ? "" : "none";
+        });
+      };
+
       document
         .querySelectorAll("[data-role-search='true']")
         .forEach((input) => {
@@ -2267,6 +2319,7 @@
           if (!wrapper) {
             return;
           }
+          const grid = wrapper.querySelector(".command-role-grid");
           input.addEventListener("input", () => {
             const query = input.value.trim().toLowerCase();
             const items = Array.from(wrapper.querySelectorAll(".role-item"));
@@ -2275,7 +2328,48 @@
               const visible = !query || roleName.includes(query);
               item.style.display = visible ? "" : "none";
             });
+            updateRoleGroupVisibility(grid);
           });
+          updateRoleGroupVisibility(grid);
+        });
+
+      const updateAdminGroupVisibility = (grid) => {
+        if (!grid) {
+          return;
+        }
+        const groupLabels = Array.from(grid.querySelectorAll(".role-group-label"));
+        groupLabels.forEach((label) => {
+          let hasVisible = false;
+          let next = label.nextElementSibling;
+          while (next && !next.classList.contains("role-group-label")) {
+            if (next.classList.contains("role-item") && next.style.display !== "none") {
+              hasVisible = true;
+              break;
+            }
+            next = next.nextElementSibling;
+          }
+          label.style.display = hasVisible ? "" : "none";
+        });
+      };
+
+      document
+        .querySelectorAll("[data-admin-role-search='true']")
+        .forEach((input) => {
+          const grid = document.querySelector(".admin-role-grid");
+          if (!grid) {
+            return;
+          }
+          input.addEventListener("input", () => {
+            const query = input.value.trim().toLowerCase();
+            const items = Array.from(grid.querySelectorAll(".role-item"));
+            items.forEach((item) => {
+              const roleName = item.getAttribute("data-role-name") || "";
+              const visible = !query || roleName.includes(query);
+              item.style.display = visible ? "" : "none";
+            });
+            updateAdminGroupVisibility(grid);
+          });
+          updateAdminGroupVisibility(grid);
         });
 
       document.querySelectorAll("[data-load-roles]").forEach((button) => {
@@ -2326,11 +2420,39 @@
           );
           const cmd = card.getAttribute("data-command") || "";
           const fragment = document.createDocumentFragment();
-          allRoles.forEach((role) => {
-            const id = String(role.id);
-            if (existing.has(id)) {
-              return;
+          const sortedRoles = [...allRoles]
+            .map((role) => ({
+              ...role,
+              position: Number(role.position || 0),
+            }))
+            .sort((a, b) => b.position - a.position || a.name.localeCompare(b.name, "pt-BR"));
+          const total = sortedRoles.length;
+          const maxPos = total ? sortedRoles[0].position : 0;
+          const minPos = total ? sortedRoles[total - 1].position : 0;
+          const step = maxPos !== minPos ? (maxPos - minPos) / 3 : 1;
+          const highCut = maxPos - step;
+          const midCut = maxPos - (step * 2);
+          let midInserted = false;
+          let lowInserted = false;
+          const appendGroupLabel = (text) => {
+            const label = document.createElement("div");
+            label.className = "role-group-label";
+            label.textContent = text;
+            fragment.appendChild(label);
+          };
+          if (total) {
+            appendGroupLabel("Alta hierarquia");
+          }
+          sortedRoles.forEach((role) => {
+            if (!midInserted && role.position <= highCut) {
+              appendGroupLabel("Hierarquia média");
+              midInserted = true;
             }
+            if (!lowInserted && role.position <= midCut) {
+              appendGroupLabel("Hierarquia baixa");
+              lowInserted = true;
+            }
+            const id = String(role.id);
             const label = document.createElement("label");
             label.className = "role-item";
             label.title = role.name;
@@ -2343,10 +2465,15 @@
             input.type = "checkbox";
             input.name = `command_roles_${cmd}`;
             input.value = id;
+            if (existing.has(id)) {
+              input.checked = true;
+            }
             label.append(name, input);
             fragment.appendChild(label);
           });
+          grid.innerHTML = "";
           grid.appendChild(fragment);
+          updateRoleGroupVisibility(grid);
           grid.dataset.loaded = "true";
           button.textContent = button.dataset.originalText || "Carregar todos";
           button.disabled = false;
@@ -2369,6 +2496,9 @@
               item.remove();
             }
           });
+          Array.from(grid.querySelectorAll(".role-group-label")).forEach((label) => {
+            label.remove();
+          });
           if (search) {
             search.value = "";
             search.dispatchEvent(new Event("input"));
@@ -2383,6 +2513,9 @@
           return;
         }
         const reorder = () => {
+          if (grid.querySelector(".role-group-label")) {
+            return;
+          }
           const items = Array.from(grid.querySelectorAll(".role-item"));
           items.sort((a, b) => {
             const aChecked = a.querySelector("input")?.checked;
