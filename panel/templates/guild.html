@@ -191,6 +191,58 @@
                       {% endfor %}
                     </select>
                   </label>
+                  <label>
+                    <span class="label-row">
+                      Canal formulário suporte
+                      <span
+                        class="help"
+                        title="Canal onde a mensagem de suporte será enviada."
+                        >?</span
+                      >
+                    </span>
+                    <select name="support_form_channel_id">
+                      <option
+                        value="0"
+                        {% if current.support_form_channel_id == 0 %}selected{% endif %}
+                      >
+                        Não definido
+                      </option>
+                      {% for channel in channels %}
+                      <option
+                        value="{{ channel.id }}"
+                        {% if current.support_form_channel_id == channel.id %}selected{% endif %}
+                      >
+                        # {{ channel.name | replace('|', ' | ') }}
+                      </option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Canal tickets suporte (tópico)
+                      <span
+                        class="help"
+                        title="Canal onde os tópicos de suporte serão criados."
+                        >?</span
+                      >
+                    </span>
+                    <select name="support_ticket_channel_id">
+                      <option
+                        value="0"
+                        {% if current.support_ticket_channel_id == 0 %}selected{% endif %}
+                      >
+                        Não definido
+                      </option>
+                      {% for channel in channels %}
+                      <option
+                        value="{{ channel.id }}"
+                        {% if current.support_ticket_channel_id == channel.id %}selected{% endif %}
+                      >
+                        # {{ channel.name | replace('|', ' | ') }}
+                      </option>
+                      {% endfor %}
+                    </select>
+                  </label>
                 </div>
               </div>
 
@@ -341,7 +393,7 @@
                       {% endfor %}
                     </select>
                   </label>
-                </div>
+                                  </div>
                 <div class="channel-actions-grid">
                   <div class="channel-action-item">
                     <button type="submit" name="send_rules" value="1" class="btn ghost">
@@ -398,6 +450,18 @@
                       Editar texto/imagem
                     </button>
                     <small>Dispara a embed de notificações no canal selecionado.</small>
+                  </div>
+                </div>
+              </div>
+
+              <div class="channel-card">
+                <h4>Suporte</h4>
+                <div class="channel-actions-grid">
+                  <div class="channel-action-item">
+                    <button type="submit" name="send_support_form" value="1" class="btn ghost">
+                      Enviar formulário suporte
+                    </button>
+                    <small>Envia a mensagem de suporte no canal selecionado.</small>
                   </div>
                 </div>
               </div>
@@ -1474,6 +1538,116 @@
           <div class="form-section section-block" id="sec-avancado" data-section="sec-avancado">
             <h3>Avançado</h3>
             <div class="stack">
+              <div class="subcard support-card">
+                <div class="support-header">
+                  <div>
+                    <h4>Suporte</h4>
+                    <p class="muted">Configure tipos de atendimento e quem pode assumir tickets.</p>
+                  </div>
+                  <span class="help" title="Use tipos para preencher o menu de abertura do ticket.">?</span>
+                </div>
+                                <div class="grid-2">
+<label>
+                    <span class="label-row">
+                      Cargo de notificações
+                      <span
+                        class="help"
+                        title="Cargo que será aplicado ao clicar no botão de notificações."
+                        >?</span
+                      >
+                    </span>
+                    <select name="notifications_role_id">
+                      <option value="0" {% if current.notifications_role_id == 0 %}selected{% endif %}>
+                        Não definido
+                      </option>
+                      {% for role in roles %}
+                      <option
+                        value="{{ role.id }}"
+                        {% if current.notifications_role_id == role.id %}selected{% endif %}
+                      >
+                        {{ role.name }}
+                      </option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                </div>
+<div class="support-types-block">
+                  <label class="has-help-text">
+                    <span class="label-row">
+                      Tipos de suporte
+                      <span
+                        class="help"
+                        title="Um por linha. Use 'Titulo|Descricao' para aparecer no dropdown."
+                        >?</span
+                      >
+                    </span>
+                    <textarea name="support_types" rows="4">{{ (current.support_types or []) | join('\n') }}</textarea>
+                    <small>Ex: Denúncias|Reportar um membro do servidor</small>
+                  </label>
+                  <div class="support-types-examples">
+                    <span class="chip">Denúncias | Reportar membro</span>
+                    <span class="chip">Apelações | Revisar punições</span>
+                    <span class="chip">Remoção de cargo | Ajustes</span>
+                  </div>
+                </div>
+                <div class="admin-panel support-roles-panel">
+                  <div class="admin-card admin-roles">
+                    <div class="admin-card-header">
+                      <div class="admin-card-title">
+                        <span class="label">Cargos de suporte</span>
+                        <span class="hint">Quem pode assumir tickets</span>
+                      </div>
+                      <span class="help" title="Cargos autorizados a assumir tickets.">?</span>
+                    </div>
+                    <div class="role-search-row support-role-search">
+                      <label class="label">Buscar cargo</label>
+                      <div class="role-search-actions">
+                        <input
+                          type="text"
+                          class="role-search"
+                          placeholder="Buscar cargo..."
+                          data-support-role-search="true"
+                        />
+                      </div>
+                    </div>
+                    <div class="role-grid support-role-grid">
+                      {% set positions = roles | map(attribute='position') | list %}
+                      {% set max_pos = positions | max %}
+                      {% set min_pos = positions | min %}
+                      {% set step = ((max_pos - min_pos) / 3) if max_pos != min_pos else 1 %}
+                      {% set high_cut = max_pos - step %}
+                      {% set mid_cut = max_pos - (step * 2) %}
+                      {% set flags = namespace(mid=false, low=false) %}
+                      {% for role in roles %}
+                      {% if loop.index0 == 0 %}
+                      <div class="role-group-label" data-role-group="high">Alta hierarquia</div>
+                      {% endif %}
+                      {% if (not flags.mid) and role.position <= high_cut %}
+                      <div class="role-group-label" data-role-group="mid">Hierarquia média</div>
+                      {% set flags.mid = true %}
+                      {% endif %}
+                      {% if (not flags.low) and role.position <= mid_cut %}
+                      <div class="role-group-label" data-role-group="low">Hierarquia baixa</div>
+                      {% set flags.low = true %}
+                      {% endif %}
+                      <label
+                        class="role-item"
+                        title="{{ role.name }}"
+                        data-role-name="{{ role.name | lower }}"
+                      >
+                        <span class="role-name">{{ role.name }}</span>
+                        <input
+                          type="checkbox"
+                          name="support_staff_role_ids"
+                          value="{{ role.id }}"
+                          {% if role.id in (current.support_staff_role_ids or []) %}checked{% endif %}
+                        />
+                      </label>
+                      {% endfor %}
+                    </div>
+                  </div>
+                </div>
+              </div>
               <div class="subcard">
                 <h4>Auditoria e convites</h4>
                 <div class="grid-3">
@@ -2370,6 +2544,45 @@
             updateAdminGroupVisibility(grid);
           });
           updateAdminGroupVisibility(grid);
+        });
+
+      const updateSupportGroupVisibility = (grid) => {
+        if (!grid) {
+          return;
+        }
+        const groupLabels = Array.from(grid.querySelectorAll(".role-group-label"));
+        groupLabels.forEach((label) => {
+          let hasVisible = false;
+          let next = label.nextElementSibling;
+          while (next && !next.classList.contains("role-group-label")) {
+            if (next.classList.contains("role-item") && next.style.display !== "none") {
+              hasVisible = true;
+              break;
+            }
+            next = next.nextElementSibling;
+          }
+          label.style.display = hasVisible ? "" : "none";
+        });
+      };
+
+      document
+        .querySelectorAll("[data-support-role-search='true']")
+        .forEach((input) => {
+          const grid = document.querySelector(".support-role-grid");
+          if (!grid) {
+            return;
+          }
+          input.addEventListener("input", () => {
+            const query = input.value.trim().toLowerCase();
+            const items = Array.from(grid.querySelectorAll(".role-item"));
+            items.forEach((item) => {
+              const roleName = item.getAttribute("data-role-name") || "";
+              const visible = !query || roleName.includes(query);
+              item.style.display = visible ? "" : "none";
+            });
+            updateSupportGroupVisibility(grid);
+          });
+          updateSupportGroupVisibility(grid);
         });
 
       document.querySelectorAll("[data-load-roles]").forEach((button) => {

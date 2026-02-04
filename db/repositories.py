@@ -14,6 +14,7 @@ from db.config_utils import (
     _deserialize_json_list,
     _normalize_command_role_ids,
     _normalize_command_names,
+    _normalize_label_list,
     _normalize_role_delete_action,
     _normalize_digit_emoji_ids,
     _normalize_hhmm,
@@ -58,6 +59,11 @@ def init_guild_config_table() -> None:
             "notifications_channel_id",
             "INTEGER NOT NULL",
             config.DEFAULT_NOTIFICATIONS_CHANNEL_ID,
+        ),
+        (
+            "notifications_role_id",
+            "INTEGER NOT NULL",
+            config.DEFAULT_NOTIFICATIONS_ROLE_ID,
         ),
         ("rules_embed_text", "TEXT NOT NULL", config.DEFAULT_RULES_EMBED_TEXT),
         ("rules_embed_image_url", "TEXT NOT NULL", config.DEFAULT_RULES_EMBED_IMAGE_URL),
@@ -122,6 +128,10 @@ def init_guild_config_table() -> None:
         ("member_topic_cooldown_seconds", "INTEGER NOT NULL", config.DEFAULT_MEMBER_TOPIC_COOLDOWN_SECONDS),
         ("member_topic_use_emoji", "INTEGER NOT NULL", config.DEFAULT_MEMBER_TOPIC_USE_EMOJI),
         ("member_topic_digit_emoji_ids", "TEXT NOT NULL", config.DEFAULT_MEMBER_TOPIC_DIGIT_EMOJI_IDS),
+        ("support_form_channel_id", "INTEGER NOT NULL", config.DEFAULT_SUPPORT_FORM_CHANNEL_ID),
+        ("support_ticket_channel_id", "INTEGER NOT NULL", config.DEFAULT_SUPPORT_TICKET_CHANNEL_ID),
+        ("support_staff_role_ids", "TEXT NOT NULL", config.DEFAULT_SUPPORT_STAFF_ROLE_IDS),
+        ("support_types", "TEXT NOT NULL", config.DEFAULT_SUPPORT_TYPES),
         ("anti_spam_enabled", "INTEGER NOT NULL", config.DEFAULT_ANTI_SPAM_ENABLED),
         ("anti_spam_message_limit", "INTEGER NOT NULL", config.DEFAULT_ANTI_SPAM_MESSAGE_LIMIT),
         ("anti_spam_window_seconds", "INTEGER NOT NULL", config.DEFAULT_ANTI_SPAM_WINDOW_SECONDS),
@@ -336,7 +346,7 @@ def create_custom_embed(
         """
         INSERT INTO custom_embeds (
             guild_id, name, channel_id, description, image_url, color, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             _normalize_guild_id(guild_id),
@@ -404,6 +414,7 @@ def _build_default_config(guild_id: int) -> GuildConfig:
         booster_channel_id=config.DEFAULT_BOOSTER_CHANNEL_ID,
         influencer_channel_id=config.DEFAULT_INFLUENCER_CHANNEL_ID,
         notifications_channel_id=config.DEFAULT_NOTIFICATIONS_CHANNEL_ID,
+        notifications_role_id=config.DEFAULT_NOTIFICATIONS_ROLE_ID,
         rules_embed_text=str(config.DEFAULT_RULES_EMBED_TEXT or "").strip(),
         rules_embed_image_url=str(config.DEFAULT_RULES_EMBED_IMAGE_URL or "").strip(),
         booster_embed_text=str(config.DEFAULT_BOOSTER_EMBED_TEXT or "").strip(),
@@ -455,6 +466,10 @@ def _build_default_config(guild_id: int) -> GuildConfig:
         member_topic_digit_emoji_ids=_normalize_digit_emoji_ids(
             config.DEFAULT_MEMBER_TOPIC_DIGIT_EMOJI_IDS
         ),
+        support_form_channel_id=_coerce_int(config.DEFAULT_SUPPORT_FORM_CHANNEL_ID, 0),
+        support_ticket_channel_id=_coerce_int(config.DEFAULT_SUPPORT_TICKET_CHANNEL_ID, 0),
+        support_staff_role_ids=_normalize_ids(config.DEFAULT_SUPPORT_STAFF_ROLE_IDS),
+        support_types=_normalize_label_list(config.DEFAULT_SUPPORT_TYPES),
         anti_spam_enabled=_coerce_bool(config.DEFAULT_ANTI_SPAM_ENABLED, True),
         anti_spam_message_limit=config.DEFAULT_ANTI_SPAM_MESSAGE_LIMIT,
         anti_spam_window_seconds=config.DEFAULT_ANTI_SPAM_WINDOW_SECONDS,
@@ -540,6 +555,7 @@ def _row_to_config(row) -> GuildConfig:
         booster_channel_id,
         influencer_channel_id,
         notifications_channel_id,
+        notifications_role_id,
         rules_embed_text,
         rules_embed_image_url,
         booster_embed_text,
@@ -583,6 +599,10 @@ def _row_to_config(row) -> GuildConfig:
         member_topic_cooldown_seconds,
         member_topic_use_emoji,
         member_topic_digit_emoji_ids,
+        support_form_channel_id,
+        support_ticket_channel_id,
+        support_staff_role_ids,
+        support_types,
         anti_spam_enabled,
         anti_spam_message_limit,
         anti_spam_window_seconds,
@@ -635,6 +655,7 @@ def _row_to_config(row) -> GuildConfig:
         booster_channel_id=_coerce_int(booster_channel_id, 0),
         influencer_channel_id=_coerce_int(influencer_channel_id, 0),
         notifications_channel_id=_coerce_int(notifications_channel_id, 0),
+        notifications_role_id=_coerce_int(notifications_role_id, 0),
         rules_embed_text=str(rules_embed_text or "").strip(),
         rules_embed_image_url=str(rules_embed_image_url or "").strip(),
         booster_embed_text=str(booster_embed_text or "").strip(),
@@ -689,6 +710,14 @@ def _row_to_config(row) -> GuildConfig:
         member_topic_use_emoji=_coerce_bool(member_topic_use_emoji, True),
         member_topic_digit_emoji_ids=_normalize_digit_emoji_ids(
             _deserialize_json_dict(member_topic_digit_emoji_ids, {})
+        ),
+        support_form_channel_id=_coerce_int(support_form_channel_id, 0),
+        support_ticket_channel_id=_coerce_int(support_ticket_channel_id, 0),
+        support_staff_role_ids=_normalize_ids(
+            _deserialize_json_list(support_staff_role_ids, config.DEFAULT_SUPPORT_STAFF_ROLE_IDS)
+        ),
+        support_types=_normalize_label_list(
+            _deserialize_json_list(support_types, config.DEFAULT_SUPPORT_TYPES)
         ),
         anti_spam_enabled=_coerce_bool(anti_spam_enabled, True),
         anti_spam_message_limit=_coerce_int(anti_spam_message_limit, 6),
@@ -788,6 +817,7 @@ def _insert_config(config_obj: GuildConfig) -> None:
             booster_channel_id,
             influencer_channel_id,
             notifications_channel_id,
+            notifications_role_id,
             rules_embed_text,
             rules_embed_image_url,
             booster_embed_text,
@@ -831,6 +861,10 @@ def _insert_config(config_obj: GuildConfig) -> None:
             member_topic_cooldown_seconds,
             member_topic_use_emoji,
             member_topic_digit_emoji_ids,
+            support_form_channel_id,
+            support_ticket_channel_id,
+            support_staff_role_ids,
+            support_types,
             anti_spam_enabled,
             anti_spam_message_limit,
             anti_spam_window_seconds,
@@ -871,7 +905,7 @@ def _insert_config(config_obj: GuildConfig) -> None:
             voice_chat_cleanup_time,
             slash_enabled_commands,
             command_role_ids
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             int(config_obj.guild_id),
@@ -884,6 +918,7 @@ def _insert_config(config_obj: GuildConfig) -> None:
             int(config_obj.booster_channel_id),
             int(config_obj.influencer_channel_id),
             int(config_obj.notifications_channel_id),
+            int(config_obj.notifications_role_id),
             str(config_obj.rules_embed_text or ""),
             str(config_obj.rules_embed_image_url or ""),
             str(config_obj.booster_embed_text or ""),
@@ -927,6 +962,10 @@ def _insert_config(config_obj: GuildConfig) -> None:
             int(config_obj.member_topic_cooldown_seconds),
             1 if config_obj.member_topic_use_emoji else 0,
             json.dumps(config_obj.member_topic_digit_emoji_ids),
+            int(config_obj.support_form_channel_id),
+            int(config_obj.support_ticket_channel_id),
+            json.dumps(config_obj.support_staff_role_ids),
+            json.dumps(config_obj.support_types),
             1 if config_obj.anti_spam_enabled else 0,
             int(config_obj.anti_spam_message_limit),
             int(config_obj.anti_spam_window_seconds),
@@ -985,6 +1024,7 @@ def _fetch_config(guild_id: int) -> GuildConfig | None:
             booster_channel_id,
             influencer_channel_id,
             notifications_channel_id,
+            notifications_role_id,
             rules_embed_text,
             rules_embed_image_url,
             booster_embed_text,
@@ -1028,6 +1068,10 @@ def _fetch_config(guild_id: int) -> GuildConfig | None:
             member_topic_cooldown_seconds,
             member_topic_use_emoji,
             member_topic_digit_emoji_ids,
+            support_form_channel_id,
+            support_ticket_channel_id,
+            support_staff_role_ids,
+            support_types,
             anti_spam_enabled,
             anti_spam_message_limit,
             anti_spam_window_seconds,
@@ -1114,6 +1158,10 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
         0,
         _coerce_int(config_obj.notifications_channel_id, 0),
     )
+    config_obj.notifications_role_id = max(
+        0,
+        _coerce_int(config_obj.notifications_role_id, 0),
+    )
     config_obj.rules_embed_text = str(config_obj.rules_embed_text or "").strip()
     config_obj.rules_embed_image_url = str(config_obj.rules_embed_image_url or "").strip()
     config_obj.booster_embed_text = str(config_obj.booster_embed_text or "").strip()
@@ -1185,6 +1233,16 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
     config_obj.member_topic_digit_emoji_ids = _normalize_digit_emoji_ids(
         config_obj.member_topic_digit_emoji_ids
     )
+    config_obj.support_form_channel_id = max(
+        0, _coerce_int(config_obj.support_form_channel_id, 0)
+    )
+    config_obj.support_ticket_channel_id = max(
+        0, _coerce_int(config_obj.support_ticket_channel_id, 0)
+    )
+    config_obj.support_staff_role_ids = _normalize_ids(
+        config_obj.support_staff_role_ids
+    )
+    config_obj.support_types = _normalize_label_list(config_obj.support_types)
     config_obj.anti_spam_enabled = _coerce_bool(config_obj.anti_spam_enabled, True)
     config_obj.anti_spam_message_limit = _clamp_int(config_obj.anti_spam_message_limit, 2, 50)
     config_obj.anti_spam_window_seconds = _clamp_int(config_obj.anti_spam_window_seconds, 2, 120)
@@ -1280,6 +1338,7 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             booster_channel_id = ?,
             influencer_channel_id = ?,
             notifications_channel_id = ?,
+            notifications_role_id = ?,
             rules_embed_text = ?,
             rules_embed_image_url = ?,
             booster_embed_text = ?,
@@ -1323,6 +1382,10 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             member_topic_cooldown_seconds = ?,
             member_topic_use_emoji = ?,
             member_topic_digit_emoji_ids = ?,
+            support_form_channel_id = ?,
+            support_ticket_channel_id = ?,
+            support_staff_role_ids = ?,
+            support_types = ?,
             anti_spam_enabled = ?,
             anti_spam_message_limit = ?,
             anti_spam_window_seconds = ?,
@@ -1375,6 +1438,7 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             int(config_obj.booster_channel_id),
             int(config_obj.influencer_channel_id),
             int(config_obj.notifications_channel_id),
+            int(config_obj.notifications_role_id),
             str(config_obj.rules_embed_text or ""),
             str(config_obj.rules_embed_image_url or ""),
             str(config_obj.booster_embed_text or ""),
@@ -1418,6 +1482,10 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             int(config_obj.member_topic_cooldown_seconds),
             1 if config_obj.member_topic_use_emoji else 0,
             json.dumps(config_obj.member_topic_digit_emoji_ids),
+            int(config_obj.support_form_channel_id),
+            int(config_obj.support_ticket_channel_id),
+            json.dumps(config_obj.support_staff_role_ids),
+            json.dumps(config_obj.support_types),
             1 if config_obj.anti_spam_enabled else 0,
             int(config_obj.anti_spam_message_limit),
             int(config_obj.anti_spam_window_seconds),

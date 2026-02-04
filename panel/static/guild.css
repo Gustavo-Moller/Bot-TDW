@@ -186,6 +186,62 @@
   font-size: 12px;
 }
 
+.support-card {
+  display: grid;
+  gap: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(14, 12, 10, 0.55);
+}
+
+.support-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.support-header h4 {
+  margin: 0 0 4px;
+}
+
+.support-types-block {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.support-types-block textarea {
+  min-height: 120px;
+  border-radius: 12px;
+}
+
+.support-types-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.support-types-examples .chip {
+  font-size: 12px;
+  color: var(--muted);
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  padding: 4px 10px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.support-roles-panel .admin-card {
+  background: rgba(12, 10, 8, 0.5);
+  border-radius: 16px;
+}
+
+.support-roles-panel .role-search-row {
+  margin-bottom: 8px;
+}
+
 .member-topic-map .digit-emoji-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));

@@ -158,3 +158,24 @@ def _normalize_role_delete_action(value, default: str = "remove_roles") -> str:
     if action in allowed:
         return action
     return default
+
+
+def _normalize_label_list(values) -> list[str]:
+    if values is None:
+        return []
+    if isinstance(values, str):
+        raw_items = [line.strip() for line in values.replace("\r", "").split("\n")]
+    elif isinstance(values, (list, tuple, set)):
+        raw_items = [str(item).strip() for item in values]
+    else:
+        raw_items = [str(values).strip()]
+    normalized = []
+    seen = set()
+    for item in raw_items:
+        if not item:
+            continue
+        if item in seen:
+            continue
+        seen.add(item)
+        normalized.append(item)
+    return normalized

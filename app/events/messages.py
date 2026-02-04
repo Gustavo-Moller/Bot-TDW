@@ -351,7 +351,10 @@ class NotificationsRoleView(discord.ui.View):
                 ephemeral=True,
             )
             return
-        role_id = int(getattr(config, "NOTIFICATIONS_ROLE_ID", 0) or 0)
+        guild_config = await get_guild_config(interaction.guild.id)
+        role_id = int(getattr(guild_config, "notifications_role_id", 0) or 0)
+        if not role_id:
+            role_id = int(getattr(config, "NOTIFICATIONS_ROLE_ID", 0) or 0)
         if not role_id:
             await interaction.response.send_message(
                 "Cargo de notificacoes nao configurado.",
@@ -389,10 +392,12 @@ class NotificationsRoleView(discord.ui.View):
         try:
             if role in interaction.user.roles:
                 await interaction.user.remove_roles(role, reason="Opt-out notificacoes")
-                message = "Notificacoes desativadas."
+                description = f"Cargo {role.mention} removido!"
+                color = discord.Color.red()
             else:
                 await interaction.user.add_roles(role, reason="Opt-in notificacoes")
-                message = "Notificacoes ativadas."
+                description = f"Cargo {role.mention} adicionado!"
+                color = discord.Color.green()
         except discord.Forbidden:
             await interaction.response.send_message(
                 "Sem permissao para alterar seu cargo.",
@@ -405,7 +410,16 @@ class NotificationsRoleView(discord.ui.View):
                 ephemeral=True,
             )
             return
-        await interaction.response.send_message(message, ephemeral=True)
+        embed = discord.Embed(
+            title="Notificações",
+            description=description,
+            color=color,
+        )
+        await interaction.response.send_message(
+            embed=embed,
+            ephemeral=True,
+            allowed_mentions=discord.AllowedMentions(roles=True),
+        )
 
 
 def register_insta_view() -> None:

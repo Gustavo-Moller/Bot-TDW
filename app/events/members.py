@@ -37,6 +37,11 @@ def _excluded_role_ids(guild_config) -> set[int]:
         default_muted = int(getattr(config, "DEFAULT_MUTED_ROLE_ID", 0) or 0)
         if default_muted:
             role_ids.add(default_muted)
+    notifications_role_id = int(getattr(guild_config, "notifications_role_id", 0) or 0)
+    if not notifications_role_id:
+        notifications_role_id = int(getattr(config, "NOTIFICATIONS_ROLE_ID", 0) or 0)
+    if notifications_role_id:
+        role_ids.add(notifications_role_id)
     return {rid for rid in role_ids if rid}
 
 

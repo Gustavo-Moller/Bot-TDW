@@ -176,6 +176,9 @@ async def on_ready():
 
     register_insta_view()
     register_notifications_view()
+    from app.commands.support_tickets import register_support_view
+
+    register_support_view()
     await warm_invites_cache(bot.guilds)
     if not _synced:
         from app.events.command_access import apply_command_visibility

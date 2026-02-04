@@ -6,3 +6,4 @@ from . import call_time  # noqa: F401
 from . import help  # noqa: F401
 from . import profile  # noqa: F401
 from . import xp  # noqa: F401
+from . import support_tickets  # noqa: F401

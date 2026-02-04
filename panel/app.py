@@ -813,6 +813,42 @@ async def _send_notifications_embed(
         failure_prefix="Falha ao enviar notificacoes",
     )
 
+
+async def _send_support_form_message(
+    guild: discord.Guild, channel_id: int, guild_config=None
+) -> str | None:
+    from app.commands.support_tickets import SupportTicketView
+
+    if guild_config is None:
+        guild_config = await get_guild_config(guild.id)
+    support_types = list(getattr(guild_config, "support_types", []) or [])
+    view = SupportTicketView(support_types=support_types)
+    embed = discord.Embed(
+        title="Suporte",
+        description=(
+            "Alguém no servidor está te incomodando?\n"
+            "Utilize esse sistema para reportar um membro ou pedir suporte.\n\n"
+            "**Como usar:**\n"
+            "01 Escolha uma das opções abaixo;\n"
+            "02 Preencha o formulário;\n"
+            "03 Aguarde nosso atendimento.\n\n"
+            "Horário de atendimento garantido: 13:00 até as 23:00."
+        ),
+        color=discord.Color.purple(),
+    )
+    return await _send_embed_to_channel(
+        guild=guild,
+        channel_id=channel_id,
+        embed=embed,
+        image_path="",
+        image_url="",
+        view=view,
+        missing_channel_message="Canal do suporte nao definido.",
+        invalid_channel_message="Canal do suporte invalido.",
+        forbidden_message="Sem permissao para enviar mensagens no canal do suporte.",
+        failure_prefix="Falha ao enviar suporte",
+    )
+
 def _parse_channel_field(guild, form, name: str, errors: list[str]):
     value, err = parse_channel_id(guild, form.get(name), name)
     if err:
@@ -1534,6 +1570,8 @@ async def guild_config_update(request: Request, guild_id: int):
             "booster_channel_id",
             "influencer_channel_id",
             "notifications_channel_id",
+            "support_form_channel_id",
+            "support_ticket_channel_id",
             "insta_boys_channel_id",
             "insta_girls_channel_id",
             "member_topic_channel_id",
@@ -1546,6 +1584,7 @@ async def guild_config_update(request: Request, guild_id: int):
         [
             "castigo_role_id",
             "muted_role_id",
+            "notifications_role_id",
         ],
         errors,
     )
@@ -1683,12 +1722,16 @@ async def guild_config_update(request: Request, guild_id: int):
 
     admin_user_ids = []
     admin_role_ids = parse_valid_role_ids(guild, form.getlist("admin_role_ids"))
+    support_staff_role_ids = parse_valid_role_ids(
+        guild, form.getlist("support_staff_role_ids")
+    )
 
     enabled_modules = parse_enabled_modules(form.getlist("enabled_modules"), ALLOWED_MODULES)
 
     welcome_message_text = _safe_text(form.get("welcome_message_text"), 800, "")
     welcome_message_prefix = _safe_text(form.get("welcome_message_prefix"), 64, "")
     member_topic_template = _safe_text(form.get("member_topic_template"), 200, "")
+    support_types = _normalize_list_text(form.get("support_types") or "")
     rules_embed_text = _safe_text(form.get("rules_embed_text"), 4000, "")
     rules_embed_image_url = _safe_text(form.get("rules_embed_image_url"), 500, "")
     booster_embed_text = _safe_text(form.get("booster_embed_text"), 4000, "")
@@ -1735,6 +1778,8 @@ async def guild_config_update(request: Request, guild_id: int):
         "member_topic_template": member_topic_template,
         "member_topic_use_emoji": member_topic_use_emoji,
         "member_topic_digit_emoji_ids": member_topic_digit_emoji_ids,
+        "support_staff_role_ids": support_staff_role_ids,
+        "support_types": support_types,
         "anti_spam_enabled": anti_spam_enabled,
         "anti_spam_delete_messages": anti_spam_delete_messages,
         "anti_spam_log": anti_spam_log,
@@ -1814,6 +1859,14 @@ async def guild_config_update(request: Request, guild_id: int):
     if form.get("send_notifications"):
         notifications_channel_id = int(form_data.get("notifications_channel_id") or 0)
         err = await _send_notifications_embed(guild, notifications_channel_id, config_obj)
+        if err:
+            if wants_json:
+                return JSONResponse({"ok": False, "error": err}, status_code=400)
+            return _render_guild_error(request, err)
+
+    if form.get("send_support_form"):
+        support_form_channel_id = int(form_data.get("support_form_channel_id") or 0)
+        err = await _send_support_form_message(guild, support_form_channel_id, config_obj)
         if err:
             if wants_json:
                 return JSONResponse({"ok": False, "error": err}, status_code=400)

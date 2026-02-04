@@ -15,6 +15,7 @@ class GuildConfig:
     booster_channel_id: int = 0
     influencer_channel_id: int = 0
     notifications_channel_id: int = 0
+    notifications_role_id: int = 0
     rules_embed_text: str = ""
     rules_embed_image_url: str = ""
     booster_embed_text: str = ""
@@ -58,6 +59,10 @@ class GuildConfig:
     member_topic_cooldown_seconds: int = 180
     member_topic_use_emoji: bool = True
     member_topic_digit_emoji_ids: dict[str, str] = field(default_factory=dict)
+    support_form_channel_id: int = 0
+    support_ticket_channel_id: int = 0
+    support_staff_role_ids: list[int] = field(default_factory=list)
+    support_types: list[str] = field(default_factory=list)
     anti_spam_enabled: bool = True
     anti_spam_message_limit: int = 6
     anti_spam_window_seconds: int = 10
