@@ -43,6 +43,7 @@
 }
 
 .panel-link {
+  display: block;
   text-align: left;
   padding: 10px 12px;
   border-radius: 12px;
@@ -52,6 +53,7 @@
   cursor: pointer;
   font: inherit;
   transition: all 0.2s ease;
+  text-decoration: none;
 }
 
 .panel-link:hover,
@@ -76,6 +78,10 @@
   display: none;
   height: 100%;
   margin-top: 0;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 .section-block.is-hidden {
@@ -240,6 +246,50 @@
 
 .support-roles-panel .role-search-row {
   margin-bottom: 8px;
+}
+
+.vip-card {
+  display: grid;
+  gap: 12px;
+}
+
+.vip-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.vip-settings-card {
+  display: grid;
+  gap: 12px;
+}
+
+.vip-settings-list {
+  display: grid;
+  gap: 12px;
+}
+
+.vip-setting-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 180px) minmax(200px, 1fr) minmax(140px, 180px) auto;
+  gap: 12px;
+  align-items: end;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.vip-setting-title {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+@media (max-width: 980px) {
+  .vip-setting-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 .member-topic-map .digit-emoji-grid {

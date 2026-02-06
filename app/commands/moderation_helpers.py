@@ -1,3 +1,12 @@
+"""
+Moderation Helpers
+
+Utilities for moderation commands (ban, kick, mute, etc).
+Includes permission validation, role management, and embed builders.
+"""
+
+from typing import Optional, Tuple, List
+
 import discord
 from discord import app_commands
 
@@ -12,12 +21,19 @@ from app.utils import (
     hierarchy_blocked,
     mark_skip_command_log,
 )
+from db.models import GuildConfig
 
 CASTIGO_ROLE_FALLBACK = "Castigo"
 MUTED_ROLE_FALLBACK = "mutadokkkj"
 
 
 async def send_ephemeral(interaction: discord.Interaction, content: str) -> None:
+    """Send ephemeral error message, skipping command logging.
+    
+    Args:
+        interaction: Discord interaction.
+        content: Message text.
+    """
     mark_skip_command_log(interaction)
     if interaction.response.is_done():
         await interaction.followup.send(content, ephemeral=True)
@@ -26,6 +42,12 @@ async def send_ephemeral(interaction: discord.Interaction, content: str) -> None
 
 
 async def send_ephemeral_embed(interaction: discord.Interaction, embed: discord.Embed) -> None:
+    """Send ephemeral embed message.
+    
+    Args:
+        interaction: Discord interaction.
+        embed: Discord embed object.
+    """
     if interaction.response.is_done():
         await interaction.followup.send(embed=embed, ephemeral=True)
     else:

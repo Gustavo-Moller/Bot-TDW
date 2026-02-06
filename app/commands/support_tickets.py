@@ -42,11 +42,29 @@ def _build_support_embed() -> discord.Embed:
     )
 
 
-def _safe_thread_name(prefix: str, name: str) -> str:
-    base = f"{prefix}-{name}".lower()
+def _safe_thread_name(prefix: str, name: str, owner_id: int | None = None) -> str:
+    if owner_id:
+        base = f"{prefix}-u{int(owner_id)}-{name}".lower()
+    else:
+        base = f"{prefix}-{name}".lower()
     raw = "".join(ch for ch in base if ch.isalnum() or ch in {"-", "_"})
     raw = raw.strip("-_") or "ticket"
     return raw[:90]
+
+
+def _parse_thread_owner(name: str) -> tuple[int | None, str]:
+    parts = [part for part in str(name or "").split("-") if part]
+    owner_id = None
+    label_parts = []
+    for part in parts:
+        if part == "assumido":
+            continue
+        if part.startswith("u") and part[1:].isdigit() and owner_id is None:
+            owner_id = int(part[1:])
+            continue
+        label_parts.append(part)
+    label = "-".join(label_parts).strip() or "ticket"
+    return owner_id, label
 
 
 def _is_support_staff(member: discord.Member, guild_config) -> bool:
@@ -72,19 +90,23 @@ class SupportTicketModal(discord.ui.Modal):
     def __init__(self, support_type: str):
         super().__init__(title=f"Novo ticket: {support_type}")
         self.support_type = support_type
-        self.type_field = discord.ui.TextInput(
-            label="Tipo",
-            default=support_type,
-            required=True,
-            max_length=100,
-        )
+        self.type_field = None
+        self.target_field = None
+        if support_type.strip().lower() in {"denúncias", "denuncias", "reportar staff"}:
+            self.target_field = discord.ui.TextInput(
+                label="Usuário denunciado (ID ou @)",
+                placeholder="Ex: 1234567890 ou @usuario",
+                required=False,
+                max_length=100,
+            )
         self.description_field = discord.ui.TextInput(
             label="Descrição do problema",
             style=discord.TextStyle.paragraph,
             required=True,
             max_length=1500,
         )
-        self.add_item(self.type_field)
+        if self.target_field:
+            self.add_item(self.target_field)
         self.add_item(self.description_field)
 
     async def on_submit(self, interaction: discord.Interaction):
@@ -127,6 +149,7 @@ class SupportTicketModal(discord.ui.Modal):
         thread_name = _safe_thread_name(
             self.support_type,
             interaction.user.display_name,
+            owner_id=interaction.user.id,
         )
         thread = await channel.create_thread(
             name=thread_name,
@@ -138,16 +161,22 @@ class SupportTicketModal(discord.ui.Modal):
         await thread.add_user(interaction.user)
         embed = discord.Embed(
             title="Ticket de suporte",
-            color=discord.Color.purple(),
+            color=discord.Color.gold(),
             timestamp=discord.utils.utcnow(),
         )
         embed.set_thumbnail(url=interaction.user.display_avatar.url)
         embed.add_field(
             name="Membro",
-            value=f"{interaction.user.mention} • {user_tag(interaction.user)}",
+            value=f"{interaction.user.mention}",
             inline=True,
         )
-        embed.add_field(name="Tipo", value=str(self.type_field.value), inline=True)
+        embed.add_field(name="Tipo", value=str(self.support_type), inline=True)
+        if self.target_field:
+            embed.add_field(
+                name="Denunciado",
+                value=str(self.target_field.value),
+                inline=True,
+            )
         embed.add_field(name="Descrição", value=str(self.description_field.value), inline=False)
         view = SupportTicketActions()
         staff_mentions = _build_staff_mentions(interaction.guild, guild_config)
@@ -200,8 +229,9 @@ class SupportTicketActions(discord.ui.View):
         thread = interaction.channel
         if isinstance(thread, discord.Thread):
             try:
+                owner_id, label = _parse_thread_owner(thread.name)
                 await thread.edit(
-                    name=_safe_thread_name("assumido", thread.name),
+                    name=_safe_thread_name("assumido", label, owner_id=owner_id),
                     reason="Ticket assumido",
                 )
             except discord.HTTPException:
@@ -223,7 +253,7 @@ class SupportTicketActions(discord.ui.View):
         label="Fechar ticket",
         style=discord.ButtonStyle.danger,
         custom_id="support_ticket_close",
-        disabled=True,
+        disabled=False,
     )
     async def close(
         self,
@@ -234,13 +264,30 @@ class SupportTicketActions(discord.ui.View):
             await interaction.response.send_message("Ação inválida.", ephemeral=True)
             return
         guild_config = await get_guild_config(interaction.guild.id)
-        if not _is_support_staff(interaction.user, guild_config):
+        thread = interaction.channel
+        owner_id = None
+        if isinstance(thread, discord.Thread):
+            owner_id, _ = _parse_thread_owner(thread.name)
+        is_staff = _is_support_staff(interaction.user, guild_config)
+        is_owner = owner_id is not None and interaction.user.id == owner_id
+        if isinstance(thread, discord.Thread) and not is_owner:
+            try:
+                members = [m async for m in thread.fetch_members()]
+            except discord.HTTPException:
+                members = []
+            if any(m.id == interaction.user.id for m in members):
+                is_owner = True
+        if not is_staff and not is_owner:
             await interaction.response.send_message(
-                "Apenas staff pode fechar o ticket.",
+                "Apenas staff ou o autor do ticket pode fechar.",
                 ephemeral=True,
             )
             return
-        thread = interaction.channel
+        for item in self.children:
+            if isinstance(item, discord.ui.Button):
+                item.disabled = True
+        if interaction.message:
+            await interaction.message.edit(view=self)
         await interaction.response.send_message("Ticket fechado.", ephemeral=True)
         if isinstance(thread, discord.Thread):
             try:
@@ -248,6 +295,52 @@ class SupportTicketActions(discord.ui.View):
                     "Ticket fechado. Obrigado!",
                     allowed_mentions=discord.AllowedMentions.none(),
                 )
+            except discord.HTTPException:
+                pass
+            try:
+                log_channel_id = int(
+                    getattr(guild_config, "support_ticket_log_channel_id", 0) or 0
+                )
+                parent = (
+                    thread.guild.get_channel(log_channel_id)
+                    if log_channel_id
+                    else thread.parent
+                )
+                if isinstance(parent, discord.TextChannel):
+                    owner_id, label = _parse_thread_owner(thread.name)
+                    closed_by = interaction.user
+                    log_embed = discord.Embed(
+                        title="Ticket fechado",
+                        color=discord.Color.gold(),
+                        timestamp=discord.utils.utcnow(),
+                    )
+                    log_embed.add_field(
+                        name="Tópico",
+                        value=thread.mention,
+                        inline=False,
+                    )
+                    if owner_id:
+                        log_embed.add_field(
+                            name="Autor",
+                            value=f"<@{owner_id}>",
+                            inline=True,
+                        )
+                    log_embed.add_field(
+                        name="Fechado por",
+                        value=f"{closed_by.mention}",
+                        inline=True,
+                    )
+                    if label:
+                        log_embed.add_field(name="Tipo", value=label, inline=True)
+                    log_embed.add_field(
+                        name="Link",
+                        value=thread.jump_url,
+                        inline=False,
+                    )
+                    await parent.send(
+                        embed=log_embed,
+                        allowed_mentions=discord.AllowedMentions.none(),
+                    )
             except discord.HTTPException:
                 pass
             try:

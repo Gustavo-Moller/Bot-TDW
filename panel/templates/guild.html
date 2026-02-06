@@ -6,7 +6,7 @@
     <title>Painel - Servidor</title>
     <link rel="stylesheet" href="/static/guild.css?v=2" />
   </head>
-  <body class="page page-guild" {% if guild %}data-guild-id="{{ guild.id }}"{% endif %}>
+  <body class="page page-guild" {% if guild %}data-guild-id="{{ guild.id }}"{% endif %} data-active-section="{{ active_section }}">
     <div class="backdrop"></div>
     <header class="topbar">
       <div class="brand compact">
@@ -33,16 +33,18 @@
         </div>
         {% if guild %}
         <nav class="panel-menu" aria-label="Seções">
-          <button type="button" class="panel-link" data-target="sec-basico">Básico</button>
-          <button type="button" class="panel-link" data-target="sec-canais">Canais</button>
-          <button type="button" class="panel-link" data-target="sec-boas">Boas-vindas</button>
-          <button type="button" class="panel-link" data-target="sec-tempos">Tempos</button>
-          <button type="button" class="panel-link" data-target="sec-admins">Admins</button>
-          <button type="button" class="panel-link" data-target="sec-modulos">Módulos</button>
-          <button type="button" class="panel-link" data-target="sec-slash">Slash</button>
-          <button type="button" class="panel-link" data-target="sec-perms">Permissões</button>
-          <button type="button" class="panel-link" data-target="sec-seguranca">Segurança</button>
-          <button type="button" class="panel-link" data-target="sec-avancado">Avançado</button>
+          <a class="panel-link {% if active_section == 'sec-basico' %}is-active{% endif %}" href="?tab=basico" data-target="sec-basico">Básico</a>
+          <a class="panel-link {% if active_section == 'sec-canais' %}is-active{% endif %}" href="?tab=canais" data-target="sec-canais">Canais</a>
+          <a class="panel-link {% if active_section == 'sec-embeds' %}is-active{% endif %}" href="?tab=embeds" data-target="sec-embeds">Embeds</a>
+          <a class="panel-link {% if active_section == 'sec-boas' %}is-active{% endif %}" href="?tab=boas-vindas" data-target="sec-boas">Boas-vindas</a>
+          <a class="panel-link {% if active_section == 'sec-tempos' %}is-active{% endif %}" href="?tab=tempos" data-target="sec-tempos">Tempos</a>
+          <a class="panel-link {% if active_section == 'sec-admins' %}is-active{% endif %}" href="?tab=admins" data-target="sec-admins">Admins</a>
+          <a class="panel-link {% if active_section == 'sec-modulos' %}is-active{% endif %}" href="?tab=modulos" data-target="sec-modulos">Módulos</a>
+          <a class="panel-link {% if active_section == 'sec-slash' %}is-active{% endif %}" href="?tab=slash" data-target="sec-slash">Slash</a>
+          <a class="panel-link {% if active_section == 'sec-perms' %}is-active{% endif %}" href="?tab=permissoes" data-target="sec-perms">Permissões</a>
+          <a class="panel-link {% if active_section == 'sec-vip' %}is-active{% endif %}" href="?tab=vip" data-target="sec-vip">VIP</a>
+          <a class="panel-link {% if active_section == 'sec-seguranca' %}is-active{% endif %}" href="?tab=seguranca" data-target="sec-seguranca">Segurança</a>
+          <a class="panel-link {% if active_section == 'sec-avancado' %}is-active{% endif %}" href="?tab=avancado" data-target="sec-avancado">Avançado</a>
         </nav>
         {% else %}
         <div class="muted">Selecione um servidor.</div>
@@ -83,7 +85,8 @@
 
         <form method="post" class="form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
-          <div class="form-section section-block" id="sec-basico" data-section="sec-basico">
+          <input type="hidden" name="active_section" value="{{ active_section }}" />
+          <div class="form-section section-block{% if active_section == 'sec-basico' %} is-active{% endif %}" id="sec-basico" data-section="sec-basico" style="display: {% if active_section == 'sec-basico' %}block{% else %}none{% endif %};"{% if active_section != 'sec-basico' %} hidden{% endif %}>
             <h3>Básico</h3>
             <div class="grid-2">
               <label>
@@ -110,7 +113,7 @@
               </label>
             </div>
           </div>
-          <div class="form-section section-block" id="sec-canais" data-section="sec-canais">
+          <div class="form-section section-block{% if active_section == 'sec-canais' %} is-active{% endif %}" id="sec-canais" data-section="sec-canais" style="display: {% if active_section == 'sec-canais' %}block{% else %}none{% endif %};"{% if active_section != 'sec-canais' %} hidden{% endif %}>
             <h3>Canais</h3>
             <div class="channel-layout">
               <div class="channel-card">
@@ -191,316 +194,9 @@
                       {% endfor %}
                     </select>
                   </label>
-                  <label>
-                    <span class="label-row">
-                      Canal formulário suporte
-                      <span
-                        class="help"
-                        title="Canal onde a mensagem de suporte será enviada."
-                        >?</span
-                      >
-                    </span>
-                    <select name="support_form_channel_id">
-                      <option
-                        value="0"
-                        {% if current.support_form_channel_id == 0 %}selected{% endif %}
-                      >
-                        Não definido
-                      </option>
-                      {% for channel in channels %}
-                      <option
-                        value="{{ channel.id }}"
-                        {% if current.support_form_channel_id == channel.id %}selected{% endif %}
-                      >
-                        # {{ channel.name | replace('|', ' | ') }}
-                      </option>
-                      {% endfor %}
-                    </select>
-                  </label>
-                  <label>
-                    <span class="label-row">
-                      Canal tickets suporte (tópico)
-                      <span
-                        class="help"
-                        title="Canal onde os tópicos de suporte serão criados."
-                        >?</span
-                      >
-                    </span>
-                    <select name="support_ticket_channel_id">
-                      <option
-                        value="0"
-                        {% if current.support_ticket_channel_id == 0 %}selected{% endif %}
-                      >
-                        Não definido
-                      </option>
-                      {% for channel in channels %}
-                      <option
-                        value="{{ channel.id }}"
-                        {% if current.support_ticket_channel_id == channel.id %}selected{% endif %}
-                      >
-                        # {{ channel.name | replace('|', ' | ') }}
-                      </option>
-                      {% endfor %}
-                    </select>
-                  </label>
-                </div>
-              </div>
-
-              <div class="channel-card">
-                <h4>Embeds automáticas</h4>
-                <input
-                  type="hidden"
-                  name="rules_embed_text"
-                  value="{{ embed_values.rules_text or embed_defaults.rules_text }}"
-                />
-                <input
-                  type="hidden"
-                  name="rules_embed_image_url"
-                  value="{{ embed_values.rules_image_url }}"
-                />
-                <input
-                  type="hidden"
-                  name="booster_embed_text"
-                  value="{{ embed_values.booster_text or embed_defaults.booster_text }}"
-                />
-                <input
-                  type="hidden"
-                  name="booster_embed_image_url"
-                  value="{{ embed_values.booster_image_url }}"
-                />
-                <input
-                  type="hidden"
-                  name="influencer_embed_text"
-                  value="{{ embed_values.influencer_text or embed_defaults.influencer_text }}"
-                />
-                <input
-                  type="hidden"
-                  name="influencer_embed_image_url"
-                  value="{{ embed_values.influencer_image_url }}"
-                />
-                <input
-                  type="hidden"
-                  name="notifications_embed_text"
-                  value="{{ embed_values.notifications_text or embed_defaults.notifications_text }}"
-                />
-                <input
-                  type="hidden"
-                  name="notifications_embed_image_url"
-                  value="{{ embed_values.notifications_image_url }}"
-                />
-                <div class="grid-2">
-                  <label>
-                    <span class="label-row">
-                      Canal de regras
-                      <span
-                        class="help"
-                        title="Canal onde a embed de regras será enviada."
-                        >?</span
-                      >
-                    </span>
-                    <select name="rules_channel_id">
-                      <option
-                        value="0"
-                        {% if current.rules_channel_id == 0 %}selected{% endif %}
-                      >
-                        Não definido
-                      </option>
-                      {% for channel in channels %}
-                      <option
-                        value="{{ channel.id }}"
-                        {% if current.rules_channel_id == channel.id %}selected{% endif %}
-                      >
-                        # {{ channel.name | replace('|', ' | ') }}
-                      </option>
-                      {% endfor %}
-                    </select>
-                  </label>
-                  <label>
-                    <span class="label-row">
-                      Canal de booster
-                      <span
-                        class="help"
-                        title="Canal onde a embed de booster será enviada."
-                        >?</span
-                      >
-                    </span>
-                    <select name="booster_channel_id">
-                      <option
-                        value="0"
-                        {% if current.booster_channel_id == 0 %}selected{% endif %}
-                      >
-                        Não definido
-                      </option>
-                      {% for channel in channels %}
-                      <option
-                        value="{{ channel.id }}"
-                        {% if current.booster_channel_id == channel.id %}selected{% endif %}
-                      >
-                        # {{ channel.name | replace('|', ' | ') }}
-                      </option>
-                      {% endfor %}
-                    </select>
-                  </label>
-                  <label>
-                    <span class="label-row">
-                      Canal de influencer
-                      <span
-                        class="help"
-                        title="Canal onde a embed de influencer será enviada."
-                        >?</span
-                      >
-                    </span>
-                    <select name="influencer_channel_id">
-                      <option
-                        value="0"
-                        {% if current.influencer_channel_id == 0 %}selected{% endif %}
-                      >
-                        Não definido
-                      </option>
-                      {% for channel in channels %}
-                      <option
-                        value="{{ channel.id }}"
-                        {% if current.influencer_channel_id == channel.id %}selected{% endif %}
-                      >
-                        # {{ channel.name | replace('|', ' | ') }}
-                      </option>
-                      {% endfor %}
-                    </select>
-                  </label>
-                  <label>
-                    <span class="label-row">
-                      Canal de notificações
-                      <span
-                        class="help"
-                        title="Canal onde a embed de notificações será enviada."
-                        >?</span
-                      >
-                    </span>
-                    <select name="notifications_channel_id">
-                      <option
-                        value="0"
-                        {% if current.notifications_channel_id == 0 %}selected{% endif %}
-                      >
-                        Não definido
-                      </option>
-                      {% for channel in channels %}
-                      <option
-                        value="{{ channel.id }}"
-                        {% if current.notifications_channel_id == channel.id %}selected{% endif %}
-                      >
-                        # {{ channel.name | replace('|', ' | ') }}
-                      </option>
-                      {% endfor %}
-                    </select>
-                  </label>
-                                  </div>
-                <div class="channel-actions-grid">
-                  <div class="channel-action-item">
-                    <button type="submit" name="send_rules" value="1" class="btn ghost">
-                      Enviar regras
-                    </button>
-                    <button
-                      type="button"
-                      class="btn ghost embed-edit-btn"
-                      data-embed-edit="rules"
-                      data-embed-title="Regras"
-                    >
-                      Editar texto/imagem
-                    </button>
-                    <small>Dispara a embed de regras no canal selecionado.</small>
-                  </div>
-                  <div class="channel-action-item">
-                    <button type="submit" name="send_booster" value="1" class="btn ghost">
-                      Enviar booster
-                    </button>
-                    <button
-                      type="button"
-                      class="btn ghost embed-edit-btn"
-                      data-embed-edit="booster"
-                      data-embed-title="Booster"
-                    >
-                      Editar texto/imagem
-                    </button>
-                    <small>Dispara a embed de booster no canal selecionado.</small>
-                  </div>
-                  <div class="channel-action-item">
-                    <button type="submit" name="send_influencer" value="1" class="btn ghost">
-                      Enviar influencer
-                    </button>
-                    <button
-                      type="button"
-                      class="btn ghost embed-edit-btn"
-                      data-embed-edit="influencer"
-                      data-embed-title="Influencer"
-                    >
-                      Editar texto/imagem
-                    </button>
-                    <small>Dispara a embed de influencer no canal selecionado.</small>
-                  </div>
-                  <div class="channel-action-item">
-                    <button type="submit" name="send_notifications" value="1" class="btn ghost">
-                      Enviar notificações
-                    </button>
-                    <button
-                      type="button"
-                      class="btn ghost embed-edit-btn"
-                      data-embed-edit="notifications"
-                      data-embed-title="Notificacoes"
-                    >
-                      Editar texto/imagem
-                    </button>
-                    <small>Dispara a embed de notificações no canal selecionado.</small>
-                  </div>
-                </div>
-              </div>
-
-              <div class="channel-card">
-                <h4>Suporte</h4>
-                <div class="channel-actions-grid">
-                  <div class="channel-action-item">
-                    <button type="submit" name="send_support_form" value="1" class="btn ghost">
-                      Enviar formulário suporte
-                    </button>
-                    <small>Envia a mensagem de suporte no canal selecionado.</small>
-                  </div>
-                </div>
-              </div>
-
-              <div class="channel-card">
-                <div class="custom-embed-header">
-                  <h4>Embeds customizadas</h4>
-                  <button type="button" class="btn ghost" id="custom-embed-create">
-                    Criar nova
-                  </button>
-                </div>
-                <div class="custom-embed-list">
-                  {% if custom_embeds and custom_embeds|length %}
-                  {% for emb in custom_embeds %}
-                  <div
-                    class="custom-embed-item"
-                    data-embed-id="{{ emb.id }}"
-                    data-embed-name='{{ emb.name | tojson }}'
-                    data-embed-channel="{{ emb.channel_id }}"
-                    data-embed-text='{{ emb.description | tojson }}'
-                    data-embed-image='{{ emb.image_url | tojson }}'
-                    data-embed-color='{{ emb.color | tojson }}'
-                  >
-                    <div class="custom-embed-info">
-                      <strong>{{ emb.name }}</strong>
-                      <small>
-                        Canal: #{{ channel_map.get(emb.channel_id, emb.channel_id) }}
-                      </small>
-                    </div>
-                    <div class="custom-embed-actions">
-                      <button type="button" class="btn ghost custom-embed-send">Enviar</button>
-                      <button type="button" class="btn ghost custom-embed-edit">Editar</button>
-                      <button type="button" class="btn ghost custom-embed-delete">Excluir</button>
-                    </div>
-                  </div>
-                  {% endfor %}
-                  {% else %}
-                  <div class="muted">Nenhuma embed criada.</div>
-                  {% endif %}
+                  
+                  
+                  
                 </div>
               </div>
 
@@ -558,7 +254,418 @@
             </div>
           </div>
 
-          <div class="form-section section-block" id="sec-boas" data-section="sec-boas">
+                              <div class="form-section section-block{% if active_section == 'sec-embeds' %} is-active{% endif %}" id="sec-embeds" data-section="sec-embeds" style="display: {% if active_section == 'sec-embeds' %}block{% else %}none{% endif %};"{% if active_section != 'sec-embeds' %} hidden{% endif %}>
+            <h3>Embeds</h3>
+            <div class="channel-layout">
+              <div class="channel-card">
+                <h4>Embeds autom?ticas</h4>
+                <input
+                  type="hidden"
+                  name="rules_embed_text"
+                  value="{{ embed_values.rules_text or embed_defaults.rules_text }}"
+                />
+                <input
+                  type="hidden"
+                  name="rules_embed_image_url"
+                  value="{{ embed_values.rules_image_url }}"
+                />
+                <input
+                  type="hidden"
+                  name="booster_embed_text"
+                  value="{{ embed_values.booster_text or embed_defaults.booster_text }}"
+                />
+                <input
+                  type="hidden"
+                  name="booster_embed_image_url"
+                  value="{{ embed_values.booster_image_url }}"
+                />
+                <input
+                  type="hidden"
+                  name="influencer_embed_text"
+                  value="{{ embed_values.influencer_text or embed_defaults.influencer_text }}"
+                />
+                <input
+                  type="hidden"
+                  name="influencer_embed_image_url"
+                  value="{{ embed_values.influencer_image_url }}"
+                />
+                <input
+                  type="hidden"
+                  name="notifications_embed_text"
+                  value="{{ embed_values.notifications_text or embed_defaults.notifications_text }}"
+                />
+                <input
+                  type="hidden"
+                  name="notifications_embed_image_url"
+                  value="{{ embed_values.notifications_image_url }}"
+                />
+                <div class="grid-2">
+                  <label>
+                    <span class="label-row">
+                      Canal de regras
+                      <span class="help" title="Canal onde a embed de regras ser? enviada.">?</span>
+                    </span>
+                    <select name="rules_channel_id">
+                      <option value="0" {% if current.rules_channel_id == 0 %}selected{% endif %}>
+                        N?o definido
+                      </option>
+                      {% for channel in channels %}
+                      <option value="{{ channel.id }}" {% if current.rules_channel_id == channel.id %}selected{% endif %}>
+                        # {{ channel.name | replace('|', ' | ') }}
+                      </option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Canal de booster
+                      <span class="help" title="Canal onde a embed de booster ser? enviada.">?</span>
+                    </span>
+                    <select name="booster_channel_id">
+                      <option value="0" {% if current.booster_channel_id == 0 %}selected{% endif %}>
+                        N?o definido
+                      </option>
+                      {% for channel in channels %}
+                      <option value="{{ channel.id }}" {% if current.booster_channel_id == channel.id %}selected{% endif %}>
+                        # {{ channel.name | replace('|', ' | ') }}
+                      </option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Canal de influencer
+                      <span class="help" title="Canal onde a embed de influencer ser? enviada.">?</span>
+                    </span>
+                    <select name="influencer_channel_id">
+                      <option value="0" {% if current.influencer_channel_id == 0 %}selected{% endif %}>
+                        N?o definido
+                      </option>
+                      {% for channel in channels %}
+                      <option value="{{ channel.id }}" {% if current.influencer_channel_id == channel.id %}selected{% endif %}>
+                        # {{ channel.name | replace('|', ' | ') }}
+                      </option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Canal de notifica??es
+                      <span class="help" title="Canal onde a embed de notifica??es ser? enviada.">?</span>
+                    </span>
+                    <select name="notifications_channel_id">
+                      <option value="0" {% if current.notifications_channel_id == 0 %}selected{% endif %}>
+                        N?o definido
+                      </option>
+                      {% for channel in channels %}
+                      <option value="{{ channel.id }}" {% if current.notifications_channel_id == channel.id %}selected{% endif %}>
+                        # {{ channel.name | replace('|', ' | ') }}
+                      </option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>
+                    <span class="label-row">
+                      Cargo de notifica??es
+                      <span class="help" title="Cargo aplicado ao clicar no bot?o de notifica??es.">?</span>
+                    </span>
+                    <select name="notifications_role_id">
+                      <option value="0" {% if current.notifications_role_id == 0 %}selected{% endif %}>
+                        N?o definido
+                      </option>
+                      {% for role in roles %}
+                      <option value="{{ role.id }}" {% if current.notifications_role_id == role.id %}selected{% endif %}>
+                        {{ role.name }}
+                      </option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                </div>
+                <div class="channel-actions-grid">
+                  <div class="channel-action-item">
+                    <button type="submit" name="send_rules" value="1" class="btn ghost">Enviar regras</button>
+                    <button type="button" class="btn ghost embed-edit-btn" data-embed-edit="rules" data-embed-title="Regras">Editar texto/imagem</button>
+                    <small>Dispara a embed de regras no canal selecionado.</small>
+                  </div>
+                  <div class="channel-action-item">
+                    <button type="submit" name="send_booster" value="1" class="btn ghost">Enviar booster</button>
+                    <button type="button" class="btn ghost embed-edit-btn" data-embed-edit="booster" data-embed-title="Booster">Editar texto/imagem</button>
+                    <small>Dispara a embed de booster no canal selecionado.</small>
+                  </div>
+                  <div class="channel-action-item">
+                    <button type="submit" name="send_influencer" value="1" class="btn ghost">Enviar influencer</button>
+                    <button type="button" class="btn ghost embed-edit-btn" data-embed-edit="influencer" data-embed-title="Influencer">Editar texto/imagem</button>
+                    <small>Dispara a embed de influencer no canal selecionado.</small>
+                  </div>
+                  <div class="channel-action-item">
+                    <button type="submit" name="send_notifications" value="1" class="btn ghost">Enviar notifica??es</button>
+                    <button type="button" class="btn ghost embed-edit-btn" data-embed-edit="notifications" data-embed-title="Notifica??es">Editar texto/imagem</button>
+                    <small>Dispara a embed de notifica??es no canal selecionado.</small>
+                  </div>
+                </div>
+              </div>
+
+              <div class="channel-card">
+                <h4>Suporte</h4>
+                <input type="hidden" name="support_embed_text" value="{{ embed_values.support_text or embed_defaults.support_text }}" />
+                <input type="hidden" name="support_embed_image_url" value="{{ embed_values.support_image_url }}" />
+                <div class="grid-3">
+                  <label>
+                    <span class="label-row">Canal formul?rio suporte <span class="help" title="Canal onde a mensagem de suporte ser? enviada.">?</span></span>
+                    <select name="support_form_channel_id">
+                      <option value="0" {% if current.support_form_channel_id == 0 %}selected{% endif %}>N?o definido</option>
+                      {% for channel in channels %}
+                      <option value="{{ channel.id }}" {% if current.support_form_channel_id == channel.id %}selected{% endif %}># {{ channel.name | replace('|', ' | ') }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>
+                    <span class="label-row">Canal tickets suporte (t?pico) <span class="help" title="Canal onde os t?picos de suporte ser?o criados.">?</span></span>
+                    <select name="support_ticket_channel_id">
+                      <option value="0" {% if current.support_ticket_channel_id == 0 %}selected{% endif %}>N?o definido</option>
+                      {% for channel in channels %}
+                      <option value="{{ channel.id }}" {% if current.support_ticket_channel_id == channel.id %}selected{% endif %}># {{ channel.name | replace('|', ' | ') }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>
+                    <span class="label-row">Canal logs tickets <span class="help" title="Canal onde ser?o enviados logs ao fechar tickets.">?</span></span>
+                    <select name="support_ticket_log_channel_id">
+                      <option value="0" {% if current.support_ticket_log_channel_id == 0 %}selected{% endif %}>N?o definido</option>
+                      {% for channel in channels %}
+                      <option value="{{ channel.id }}" {% if current.support_ticket_log_channel_id == channel.id %}selected{% endif %}># {{ channel.name | replace('|', ' | ') }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                </div>
+                <div class="channel-actions-grid">
+                  <div class="channel-action-item">
+                    <button type="submit" name="send_support_form" value="1" class="btn ghost">Enviar formul?rio suporte</button>
+                    <button type="button" class="btn ghost embed-edit-btn" data-embed-edit="support" data-embed-title="Suporte">Editar texto/imagem</button>
+                    <small>Envia a mensagem de suporte no canal selecionado.</small>
+                  </div>
+                </div>
+              </div>
+
+              <div class="channel-card">
+                <h4>Verificacao Insta</h4>
+                <input type="hidden" name="insta_verification_embed_text" value="{{ embed_values.insta_verification_text or embed_defaults.insta_verification_text }}" />
+                <input type="hidden" name="insta_verification_embed_image_url" value="{{ embed_values.insta_verification_image_url }}" />
+                <div class="grid-3">
+                  <label>
+                    <span class="label-row">Canal do formul?rio <span class="help" title="Canal onde a mensagem de verificacao sera enviada.">?</span></span>
+                    <select name="insta_verification_form_channel_id">
+                      <option value="0" {% if current.insta_verification_form_channel_id == 0 %}selected{% endif %}>Nao definido</option>
+                      {% for channel in channels %}
+                      <option value="{{ channel.id }}" {% if current.insta_verification_form_channel_id == channel.id %}selected{% endif %}># {{ channel.name | replace('|', ' | ') }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>
+                    <span class="label-row">Canal tickets (topico) <span class="help" title="Canal onde os topicos de verificacao serao criados.">?</span></span>
+                    <select name="insta_verification_ticket_channel_id">
+                      <option value="0" {% if current.insta_verification_ticket_channel_id == 0 %}selected{% endif %}>Nao definido</option>
+                      {% for channel in channels %}
+                      <option value="{{ channel.id }}" {% if current.insta_verification_ticket_channel_id == channel.id %}selected{% endif %}># {{ channel.name | replace('|', ' | ') }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>
+                    <span class="label-row">Canal de logs <span class="help" title="Canal onde os logs de fechamento serao enviados.">?</span></span>
+                    <select name="insta_verification_log_channel_id">
+                      <option value="0" {% if current.insta_verification_log_channel_id == 0 %}selected{% endif %}>Nao definido</option>
+                      {% for channel in channels %}
+                      <option value="{{ channel.id }}" {% if current.insta_verification_log_channel_id == channel.id %}selected{% endif %}># {{ channel.name | replace('|', ' | ') }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                </div>
+                <div class="channel-actions-grid">
+                  <div class="channel-action-item">
+                    <button type="submit" name="send_insta_verification" value="1" class="btn ghost">Enviar verificacao</button>
+                    <button type="button" class="btn ghost embed-edit-btn" data-embed-edit="insta_verification" data-embed-title="Verificacao Insta">Editar texto/imagem</button>
+                    <small>Envia o botao de verificacao no canal selecionado.</small>
+                  </div>
+                </div>
+              </div>
+              <div class="subcard support-card">
+                <div class="support-header">
+                  <div>
+                    <h4>Suporte</h4>
+                    <p class="muted">Configure tipos de atendimento e quem pode assumir tickets.</p>
+                  </div>
+                  <span class="help" title="Defina os tipos de suporte e os cargos autorizados.">?</span>
+                </div>
+                <label class="support-types">
+                  <span class="label-row">
+                    Tipos de suporte
+                    <span class="help" title="Use uma linha por op????o no formato: T??tulo|Descri????o.">?</span>
+                  </span>
+                  <textarea name="support_types" rows="4" spellcheck="false">{{ (current.support_types or []) | join("
+") }}</textarea>
+                  <small class="muted">Ex: Den??ncias|Reportar um membro do servidor</small>
+                </label>
+<div class="admin-panel support-roles-panel">
+                  <div class="admin-card admin-roles">
+                    <div class="admin-card-header">
+                      <div class="admin-card-title">
+                        <span class="label">Cargos de suporte</span>
+                        <span class="hint">Quem pode assumir tickets</span>
+                      </div>
+                      <span class="help" title="Cargos autorizados a assumir tickets.">?</span>
+                    </div>
+                    <div class="role-search-row support-role-search">
+                      <label class="label">Buscar cargo</label>
+                      <div class="role-search-actions">
+                        <input
+                          type="text"
+                          class="role-search"
+                          placeholder="Buscar cargo..."
+                          data-support-role-search="true"
+                        />
+                      </div>
+                    </div>
+                    <div class="role-grid support-role-grid">
+                      {% set positions = roles | map(attribute='position') | list %}
+                      {% set max_pos = positions | max %}
+                      {% set min_pos = positions | min %}
+                      {% set step = ((max_pos - min_pos) / 3) if max_pos != min_pos else 1 %}
+                      {% set high_cut = max_pos - step %}
+                      {% set mid_cut = max_pos - (step * 2) %}
+                      {% set flags = namespace(mid=false, low=false) %}
+                      {% for role in roles %}
+                      {% if loop.index0 == 0 %}
+                      <div class="role-group-label" data-role-group="high">Alta hierarquia</div>
+                      {% endif %}
+                      {% if (not flags.mid) and role.position <= high_cut %}
+                      <div class="role-group-label" data-role-group="mid">Hierarquia média</div>
+                      {% set flags.mid = true %}
+                      {% endif %}
+                      {% if (not flags.low) and role.position <= mid_cut %}
+                      <div class="role-group-label" data-role-group="low">Hierarquia baixa</div>
+                      {% set flags.low = true %}
+                      {% endif %}
+                      <label
+                        class="role-item"
+                        title="{{ role.name }}"
+                        data-role-name="{{ role.name | lower }}"
+                      >
+                        <span class="role-name">{{ role.name }}</span>
+                        <input
+                          type="checkbox"
+                          name="support_staff_role_ids"
+                          value="{{ role.id }}"
+                          {% if role.id in (current.support_staff_role_ids or []) %}checked{% endif %}
+                        />
+                      </label>
+                      {% endfor %}
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="subcard support-card">
+                <div class="support-header">
+                  <div>
+                    <h4>Verificacao Insta (cargos)</h4>
+                    <p class="muted">Defina quem pode assumir tickets.</p>
+                  </div>
+                  <span class="help" title="Cargos autorizados a assumir verificacoes.">?</span>
+                </div>
+<div class="admin-panel support-roles-panel">
+                  <div class="admin-card admin-roles">
+                    <div class="admin-card-header">
+                      <div class="admin-card-title">
+                        <span class="label">Cargos de verificacao</span>
+                        <span class="hint">Quem pode assumir tickets</span>
+                      </div>
+                      <span class="help" title="Cargos autorizados a assumir verificacoes.">?</span>
+                    </div>
+                    <div class="role-search-row support-role-search">
+                      <label class="label">Buscar cargo</label>
+                      <div class="role-search-actions">
+                        <input
+                          type="text"
+                          class="role-search"
+                          placeholder="Buscar cargo..."
+                          data-insta-verification-role-search="true"
+                        />
+                      </div>
+                    </div>
+                    <div class="role-grid insta-verification-role-grid">
+                      {% set positions = roles | map(attribute='position') | list %}
+                      {% set max_pos = positions | max %}
+                      {% set min_pos = positions | min %}
+                      {% set step = ((max_pos - min_pos) / 3) if max_pos != min_pos else 1 %}
+                      {% set high_cut = max_pos - step %}
+                      {% set mid_cut = max_pos - (step * 2) %}
+                      {% set flags = namespace(mid=false, low=false) %}
+                      {% for role in roles %}
+                      {% if loop.index0 == 0 %}
+                      <div class="role-group-label" data-role-group="high">Alta hierarquia</div>
+                      {% endif %}
+                      {% if (not flags.mid) and role.position <= high_cut %}
+                      <div class="role-group-label" data-role-group="mid">Hierarquia media</div>
+                      {% set flags.mid = true %}
+                      {% endif %}
+                      {% if (not flags.low) and role.position <= mid_cut %}
+                      <div class="role-group-label" data-role-group="low">Hierarquia baixa</div>
+                      {% set flags.low = true %}
+                      {% endif %}
+                      <label
+                        class="role-item"
+                        title="{{ role.name }}"
+                        data-role-name="{{ role.name | lower }}"
+                      >
+                        <span class="role-name">{{ role.name }}</span>
+                        <input
+                          type="checkbox"
+                          name="insta_verification_staff_role_ids"
+                          value="{{ role.id }}"
+                          {% if role.id in (current.insta_verification_staff_role_ids or []) %}checked{% endif %}
+                        />
+                      </label>
+                      {% endfor %}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="channel-card">
+                <div class="custom-embed-header">
+                  <h4>Embeds customizadas</h4>
+                  <button type="button" class="btn ghost" id="custom-embed-create">Criar nova</button>
+                </div>
+                <div class="custom-embed-list">
+                  {% if custom_embeds and custom_embeds|length %}
+                  {% for emb in custom_embeds %}
+                  <div
+                    class="custom-embed-item"
+                    data-embed-id="{{ emb.id }}"
+                    data-embed-name='{{ emb.name | tojson }}'
+                    data-embed-channel="{{ emb.channel_id }}"
+                    data-embed-text='{{ emb.description | tojson }}'
+                    data-embed-image='{{ emb.image_url | tojson }}'
+                    data-embed-color='{{ emb.color | tojson }}'
+                  >
+                    <div class="custom-embed-info">
+                      <strong>{{ emb.name }}</strong>
+                      <small>Canal: #{{ channel_map.get(emb.channel_id, emb.channel_id) }}</small>
+                    </div>
+                    <div class="custom-embed-actions">
+                      <button type="button" class="btn ghost custom-embed-send">Enviar</button>
+                      <button type="button" class="btn ghost custom-embed-edit">Editar</button>
+                      <button type="button" class="btn ghost custom-embed-delete">Excluir</button>
+                    </div>
+                  </div>
+                  {% endfor %}
+                  {% else %}
+                  <div class="muted">Nenhuma embed criada.</div>
+                  {% endif %}
+                </div>
+              </div>
+            </div>
+          </div>
+<div class="form-section section-block{% if active_section == 'sec-boas' %} is-active{% endif %}" id="sec-boas" data-section="sec-boas" style="display: {% if active_section == 'sec-boas' %}block{% else %}none{% endif %};"{% if active_section != 'sec-boas' %} hidden{% endif %}>
             <h3>Boas-vindas</h3>
             <div class="grid-2">
               <label>
@@ -669,7 +776,7 @@
             </div>
           </div>
 
-          <div class="form-section section-block" id="sec-tempos" data-section="sec-tempos">
+          <div class="form-section section-block{% if active_section == 'sec-tempos' %} is-active{% endif %}" id="sec-tempos" data-section="sec-tempos" style="display: {% if active_section == 'sec-tempos' %}block{% else %}none{% endif %};"{% if active_section != 'sec-tempos' %} hidden{% endif %}>
             <h3>Tempos</h3>
             <div class="grid-3">
               <label>
@@ -771,7 +878,7 @@
             </div>
           </div>
 
-          <div class="form-section section-block" id="sec-admins" data-section="sec-admins">
+          <div class="form-section section-block{% if active_section == 'sec-admins' %} is-active{% endif %}" id="sec-admins" data-section="sec-admins" style="display: {% if active_section == 'sec-admins' %}block{% else %}none{% endif %};"{% if active_section != 'sec-admins' %} hidden{% endif %}>
             <h3>Admins</h3>
             <div class="admin-panel">
               <div class="admin-card admin-roles">
@@ -845,7 +952,7 @@
             </div>
           </div>
 
-          <div class="form-section section-block" id="sec-modulos" data-section="sec-modulos">
+          <div class="form-section section-block{% if active_section == 'sec-modulos' %} is-active{% endif %}" id="sec-modulos" data-section="sec-modulos" style="display: {% if active_section == 'sec-modulos' %}block{% else %}none{% endif %};"{% if active_section != 'sec-modulos' %} hidden{% endif %}>
             <h3>
               Módulos ativos
               <span class="help" title="Ative ou desative módulos por servidor."
@@ -876,7 +983,7 @@
             </div>
           </div>
 
-          <div class="form-section section-block" id="sec-slash" data-section="sec-slash">
+          <div class="form-section section-block{% if active_section == 'sec-slash' %} is-active{% endif %}" id="sec-slash" data-section="sec-slash" style="display: {% if active_section == 'sec-slash' %}block{% else %}none{% endif %};"{% if active_section != 'sec-slash' %} hidden{% endif %}>
             <h3>
               Comandos slash ativos
               <span
@@ -905,7 +1012,7 @@
             >
           </div>
 
-          <div class="form-section command-perms section-block" id="sec-perms" data-section="sec-perms">
+          <div class="form-section command-perms section-block{% if active_section == 'sec-perms' %} is-active{% endif %}" id="sec-perms" data-section="sec-perms" style="display: {% if active_section == 'sec-perms' %}block{% else %}none{% endif %};"{% if active_section != 'sec-perms' %} hidden{% endif %}>
             <h3>
               Permissões de comandos
               <span
@@ -974,7 +1081,108 @@
             </div>
           </div>
 
-          <div class="form-section section-block" id="sec-seguranca" data-section="sec-seguranca">
+                    <div class="form-section section-block{% if active_section == 'sec-vip' %} is-active{% endif %}" id="sec-vip" data-section="sec-vip" style="display: {% if active_section == 'sec-vip' %}block{% else %}none{% endif %};"{% if active_section != 'sec-vip' %} hidden{% endif %}>
+            <h3>VIP</h3>
+            <div class="stack">
+              <div class="subcard vip-card">
+                <div class="vip-header">
+                  <div>
+                    <h4>Cargos VIP</h4>
+                    <p class="muted">Defina quais cargos podem usar o /nectarvip.</p>
+                  </div>
+                  <span class="help" title="Somente membros com cargos VIP configurados podem usar o painel.">?</span>
+                </div>
+                <div class="grid-2">
+                  <label>
+                    <span class="label-row">Cargo Shawty</span>
+                    <select name="shawty_role_id">
+                      <option value="0" {% if current.shawty_role_id == 0 %}selected{% endif %}>Não definido</option>
+                      {% for role in roles %}
+                      <option value="{{ role.id }}" {% if current.shawty_role_id == role.id %}selected{% endif %}>
+                        {{ role.name }}
+                      </option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                </div>
+                <div class="role-search-row vip-role-search">
+                  <label class="label">Buscar cargo</label>
+                  <div class="role-search-actions">
+                    <input type="text" class="role-search" placeholder="Buscar cargo..." data-vip-role-search="true" />
+                  </div>
+                </div>
+                <div class="role-grid vip-role-grid">
+                  {% set positions = roles | map(attribute='position') | list %}
+                  {% set max_pos = positions | max %}
+                  {% set min_pos = positions | min %}
+                  {% set step = ((max_pos - min_pos) / 3) if max_pos != min_pos else 1 %}
+                  {% set high_cut = max_pos - step %}
+                  {% set mid_cut = max_pos - (step * 2) %}
+                  {% set flags = namespace(mid=false, low=false) %}
+                  {% for role in roles %}
+                  {% if loop.index0 == 0 %}
+                  <div class="role-group-label" data-role-group="high">Alta hierarquia</div>
+                  {% endif %}
+                  {% if (not flags.mid) and role.position <= high_cut %}
+                  <div class="role-group-label" data-role-group="mid">Hierarquia média</div>
+                  {% set flags.mid = true %}
+                  {% endif %}
+                  {% if (not flags.low) and role.position <= mid_cut %}
+                  <div class="role-group-label" data-role-group="low">Hierarquia baixa</div>
+                  {% set flags.low = true %}
+                  {% endif %}
+                  <label class="role-item" title="{{ role.name }}" data-role-name="{{ role.name | lower }}">
+                    <span class="role-name">{{ role.name }}</span>
+                    <input type="checkbox" name="vip_role_ids" value="{{ role.id }}" {% if role.id in (current.vip_role_ids or []) %}checked{% endif %} />
+                  </label>
+                  {% endfor %}
+                </div>
+              </div>
+
+              <div class="subcard vip-settings-card">
+                <div class="vip-header">
+                  <div>
+                    <h4>Configuração por VIP</h4>
+                    <p class="muted">Categoria de call e limites de Shawty por cargo.</p>
+                  </div>
+                </div>
+                <div class="vip-settings-list">
+                  {% if current.vip_role_ids and (current.vip_role_ids | length) > 0 %}
+                    {% for role in roles if role.id in (current.vip_role_ids or []) %}
+                      {% set role_key = role.id | string %}
+                      {% set cfg = (current.vip_settings or {}).get(role_key, {}) %}
+                      <div class="vip-setting-row">
+                        <div class="vip-setting-title">{{ role.name }}</div>
+                        <label>
+                          <span class="label-row">Categoria da call</span>
+                          <select name="vip_call_category_{{ role.id }}">
+                          <option value="0" {% if (cfg.get('call_category_id', 0) or 0) == 0 %}selected{% endif %}>Não definido</option>
+                            {% for category in categories %}
+                            <option value="{{ category.id }}" {% if (cfg.get('call_category_id', 0) or 0) == category.id %}selected{% endif %}>
+                              {{ category.name }}
+                            </option>
+                            {% endfor %}
+                          </select>
+                        </label>
+                        <label>
+                          <span class="label-row">Limite Shawty</span>
+                          <input type="number" name="vip_shawty_limit_{{ role.id }}" min="0" max="50" value="{{ cfg.get('shawty_limit', 0) }}" />
+                        </label>
+                        <label class="check">
+                          <input type="checkbox" name="vip_allow_shawty_{{ role.id }}" {% if cfg.get('allow_shawty') %}checked{% endif %} />
+                          <span>Permite Shawty</span>
+                        </label>
+                      </div>
+                    {% endfor %}
+                  {% else %}
+                    <p class="muted">Selecione cargos VIP acima para configurar.</p>
+                  {% endif %}
+                </div>
+              </div>
+            </div>
+          </div>
+
+<div class="form-section section-block{% if active_section == 'sec-seguranca' %} is-active{% endif %}" id="sec-seguranca" data-section="sec-seguranca" style="display: {% if active_section == 'sec-seguranca' %}block{% else %}none{% endif %};"{% if active_section != 'sec-seguranca' %} hidden{% endif %}>
             <h3>Segurança</h3>
             <div class="stack">
               <div class="subcard">
@@ -1535,120 +1743,10 @@
             </div>
           </div>
 
-          <div class="form-section section-block" id="sec-avancado" data-section="sec-avancado">
+          <div class="form-section section-block{% if active_section == 'sec-avancado' %} is-active{% endif %}" id="sec-avancado" data-section="sec-avancado" style="display: {% if active_section == 'sec-avancado' %}block{% else %}none{% endif %};"{% if active_section != 'sec-avancado' %} hidden{% endif %}>
             <h3>Avançado</h3>
             <div class="stack">
-              <div class="subcard support-card">
-                <div class="support-header">
-                  <div>
-                    <h4>Suporte</h4>
-                    <p class="muted">Configure tipos de atendimento e quem pode assumir tickets.</p>
-                  </div>
-                  <span class="help" title="Use tipos para preencher o menu de abertura do ticket.">?</span>
-                </div>
-                                <div class="grid-2">
-<label>
-                    <span class="label-row">
-                      Cargo de notificações
-                      <span
-                        class="help"
-                        title="Cargo que será aplicado ao clicar no botão de notificações."
-                        >?</span
-                      >
-                    </span>
-                    <select name="notifications_role_id">
-                      <option value="0" {% if current.notifications_role_id == 0 %}selected{% endif %}>
-                        Não definido
-                      </option>
-                      {% for role in roles %}
-                      <option
-                        value="{{ role.id }}"
-                        {% if current.notifications_role_id == role.id %}selected{% endif %}
-                      >
-                        {{ role.name }}
-                      </option>
-                      {% endfor %}
-                    </select>
-                  </label>
-                </div>
-<div class="support-types-block">
-                  <label class="has-help-text">
-                    <span class="label-row">
-                      Tipos de suporte
-                      <span
-                        class="help"
-                        title="Um por linha. Use 'Titulo|Descricao' para aparecer no dropdown."
-                        >?</span
-                      >
-                    </span>
-                    <textarea name="support_types" rows="4">{{ (current.support_types or []) | join('\n') }}</textarea>
-                    <small>Ex: Denúncias|Reportar um membro do servidor</small>
-                  </label>
-                  <div class="support-types-examples">
-                    <span class="chip">Denúncias | Reportar membro</span>
-                    <span class="chip">Apelações | Revisar punições</span>
-                    <span class="chip">Remoção de cargo | Ajustes</span>
-                  </div>
-                </div>
-                <div class="admin-panel support-roles-panel">
-                  <div class="admin-card admin-roles">
-                    <div class="admin-card-header">
-                      <div class="admin-card-title">
-                        <span class="label">Cargos de suporte</span>
-                        <span class="hint">Quem pode assumir tickets</span>
-                      </div>
-                      <span class="help" title="Cargos autorizados a assumir tickets.">?</span>
-                    </div>
-                    <div class="role-search-row support-role-search">
-                      <label class="label">Buscar cargo</label>
-                      <div class="role-search-actions">
-                        <input
-                          type="text"
-                          class="role-search"
-                          placeholder="Buscar cargo..."
-                          data-support-role-search="true"
-                        />
-                      </div>
-                    </div>
-                    <div class="role-grid support-role-grid">
-                      {% set positions = roles | map(attribute='position') | list %}
-                      {% set max_pos = positions | max %}
-                      {% set min_pos = positions | min %}
-                      {% set step = ((max_pos - min_pos) / 3) if max_pos != min_pos else 1 %}
-                      {% set high_cut = max_pos - step %}
-                      {% set mid_cut = max_pos - (step * 2) %}
-                      {% set flags = namespace(mid=false, low=false) %}
-                      {% for role in roles %}
-                      {% if loop.index0 == 0 %}
-                      <div class="role-group-label" data-role-group="high">Alta hierarquia</div>
-                      {% endif %}
-                      {% if (not flags.mid) and role.position <= high_cut %}
-                      <div class="role-group-label" data-role-group="mid">Hierarquia média</div>
-                      {% set flags.mid = true %}
-                      {% endif %}
-                      {% if (not flags.low) and role.position <= mid_cut %}
-                      <div class="role-group-label" data-role-group="low">Hierarquia baixa</div>
-                      {% set flags.low = true %}
-                      {% endif %}
-                      <label
-                        class="role-item"
-                        title="{{ role.name }}"
-                        data-role-name="{{ role.name | lower }}"
-                      >
-                        <span class="role-name">{{ role.name }}</span>
-                        <input
-                          type="checkbox"
-                          name="support_staff_role_ids"
-                          value="{{ role.id }}"
-                          {% if role.id in (current.support_staff_role_ids or []) %}checked{% endif %}
-                        />
-                      </label>
-                      {% endfor %}
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div class="subcard">
+                                          <div class="subcard">
                 <h4>Auditoria e convites</h4>
                 <div class="grid-3">
                   <label>
@@ -2565,6 +2663,45 @@
         });
       };
 
+            const updateVipGroupVisibility = (grid) => {
+        if (!grid) {
+          return;
+        }
+        const groupLabels = Array.from(grid.querySelectorAll(".role-group-label"));
+        groupLabels.forEach((label) => {
+          let hasVisible = false;
+          let next = label.nextElementSibling;
+          while (next && !next.classList.contains("role-group-label")) {
+            if (next.classList.contains("role-item") && next.style.display !== "none") {
+              hasVisible = true;
+              break;
+            }
+            next = next.nextElementSibling;
+          }
+          label.style.display = hasVisible ? "" : "none";
+        });
+      };
+
+      document
+        .querySelectorAll("[data-vip-role-search='true']")
+        .forEach((input) => {
+          const grid = document.querySelector(".vip-role-grid");
+          if (!grid) {
+            return;
+          }
+          input.addEventListener("input", () => {
+            const query = input.value.trim().toLowerCase();
+            const items = Array.from(grid.querySelectorAll(".role-item"));
+            items.forEach((item) => {
+              const roleName = item.getAttribute("data-role-name") || "";
+              const visible = !query || roleName.includes(query);
+              item.style.display = visible ? "" : "none";
+            });
+            updateVipGroupVisibility(grid);
+          });
+          updateVipGroupVisibility(grid);
+        });
+
       document
         .querySelectorAll("[data-support-role-search='true']")
         .forEach((input) => {
@@ -2583,6 +2720,45 @@
             updateSupportGroupVisibility(grid);
           });
           updateSupportGroupVisibility(grid);
+        });
+
+      const updateInstaVerificationGroupVisibility = (grid) => {
+        if (!grid) {
+          return;
+        }
+        const groupLabels = Array.from(grid.querySelectorAll(".role-group-label"));
+        groupLabels.forEach((label) => {
+          let hasVisible = false;
+          let next = label.nextElementSibling;
+          while (next && !next.classList.contains("role-group-label")) {
+            if (next.classList.contains("role-item") && next.style.display !== "none") {
+              hasVisible = true;
+              break;
+            }
+            next = next.nextElementSibling;
+          }
+          label.style.display = hasVisible ? "" : "none";
+        });
+      };
+
+      document
+        .querySelectorAll("[data-insta-verification-role-search='true']")
+        .forEach((input) => {
+          const grid = document.querySelector(".insta-verification-role-grid");
+          if (!grid) {
+            return;
+          }
+          input.addEventListener("input", () => {
+            const query = input.value.trim().toLowerCase();
+            const items = Array.from(grid.querySelectorAll(".role-item"));
+            items.forEach((item) => {
+              const roleName = item.getAttribute("data-role-name") || "";
+              const visible = !query || roleName.includes(query);
+              item.style.display = visible ? "" : "none";
+            });
+            updateInstaVerificationGroupVisibility(grid);
+          });
+          updateInstaVerificationGroupVisibility(grid);
         });
 
       document.querySelectorAll("[data-load-roles]").forEach((button) => {
@@ -3258,21 +3434,43 @@
       (function () {
         const panes = Array.from(document.querySelectorAll('.section-block[data-section]'));
         const links = Array.from(document.querySelectorAll('.panel-link'));
+        const activeInput = document.querySelector('input[name="active_section"]');
+        const initialSection = document.body?.dataset.activeSection || 'sec-canais';
         if (!panes.length || !links.length) {
           return;
         }
-        function show(target) {
+        function show(target, updateUrl = false) {
           panes.forEach((pane) => {
-            pane.classList.toggle('is-active', pane.dataset.section === target);
+            const active = pane.dataset.section === target;
+            pane.classList.toggle('is-active', active);
+            pane.hidden = !active;
+            pane.style.display = active ? 'block' : 'none';
           });
           links.forEach((link) => {
             link.classList.toggle('is-active', link.dataset.target === target);
           });
+          if (activeInput) {
+            activeInput.value = target;
+          }
+          if (updateUrl) {
+            const href = linkHrefFor(target);
+            if (href) {
+              const url = new URL(href, window.location.href);
+              window.history.replaceState({}, '', url.toString());
+            }
+          }
+        }
+        function linkHrefFor(target) {
+          const match = links.find((link) => link.dataset.target === target);
+          return match?.getAttribute('href');
         }
         links.forEach((link) => {
-          link.addEventListener('click', () => show(link.dataset.target));
+          link.addEventListener('click', (event) => {
+            event.preventDefault();
+            show(link.dataset.target, true);
+          });
         });
-        show('sec-canais');
+        show(initialSection);
       })();
     </script>
 

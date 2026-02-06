@@ -3,6 +3,7 @@ import json
 import os
 import sqlite3
 import threading
+import time
 
 from db import repositories as guild_repositories
 
@@ -183,6 +184,39 @@ def init_db():
         )
         """
     )
+    _db_execute(
+        """
+        CREATE TABLE IF NOT EXISTS vip_calls (
+            guild_id INTEGER NOT NULL,
+            owner_id INTEGER NOT NULL,
+            channel_id INTEGER NOT NULL,
+            created_at REAL NOT NULL,
+            PRIMARY KEY (guild_id, owner_id)
+        )
+        """
+    )
+    _db_execute(
+        """
+        CREATE TABLE IF NOT EXISTS vip_custom_roles (
+            guild_id INTEGER NOT NULL,
+            owner_id INTEGER NOT NULL,
+            role_id INTEGER NOT NULL,
+            created_at REAL NOT NULL,
+            PRIMARY KEY (guild_id, owner_id)
+        )
+        """
+    )
+    _db_execute(
+        """
+        CREATE TABLE IF NOT EXISTS vip_shawty_assignments (
+            guild_id INTEGER NOT NULL,
+            owner_id INTEGER NOT NULL,
+            target_id INTEGER NOT NULL,
+            created_at REAL NOT NULL,
+            PRIMARY KEY (guild_id, owner_id, target_id)
+        )
+        """
+    )
     guild_repositories.init_guild_config_table()
     guild_repositories.init_custom_embeds_table()
     _migrate_json_data()
@@ -258,6 +292,114 @@ def _delete_mute(guild_id: int, user_id: int):
 
 async def delete_mute(guild_id: int, user_id: int):
     await asyncio.to_thread(_delete_mute, guild_id, user_id)
+
+
+def _get_vip_call(guild_id: int, owner_id: int):
+    row = _db_fetchone(
+        "SELECT channel_id FROM vip_calls WHERE guild_id = ? AND owner_id = ?",
+        (guild_id, owner_id),
+    )
+    if not row:
+        return None
+    return int(row[0])
+
+
+async def get_vip_call(guild_id: int, owner_id: int):
+    return await asyncio.to_thread(_get_vip_call, guild_id, owner_id)
+
+
+def _upsert_vip_call(guild_id: int, owner_id: int, channel_id: int):
+    _db_execute(
+        """
+        INSERT INTO vip_calls (guild_id, owner_id, channel_id, created_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(guild_id, owner_id) DO UPDATE SET
+            channel_id = excluded.channel_id
+        """,
+        (guild_id, owner_id, channel_id, time.time()),
+    )
+
+
+async def upsert_vip_call(guild_id: int, owner_id: int, channel_id: int):
+    await asyncio.to_thread(_upsert_vip_call, guild_id, owner_id, channel_id)
+
+
+def _clear_vip_call(guild_id: int, owner_id: int):
+    _db_execute(
+        "DELETE FROM vip_calls WHERE guild_id = ? AND owner_id = ?",
+        (guild_id, owner_id),
+    )
+
+
+async def clear_vip_call(guild_id: int, owner_id: int):
+    await asyncio.to_thread(_clear_vip_call, guild_id, owner_id)
+
+
+def _get_vip_custom_role(guild_id: int, owner_id: int):
+    row = _db_fetchone(
+        "SELECT role_id FROM vip_custom_roles WHERE guild_id = ? AND owner_id = ?",
+        (guild_id, owner_id),
+    )
+    if not row:
+        return None
+    return int(row[0])
+
+
+async def get_vip_custom_role(guild_id: int, owner_id: int):
+    return await asyncio.to_thread(_get_vip_custom_role, guild_id, owner_id)
+
+
+def _upsert_vip_custom_role(guild_id: int, owner_id: int, role_id: int):
+    _db_execute(
+        """
+        INSERT INTO vip_custom_roles (guild_id, owner_id, role_id, created_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(guild_id, owner_id) DO UPDATE SET
+            role_id = excluded.role_id
+        """,
+        (guild_id, owner_id, role_id, time.time()),
+    )
+
+
+async def upsert_vip_custom_role(guild_id: int, owner_id: int, role_id: int):
+    await asyncio.to_thread(_upsert_vip_custom_role, guild_id, owner_id, role_id)
+
+
+def _list_shawty_targets(guild_id: int, owner_id: int):
+    rows = _db_fetchall(
+        "SELECT target_id FROM vip_shawty_assignments WHERE guild_id = ? AND owner_id = ?",
+        (guild_id, owner_id),
+    )
+    return [int(row[0]) for row in rows]
+
+
+async def list_shawty_targets(guild_id: int, owner_id: int):
+    return await asyncio.to_thread(_list_shawty_targets, guild_id, owner_id)
+
+
+def _add_shawty_target(guild_id: int, owner_id: int, target_id: int):
+    _db_execute(
+        """
+        INSERT OR IGNORE INTO vip_shawty_assignments (guild_id, owner_id, target_id, created_at)
+        VALUES (?, ?, ?, ?)
+        """,
+        (guild_id, owner_id, target_id, time.time()),
+    )
+
+
+async def add_shawty_target(guild_id: int, owner_id: int, target_id: int):
+    await asyncio.to_thread(_add_shawty_target, guild_id, owner_id, target_id)
+
+
+def _remove_shawty_target(guild_id: int, owner_id: int, target_id: int):
+    _db_execute(
+        "DELETE FROM vip_shawty_assignments WHERE guild_id = ? AND owner_id = ? AND target_id = ?",
+        (guild_id, owner_id, target_id),
+    )
+
+
+async def remove_shawty_target(guild_id: int, owner_id: int, target_id: int):
+    await asyncio.to_thread(_remove_shawty_target, guild_id, owner_id, target_id)
 
 
 def _get_expired_mutes(now_ts: float):

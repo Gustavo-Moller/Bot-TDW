@@ -1,3 +1,11 @@
+"""
+Módulo de configuração centralizado para o Discord Bot.
+
+Carrega e gerencia todas as variáveis de ambiente e configurações padrão.
+Suporta sobrescrita local via config_local.py.
+"""
+
+from pathlib import Path
 import os
 
 try:
@@ -5,16 +13,26 @@ try:
 except ImportError:
     load_dotenv = None
 
-_BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+_BASE_DIR = Path(__file__).parent
 if load_dotenv:
-    load_dotenv(os.path.join(_BASE_DIR, ".env"), override=True)
+    load_dotenv(_BASE_DIR / ".env", override=True)
 
 
-# ------------------------------
-# Env helpers
-# ------------------------------
+# ============================================================================
+# Funções Auxiliares de Ambiente
+# ============================================================================
 
 def _env_bool(name: str, default: bool = False) -> bool:
+    """
+    Parse variável de ambiente como booleano.
+    
+    Args:
+        name: Nome da variável de ambiente.
+        default: Valor padrão se não existir.
+    
+    Returns:
+        True se a variável é "1", "true", "yes" ou "on", False caso contrário.
+    """
     raw = os.getenv(name)
     if raw is None:
         return default
@@ -22,6 +40,16 @@ def _env_bool(name: str, default: bool = False) -> bool:
 
 
 def _env_int(name: str, default: int) -> int:
+    """
+    Parse variável de ambiente como inteiro.
+    
+    Args:
+        name: Nome da variável de ambiente.
+        default: Valor padrão se não existir ou for inválido.
+    
+    Returns:
+        Valor inteiro ou padrão se houver erro.
+    """
     raw = os.getenv(name)
     if raw is None:
         return default
@@ -35,6 +63,16 @@ def _env_int(name: str, default: int) -> int:
 
 
 def _env_float(name: str, default: float) -> float:
+    """
+    Parse variável de ambiente como float.
+    
+    Args:
+        name: Nome da variável de ambiente.
+        default: Valor padrão se não existir ou for inválido.
+    
+    Returns:
+        Valor float ou padrão se houver erro.
+    """
     raw = os.getenv(name)
     if raw is None:
         return default
@@ -48,16 +86,33 @@ def _env_float(name: str, default: float) -> float:
 
 
 def _env_csv_ints(name: str) -> list[int]:
+    """
+    Parse lista de inteiros separados por vírgula.
+    
+    Args:
+        name: Nome da variável de ambiente.
+    
+    Returns:
+        Lista de inteiros válidos. IDs não-numéricos são ignorados.
+    """
     raw = os.getenv(name, "")
     parts = [part.strip() for part in raw.split(",") if part.strip()]
-    values = []
-    for part in parts:
-        if part.isdigit():
-            values.append(int(part))
-    return values
+    return [int(part) for part in parts if part.isdigit()]
 
 
-def _env_csv_strings(name: str, default: list[str]) -> list[str]:
+def _env_csv_strings(name: str, default: list[str] | None = None) -> list[str]:
+    """
+    Parse lista de strings separadas por vírgula.
+    
+    Args:
+        name: Nome da variável de ambiente.
+        default: Valor padrão se não existir.
+    
+    Returns:
+        Lista de strings ou valor padrão.
+    """
+    if default is None:
+        default = []
     raw = os.getenv(name)
     if raw is None:
         return list(default)
@@ -65,104 +120,179 @@ def _env_csv_strings(name: str, default: list[str]) -> list[str]:
     return parts or list(default)
 
 
-# ------------------------------
-# Core runtime
-# ------------------------------
-
-TOKEN = os.getenv("DISCORD_TOKEN", "").strip().strip('"').strip("'")
-DISABLE_LOCK = _env_bool("DISABLE_LOCK", False)
-
-# ------------------------------
-# Panel
-# ------------------------------
-
-PANEL_SECRET = os.getenv("PANEL_SECRET", "")
-PANEL_HOST = os.getenv("PANEL_HOST") or os.getenv("HOST", "127.0.0.1")
-PANEL_PORT = _env_int("PANEL_PORT", _env_int("PORT", 8000))
-PANEL_COOKIE_SECURE = _env_bool("PANEL_COOKIE_SECURE", False)
-PANEL_SESSION_SECONDS = _env_int("PANEL_SESSION_SECONDS", 3600)
-PANEL_PUBLIC_URL = os.getenv("PANEL_PUBLIC_URL", "").strip().rstrip("/")
-GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
-GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
-DISCORD_CLIENT_ID = os.getenv("DISCORD_CLIENT_ID", "").strip()
-DISCORD_CLIENT_SECRET = os.getenv("DISCORD_CLIENT_SECRET", "").strip()
-PANEL_ALLOWED_EMAILS = _env_csv_strings("PANEL_ALLOWED_EMAILS", [])
-PANEL_ALLOWED_DISCORD_IDS = _env_csv_strings("PANEL_ALLOWED_DISCORD_IDS", [])
-PANEL_ACCESS_CODES = _env_csv_strings("PANEL_ACCESS_CODES", [])
+def _env_str(name: str, default: str = "") -> str:
+    """
+    Parse variável de ambiente como string.
+    
+    Args:
+        name: Nome da variável de ambiente.
+        default: Valor padrão se não existir.
+    
+    Returns:
+        String limpa ou valor padrão.
+    """
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip()
 
 
-# ------------------------------
-# Channels and logs
-# ------------------------------
+# ============================================================================
+# Runtime Core
+# ============================================================================
 
-# Canal de boas-vindas onde o bot envia a mensagem de entrada.
-# Use 0 para o bot escolher automaticamente (canal do sistema ou primeiro canal permitido).
-WELCOME_CHANNEL_ID = _env_int("WELCOME_CHANNEL_ID", 1407381191535100027)
+TOKEN: str = os.getenv("DISCORD_TOKEN", "").strip().strip('"').strip("'")
+"""Token de autenticação do Discord."""
 
-# Canal de regras (embed da comunidade).
-RULES_CHANNEL_ID = _env_int("RULES_CHANNEL_ID", 0)
-RULES_IMAGE_PATH = os.path.join(_BASE_DIR, "assets", "regras.png")
+DISABLE_LOCK: bool = _env_bool("DISABLE_LOCK", False)
+"""Se True, desabilita o lock de processo (permite múltiplas instâncias)."""
 
-# Canal de booster (embed de vantagens).
-BOOSTER_CHANNEL_ID = _env_int("BOOSTER_CHANNEL_ID", 0)
-BOOSTER_IMAGE_PATH = os.path.join(_BASE_DIR, "assets", "boosters.png")
+DEBUG: bool = True
+"""Modo debug - liga logs e avisos extras."""
 
-# Canal de influencer (embed de requisitos/beneficios).
-INFLUENCER_CHANNEL_ID = _env_int("INFLUENCER_CHANNEL_ID", 0)
-INFLUENCER_IMAGE_PATH = os.path.join(_BASE_DIR, "assets", "parcerias.png")
+GUILD_ID: int = 1407363296327237702
+"""Guild ID para sync rápido de comandos (sync de guild)."""
 
-# Canal de notificacoes (embed com botao).
-NOTIFICATIONS_CHANNEL_ID = _env_int("NOTIFICATIONS_CHANNEL_ID", 0)
-NOTIFICATIONS_ROLE_ID = _env_int("NOTIFICATIONS_ROLE_ID", 0)
-NOTIFICATIONS_IMAGE_PATH = os.path.join(_BASE_DIR, "assets", "notificar.png")
+CLEAR_GLOBAL_COMMANDS: bool = False
+"""Se True, remove comandos globais ao sincronizar."""
 
-# Canal principal para comandos de moderacao.
-# Se o comando for usado em outro canal, o bot avisa e nao executa (exceto /limpar).
-# Use o ID ou o nome do canal (sem #). Se ambos estiverem vazios, libera em qualquer canal.
-COMMANDS_CHANNEL_ID = _env_int("COMMANDS_CHANNEL_ID", 1407381361278582865)
-# Nome do canal de comandos (sem #). Usado quando COMMANDS_CHANNEL_ID = 0.
-COMMANDS_CHANNEL_NAME = os.getenv("COMMANDS_CHANNEL_NAME", "????comandos")
 
-# Categoria onde os canais de logs serao criados automaticamente (ex.: logs-entrada, logs-saida).
-# O bot precisa de permissao para criar canais dentro dessa categoria.
-LOG_CATEGORY_ID = _env_int("LOG_CATEGORY_ID", 1421516677929242818)
+# ============================================================================
+# Painel Web (OAuth2 & Autenticação)
+# ============================================================================
 
-# ------------------------------
-# Instagram reactions
-# ------------------------------
+PANEL_SECRET: str = os.getenv("PANEL_SECRET", "")
+"""Chave secreta para sessões do painel web."""
 
-# Ativar reacoes automaticas nos canais de Instagram.
-INSTA_REACTIONS_ENABLED = _env_bool("INSTA_REACTIONS_ENABLED", False)
-# Repostar posts do Instagram com botoes e apagar o original.
-INSTA_REPOST_ENABLED = _env_bool("INSTA_REPOST_ENABLED", True)
+PANEL_HOST: str = os.getenv("PANEL_HOST") or os.getenv("HOST", "127.0.0.1")
+"""Host onde o painel roda."""
 
-# Canais de feed do Instagram (reacoes automaticas em fotos).
-INSTA_BOYS_CHANNEL_ID = 1465762848281067591
-INSTA_GIRLS_CHANNEL_ID = 1465762852945137694
-# Emojis para reagir em fotos nesses canais (IDs de emoji).
-INSTA_REACTION_EMOJI_IDS = (1419103087183790190, 1424419233961607248)
-# Tempo entre o post e a reacao automatica.
-INSTA_REACTION_DELAY_SECONDS = 0.4
-# Intervalo minimo entre reacoes no mesmo canal.
-INSTA_REACTION_MIN_INTERVAL_SECONDS = 10
-# Cache maximo para evitar reagir repetido.
-INSTA_REACTION_CACHE_MAX = 2000
+PANEL_PORT: int = _env_int("PANEL_PORT", _env_int("PORT", 8000))
+"""Porta do painel web."""
 
-# ------------------------------
-# Member topic
-# ------------------------------
+PANEL_COOKIE_SECURE: bool = _env_bool("PANEL_COOKIE_SECURE", False)
+"""Se True, cookies só são enviados via HTTPS."""
 
-# Canal cujo assunto mostra o total de membros.
-# Use o ID de um canal de texto; se for 0, essa funcionalidade fica desativada.
-MEMBER_TOPIC_CHANNEL_ID = 1407381191535100027
-# Texto do assunto com o total de membros.
-MEMBER_TOPIC_TEMPLATE = "MEMBROS TDW: {count}"
-# Cooldown entre atualizacoes do assunto.
-MEMBER_TOPIC_COOLDOWN_SECONDS = 180
-# Se true, usa emojis numericos no assunto.
-MEMBER_TOPIC_USE_EMOJI = True
-# Mapa de digitos para emojis (string -> emoji id).
-MEMBER_TOPIC_DIGIT_EMOJI_IDS = {
+PANEL_SESSION_SECONDS: int = _env_int("PANEL_SESSION_SECONDS", 3600)
+"""Duração da sessão em segundos."""
+
+PANEL_PUBLIC_URL: str = (os.getenv("PANEL_PUBLIC_URL", "").strip().rstrip("/"))
+"""URL pública para acessar o painel."""
+
+# OAuth2 - Google
+GOOGLE_CLIENT_ID: str = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+"""Google OAuth2 Client ID."""
+
+GOOGLE_CLIENT_SECRET: str = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
+"""Google OAuth2 Client Secret."""
+
+# OAuth2 - Discord
+DISCORD_CLIENT_ID: str = os.getenv("DISCORD_CLIENT_ID", "").strip()
+"""Discord OAuth2 Client ID para login no painel."""
+
+DISCORD_CLIENT_SECRET: str = os.getenv("DISCORD_CLIENT_SECRET", "").strip()
+"""Discord OAuth2 Client Secret."""
+
+# Restrições de acesso ao painel
+PANEL_ALLOWED_EMAILS: list[str] = _env_csv_strings("PANEL_ALLOWED_EMAILS", [])
+"""Emails permitidos para acessar o painel (se vazio, qualquer um pode)."""
+
+PANEL_ALLOWED_DISCORD_IDS: list[str] = _env_csv_strings("PANEL_ALLOWED_DISCORD_IDS", [])
+"""Discord IDs permitidos para acessar o painel."""
+
+PANEL_ACCESS_CODES: list[str] = _env_csv_strings("PANEL_ACCESS_CODES", [])
+"""Códigos de acesso ao painel."""
+
+
+# ============================================================================
+# Canais & Categorias
+# ============================================================================
+
+WELCOME_CHANNEL_ID: int = _env_int("WELCOME_CHANNEL_ID", 1407381191535100027)
+"""Canal de boas-vindas (0 = auto, bot escolhe canal do sistema ou primeiro permitido)."""
+
+RULES_CHANNEL_ID: int = _env_int("RULES_CHANNEL_ID", 0)
+"""Canal de regras (embed da comunidade)."""
+
+RULES_IMAGE_PATH: str = str(_BASE_DIR / "assets" / "regras.png")
+"""Caminho da imagem de regras."""
+
+BOOSTER_CHANNEL_ID: int = _env_int("BOOSTER_CHANNEL_ID", 0)
+"""Canal de boosters (embed de vantagens)."""
+
+BOOSTER_IMAGE_PATH: str = str(_BASE_DIR / "assets" / "boosters.png")
+"""Caminho da imagem de boosters."""
+
+INFLUENCER_CHANNEL_ID: int = _env_int("INFLUENCER_CHANNEL_ID", 0)
+"""Canal de influencers (requisitos/benefícios)."""
+
+INFLUENCER_IMAGE_PATH: str = str(_BASE_DIR / "assets" / "parcerias.png")
+"""Caminho da imagem de influencers."""
+
+NOTIFICATIONS_CHANNEL_ID: int = _env_int("NOTIFICATIONS_CHANNEL_ID", 0)
+"""Canal de notificações (embed com botão)."""
+
+NOTIFICATIONS_ROLE_ID: int = _env_int("NOTIFICATIONS_ROLE_ID", 0)
+"""Cargo de notificações."""
+
+NOTIFICATIONS_IMAGE_PATH: str = str(_BASE_DIR / "assets" / "notificar.png")
+"""Caminho da imagem de notificações."""
+
+COMMANDS_CHANNEL_ID: int = _env_int("COMMANDS_CHANNEL_ID", 1407381361278582865)
+"""Canal principal para comandos. Restringe uso em outros canais (exceto /limpar)."""
+
+COMMANDS_CHANNEL_NAME: str = os.getenv("COMMANDS_CHANNEL_NAME", "????comandos")
+"""Nome do canal de comandos (sem #). Usado quando COMMANDS_CHANNEL_ID = 0."""
+
+LOG_CATEGORY_ID: int = _env_int("LOG_CATEGORY_ID", 1421516677929242818)
+"""Categoria para logs automáticos. Bot cria canais (logs-entrada, logs-saida, etc)."""
+
+# ============================================================================
+# Instagram Reactions
+# ============================================================================
+
+INSTA_REACTIONS_ENABLED: bool = _env_bool("INSTA_REACTIONS_ENABLED", False)
+"""Ativa reações automáticas nos canais de Instagram."""
+
+INSTA_REPOST_ENABLED: bool = _env_bool("INSTA_REPOST_ENABLED", True)
+"""Repostar posts do Instagram com botões e apagar original."""
+
+INSTA_BOYS_CHANNEL_ID: int = 1465762848281067591
+"""Canal feed Instagram - boys (reações automáticas em fotos)."""
+
+INSTA_GIRLS_CHANNEL_ID: int = 1465762852945137694
+"""Canal feed Instagram - girls (reações automáticas em fotos)."""
+
+INSTA_REACTION_EMOJI_IDS: tuple[int, ...] = (1419103087183790190, 1424419233961607248)
+"""IDs de emojis para reagir em fotos nos canais Instagram."""
+
+INSTA_REACTION_DELAY_SECONDS: float = 0.4
+"""Delay entre o post e a reação automática."""
+
+INSTA_REACTION_MIN_INTERVAL_SECONDS: int = 10
+"""Intervalo mínimo entre reações no mesmo canal."""
+
+INSTA_REACTION_CACHE_MAX: int = 2000
+"""Tamanho máximo do cache para evitar reações duplicadas."""
+
+
+# ============================================================================
+# Member Topic (Contador de Membros)
+# ============================================================================
+
+MEMBER_TOPIC_CHANNEL_ID: int = 1407381191535100027
+"""Canal cujo tópico mostra total de membros (0 = desativado)."""
+
+MEMBER_TOPIC_TEMPLATE: str = "MEMBROS TDW: {count}"
+"""Template do tópico com placeholder {count}."""
+
+MEMBER_TOPIC_COOLDOWN_SECONDS: int = 180
+"""Intervalo entre atualizações do tópico."""
+
+MEMBER_TOPIC_USE_EMOJI: bool = True
+"""Se True, usa emojis numéricos no tópico."""
+
+MEMBER_TOPIC_DIGIT_EMOJI_IDS: dict[str, str] = {
     "0": "1461019001076584572",
     "1": "1461018856536408075",
     "2": "1461018972269969620",
@@ -174,15 +304,53 @@ MEMBER_TOPIC_DIGIT_EMOJI_IDS = {
     "8": "1461018763783835858",
     "9": "1461018822369738793",
 }
+"""Mapa de dígitos para IDs de emojis numéricos."""
 
-# ------------------------------
-# Support tickets
-# ------------------------------
+# ============================================================================
+# Support Tickets
+# ============================================================================
 
-SUPPORT_FORM_CHANNEL_ID = _env_int("SUPPORT_FORM_CHANNEL_ID", 0)
-SUPPORT_TICKET_CHANNEL_ID = _env_int("SUPPORT_TICKET_CHANNEL_ID", 0)
-SUPPORT_STAFF_ROLE_IDS = _env_csv_ints("SUPPORT_STAFF_ROLE_IDS")
-SUPPORT_TYPES = _env_csv_strings(
+SUPPORT_FORM_CHANNEL_ID: int = _env_int("SUPPORT_FORM_CHANNEL_ID", 0)
+"""Canal com formulário de suporte."""
+
+SUPPORT_TICKET_CHANNEL_ID: int = _env_int("SUPPORT_TICKET_CHANNEL_ID", 0)
+"""Canal base para criar tickets de suporte."""
+
+SUPPORT_TICKET_LOG_CHANNEL_ID: int = _env_int("SUPPORT_TICKET_LOG_CHANNEL_ID", 0)
+"""Canal de logs de tickets de suporte."""
+
+# Instagram Verification
+INSTA_VERIFICATION_FORM_CHANNEL_ID: int = _env_int("INSTA_VERIFICATION_FORM_CHANNEL_ID", 0)
+"""Canal com formulário de verificação Instagram."""
+
+INSTA_VERIFICATION_TICKET_CHANNEL_ID: int = _env_int("INSTA_VERIFICATION_TICKET_CHANNEL_ID", 0)
+"""Canal base para tickets de verificação Instagram."""
+
+INSTA_VERIFICATION_LOG_CHANNEL_ID: int = _env_int("INSTA_VERIFICATION_LOG_CHANNEL_ID", 0)
+"""Canal de logs de verificação Instagram."""
+
+# Staff roles
+SUPPORT_STAFF_ROLE_IDS: list[int] = _env_csv_ints("SUPPORT_STAFF_ROLE_IDS")
+"""Cargos com permissão para responder tickets de suporte."""
+
+INSTA_VERIFICATION_STAFF_ROLE_IDS: list[int] = _env_csv_ints("INSTA_VERIFICATION_STAFF_ROLE_IDS")
+"""Cargos com permissão para respon der tickets de verificação Instagram."""
+
+# Embeds
+SUPPORT_EMBED_TEXT: str = _env_str("SUPPORT_EMBED_TEXT", "")
+"""Texto do embed para formulário de suporte."""
+
+SUPPORT_EMBED_IMAGE_URL: str = _env_str("SUPPORT_EMBED_IMAGE_URL", "")
+"""URL da imagem do embed de suporte."""
+
+INSTA_VERIFICATION_EMBED_TEXT: str = _env_str("INSTA_VERIFICATION_EMBED_TEXT", "")
+"""Texto do embed para formulário de verificação Instagram."""
+
+INSTA_VERIFICATION_EMBED_IMAGE_URL: str = _env_str("INSTA_VERIFICATION_EMBED_IMAGE_URL", "")
+"""URL da imagem do embed de verificação Instagram."""
+
+# Tipos de suporte
+SUPPORT_TYPES: list[str] = _env_csv_strings(
     "SUPPORT_TYPES",
     [
         "Denúncias|Reportar um membro do servidor",
@@ -191,87 +359,119 @@ SUPPORT_TYPES = _env_csv_strings(
         "Remoção de Cargo|Solicitar remoção de cargos",
     ],
 )
+"""Tipos de suporte disponíveis (formato: Nome|Descrição)."""
 
-# ------------------------------
-# XP
-# ------------------------------
 
-# Sistema de XP por mensagens, reacoes e tempo em call.
-XP_ENABLED = _env_bool("XP_ENABLED", False)
-XP_MESSAGE_POINTS = _env_int("XP_MESSAGE_POINTS", 5)
-XP_MESSAGE_BATCH_SIZE = _env_int("XP_MESSAGE_BATCH_SIZE", 5)
-XP_MESSAGE_BATCH_POINTS = _env_int("XP_MESSAGE_BATCH_POINTS", 10)
-XP_MESSAGE_COOLDOWN_SECONDS = _env_int("XP_MESSAGE_COOLDOWN_SECONDS", 30)
-XP_VOICE_POINTS_PER_HOUR = _env_int("XP_VOICE_POINTS_PER_HOUR", 60)
+# ============================================================================
+# VIP System
+# ============================================================================
 
-# ------------------------------
-# Voice chat cleanup
-# ------------------------------
+VIP_ROLE_IDS: list[int] = _env_csv_ints("VIP_ROLE_IDS")
+"""IDs dos cargos VIP."""
 
-VOICE_CHAT_CLEANUP_ENABLED = _env_bool("VOICE_CHAT_CLEANUP_ENABLED", False)
-VOICE_CHAT_CLEANUP_TIME = os.getenv("VOICE_CHAT_CLEANUP_TIME", "03:00")
-VOICE_CHAT_CLEANUP_TIMEZONE = os.getenv(
-    "VOICE_CHAT_CLEANUP_TIMEZONE", "America/Sao_Paulo"
-)
+SHAWTY_ROLE_ID: int = _env_int("SHAWTY_ROLE_ID", 0)
+"""ID do cargo VIP especial."""
 
-# ------------------------------
-# Runtime sync/debug
-# ------------------------------
+VIP_CALL_LIMIT: int = _env_int("VIP_CALL_LIMIT", 1)
+"""Limite de calls simultâneas para VIP."""
 
-# Opcional: sincroniza comandos apenas neste servidor.
-# Isso faz os comandos aparecerem instantaneamente (sync de guild).
-GUILD_ID = 1407363296327237702
-# Modo debug (liga logs/avisos extras).
-DEBUG = True
-# Se true, remove comandos globais ao sincronizar.
-CLEAR_GLOBAL_COMMANDS = False
 
-# ------------------------------
-# Moderation and limits
-# ------------------------------
+# ============================================================================
+# XP System
+# ============================================================================
 
-# Intervalo para checar expiracao de mute/castigo.
-MUTE_WATCH_INTERVAL_SECONDS = 2
-# Cooldown para buscar convites do servidor.
-INVITES_FETCH_COOLDOWN_SECONDS = 15
-# Cache para audit log geral.
-AUDIT_LOG_CACHE_SECONDS = 5
-# Cache para audit log de canais.
-CHANNEL_AUDIT_CACHE_SECONDS = 10
-# Delay para consultar audit log de voz.
-VOICE_AUDIT_DELAY_SECONDS = 6
-# Idade maxima para aceitar eventos de audit log de voz.
-VOICE_AUDIT_MAX_AGE_SECONDS = 20
-# Se true, exige correspondencia mais strict no audit log de voz.
-VOICE_AUDIT_STRICT = False
-# Se true, permite tratar multiplos disconnects.
-VOICE_AUDIT_ALLOW_MULTI_DISCONNECT = True
-# Tempo minimo em call para contar no ranking.
-VOICE_CALL_MIN_SECONDS = 300
-# Limite maximo de mensagens por operacao de limpar.
-CLEAR_PURGE_LIMIT = 300
-# Tamanho do lote ao apagar mensagens.
-CLEAR_PURGE_BATCH_SIZE = 30
-# Delay entre lotes ao apagar mensagens.
-CLEAR_PURGE_BATCH_DELAY_SECONDS = 2
-# Tempo em segundos antes de apagar o top call da pessoa que saiu do canal.
-CALL_TIME_DELETE_SECONDS = 5
-# Tempo em segundos antes de apagar o top 5 call em canais.
-TOP_CALL_DELETE_SECONDS = 240
+XP_ENABLED: bool = _env_bool("XP_ENABLED", False)
+"""Ativa sistema de XP por mensagens, reações e tempo em call."""
 
-# ------------------------------
-# Roles
-# ------------------------------
+XP_MESSAGE_POINTS: int = _env_int("XP_MESSAGE_POINTS", 5)
+"""XP por mensagem individual."""
 
-# Cargos de castigo (sem escrever nem falar) e de mute (apenas sem falar).
-# Se o ID estiver errado, o bot tenta encontrar pelo nome.
-CASTIGO_ROLE_ID = 1460778864308392030
-# Cargo de mute (apenas sem falar).
-MUTADO_ROLE_ID = 1428512295775895622
+XP_MESSAGE_BATCH_SIZE: int = _env_int("XP_MESSAGE_BATCH_SIZE", 5)
+"""Quantidade de mensagens para ativar XP em lote."""
 
-# ------------------------------
-# Local overrides
-# ------------------------------
+XP_MESSAGE_BATCH_POINTS: int = _env_int("XP_MESSAGE_BATCH_POINTS", 10)
+"""XP extra por ating batch de mensagens."""
+
+XP_MESSAGE_COOLDOWN_SECONDS: int = _env_int("XP_MESSAGE_COOLDOWN_SECONDS", 30)
+"""Cooldown entre XPgains de mensagem."""
+
+XP_VOICE_POINTS_PER_HOUR: int = _env_int("XP_VOICE_POINTS_PER_HOUR", 60)
+"""XP por hora em call."""
+
+
+# ============================================================================
+# Voice Chat Cleanup
+# ============================================================================
+
+VOICE_CHAT_CLEANUP_ENABLED: bool = _env_bool("VOICE_CHAT_CLEANUP_ENABLED", False)
+"""Ativa limpeza automática de chats de voz."""
+
+VOICE_CHAT_CLEANUP_TIME: str = os.getenv("VOICE_CHAT_CLEANUP_TIME", "03:00")
+"""Hora do dia para limpeza (HH:MM)."""
+
+VOICE_CHAT_CLEANUP_TIMEZONE: str = os.getenv("VOICE_CHAT_CLEANUP_TIMEZONE", "America/Sao_Paulo")
+"""Timezone para agendamento da limpeza."""
+
+# ============================================================================
+# Moderation & Limits
+# ============================================================================
+
+MUTE_WATCH_INTERVAL_SECONDS: int = 2
+"""Intervalo para checar expiração de mutes/castigos."""
+
+INVITES_FETCH_COOLDOWN_SECONDS: int = 15
+"""Cooldown para buscar convites do servidor."""
+
+AUDIT_LOG_CACHE_SECONDS: int = 5
+"""TTL do cache geral de audit log."""
+
+CHANNEL_AUDIT_CACHE_SECONDS: int = 10
+"""TTL do cache de audit log de canais."""
+
+VOICE_AUDIT_DELAY_SECONDS: int = 6
+"""Delay para consultar audit log de voz."""
+
+VOICE_AUDIT_MAX_AGE_SECONDS: int = 20
+"""Idade máxima para aceitar eventos de audit log de voz."""
+
+VOICE_AUDIT_STRICT: bool = False
+"""Se True, exige correspondência mais strict no audit log de voz."""
+
+VOICE_AUDIT_ALLOW_MULTI_DISCONNECT: bool = True
+"""Se True, permite tratar múltiplos disconnects."""
+
+VOICE_CALL_MIN_SECONDS: int = 300
+"""Tempo mínimo em call para contar no ranking."""
+
+CLEAR_PURGE_LIMIT: int = 300
+"""Limite máximo de mensagens por operação de limpar."""
+
+CLEAR_PURGE_BATCH_SIZE: int = 30
+"""Tamanho do lote ao apagar mensagens."""
+
+CLEAR_PURGE_BATCH_DELAY_SECONDS: int = 2
+"""Delay entre lotes ao apagar mensagens."""
+
+CALL_TIME_DELETE_SECONDS: int = 5
+"""Tempo antes de apagar o top call do usuário que saiu do canal."""
+
+TOP_CALL_DELETE_SECONDS: int = 240
+"""Tempo antes de apagar o top 5 call em canais."""
+
+
+# ============================================================================
+# Roles (Cargos)
+# ============================================================================
+
+CASTIGO_ROLE_ID: int = 1460778864308392030
+"""Cargo de castigo (sem escrever nem falar)."""
+
+MUTADO_ROLE_ID: int = 1428512295775895622
+"""Cargo de mute (apenas sem falar)."""
+
+# ============================================================================
+# Local Overrides
+# ============================================================================
 
 try:
     import config_local as _config_local
@@ -279,201 +479,276 @@ except ImportError:
     _config_local = None
 
 if _config_local:
+    # Aplicar sobrescritas de configuração local
     for _name in dir(_config_local):
         if _name.isupper() and _name != "TOKEN":
             globals()[_name] = getattr(_config_local, _name)
 
-# ------------------------------
-# Defaults used for guild config
-# ------------------------------
 
-# Defaults usados para criar configuracoes de guild no SQLite.
-DEFAULT_PREFIX = os.getenv("DEFAULT_PREFIX", "!")
-DEFAULT_LANGUAGE = os.getenv("DEFAULT_LANGUAGE", "pt-BR")
-DEFAULT_LOG_CHANNEL_ID = _env_int("DEFAULT_LOG_CHANNEL_ID", 0)
-DEFAULT_COMMAND_CHANNEL_ID = _env_int("DEFAULT_COMMAND_CHANNEL_ID", COMMANDS_CHANNEL_ID)
-DEFAULT_WELCOME_CHANNEL_ID = _env_int("DEFAULT_WELCOME_CHANNEL_ID", WELCOME_CHANNEL_ID)
-DEFAULT_RULES_CHANNEL_ID = _env_int("DEFAULT_RULES_CHANNEL_ID", RULES_CHANNEL_ID)
-DEFAULT_BOOSTER_CHANNEL_ID = _env_int("DEFAULT_BOOSTER_CHANNEL_ID", BOOSTER_CHANNEL_ID)
-DEFAULT_INFLUENCER_CHANNEL_ID = _env_int("DEFAULT_INFLUENCER_CHANNEL_ID", INFLUENCER_CHANNEL_ID)
-DEFAULT_NOTIFICATIONS_CHANNEL_ID = _env_int(
-    "DEFAULT_NOTIFICATIONS_CHANNEL_ID",
-    NOTIFICATIONS_CHANNEL_ID,
-)
-DEFAULT_NOTIFICATIONS_ROLE_ID = _env_int(
-    "DEFAULT_NOTIFICATIONS_ROLE_ID",
-    NOTIFICATIONS_ROLE_ID,
-)
-DEFAULT_RULES_EMBED_TEXT = os.getenv("DEFAULT_RULES_EMBED_TEXT", "").strip()
-DEFAULT_RULES_EMBED_IMAGE_URL = os.getenv("DEFAULT_RULES_EMBED_IMAGE_URL", "").strip()
-DEFAULT_BOOSTER_EMBED_TEXT = os.getenv("DEFAULT_BOOSTER_EMBED_TEXT", "").strip()
-DEFAULT_BOOSTER_EMBED_IMAGE_URL = os.getenv("DEFAULT_BOOSTER_EMBED_IMAGE_URL", "").strip()
-DEFAULT_INFLUENCER_EMBED_TEXT = os.getenv("DEFAULT_INFLUENCER_EMBED_TEXT", "").strip()
-DEFAULT_INFLUENCER_EMBED_IMAGE_URL = os.getenv("DEFAULT_INFLUENCER_EMBED_IMAGE_URL", "").strip()
-DEFAULT_NOTIFICATIONS_EMBED_TEXT = os.getenv("DEFAULT_NOTIFICATIONS_EMBED_TEXT", "").strip()
-DEFAULT_NOTIFICATIONS_EMBED_IMAGE_URL = os.getenv("DEFAULT_NOTIFICATIONS_EMBED_IMAGE_URL", "").strip()
-DEFAULT_CASTIGO_ROLE_ID = _env_int("DEFAULT_CASTIGO_ROLE_ID", CASTIGO_ROLE_ID)
-DEFAULT_MUTED_ROLE_ID = _env_int("DEFAULT_MUTED_ROLE_ID", MUTADO_ROLE_ID)
-DEFAULT_LOG_CATEGORY_ID = _env_int("DEFAULT_LOG_CATEGORY_ID", LOG_CATEGORY_ID)
-DEFAULT_WELCOME_DELETE_SECONDS = _env_int("DEFAULT_WELCOME_DELETE_SECONDS", 15)
-DEFAULT_COMMAND_DELETE_SECONDS = _env_int("DEFAULT_COMMAND_DELETE_SECONDS", 15)
-DEFAULT_DEFAULT_TIMEOUT_MINUTES = _env_int("DEFAULT_DEFAULT_TIMEOUT_MINUTES", 0)
-DEFAULT_ADMIN_USER_IDS = _env_csv_ints("DEFAULT_ADMIN_USER_IDS")
-DEFAULT_ADMIN_ROLE_IDS = _env_csv_ints("DEFAULT_ADMIN_ROLE_IDS")
-DEFAULT_ENABLED_MODULES = _env_csv_strings(
+# ============================================================================
+# Guild Database Defaults
+# ============================================================================
+
+# Valores padrão usado para criar configurações de guild no SQLite.
+
+DEFAULT_PREFIX: str = os.getenv("DEFAULT_PREFIX", "!")
+"""Prefix padrão para comandos."""
+
+DEFAULT_LANGUAGE: str = os.getenv("DEFAULT_LANGUAGE", "pt-BR")
+"""Idioma padrão."""
+
+DEFAULT_LOG_CHANNEL_ID: int = _env_int("DEFAULT_LOG_CHANNEL_ID", 0)
+"""ID do canal de logs padrão."""
+
+DEFAULT_COMMAND_CHANNEL_ID: int = _env_int("DEFAULT_COMMAND_CHANNEL_ID", COMMANDS_CHANNEL_ID)
+"""ID do canal de comandos padrão."""
+
+DEFAULT_WELCOME_CHANNEL_ID: int = _env_int("DEFAULT_WELCOME_CHANNEL_ID", WELCOME_CHANNEL_ID)
+"""ID do canal de boas-vindas padrão."""
+
+DEFAULT_RULES_CHANNEL_ID: int = _env_int("DEFAULT_RULES_CHANNEL_ID", RULES_CHANNEL_ID)
+DEFAULT_BOOSTER_CHANNEL_ID: int = _env_int("DEFAULT_BOOSTER_CHANNEL_ID", BOOSTER_CHANNEL_ID)
+DEFAULT_INFLUENCER_CHANNEL_ID: int = _env_int("DEFAULT_INFLUENCER_CHANNEL_ID", INFLUENCER_CHANNEL_ID)
+DEFAULT_NOTIFICATIONS_CHANNEL_ID: int = _env_int("DEFAULT_NOTIFICATIONS_CHANNEL_ID", NOTIFICATIONS_CHANNEL_ID)
+DEFAULT_NOTIFICATIONS_ROLE_ID: int = _env_int("DEFAULT_NOTIFICATIONS_ROLE_ID", NOTIFICATIONS_ROLE_ID)
+
+# Embeds padrão
+DEFAULT_RULES_EMBED_TEXT: str = os.getenv("DEFAULT_RULES_EMBED_TEXT", "").strip()
+DEFAULT_RULES_EMBED_IMAGE_URL: str = os.getenv("DEFAULT_RULES_EMBED_IMAGE_URL", "").strip()
+DEFAULT_BOOSTER_EMBED_TEXT: str = os.getenv("DEFAULT_BOOSTER_EMBED_TEXT", "").strip()
+DEFAULT_BOOSTER_EMBED_IMAGE_URL: str = os.getenv("DEFAULT_BOOSTER_EMBED_IMAGE_URL", "").strip()
+DEFAULT_INFLUENCER_EMBED_TEXT: str = os.getenv("DEFAULT_INFLUENCER_EMBED_TEXT", "").strip()
+DEFAULT_INFLUENCER_EMBED_IMAGE_URL: str = os.getenv("DEFAULT_INFLUENCER_EMBED_IMAGE_URL", "").strip()
+DEFAULT_NOTIFICATIONS_EMBED_TEXT: str = os.getenv("DEFAULT_NOTIFICATIONS_EMBED_TEXT", "").strip()
+DEFAULT_NOTIFICATIONS_EMBED_IMAGE_URL: str = os.getenv("DEFAULT_NOTIFICATIONS_EMBED_IMAGE_URL", "").strip()
+
+# Cargos padrão
+DEFAULT_CASTIGO_ROLE_ID: int = _env_int("DEFAULT_CASTIGO_ROLE_ID", CASTIGO_ROLE_ID)
+DEFAULT_MUTED_ROLE_ID: int = _env_int("DEFAULT_MUTED_ROLE_ID", MUTADO_ROLE_ID)
+DEFAULT_LOG_CATEGORY_ID: int = _env_int("DEFAULT_LOG_CATEGORY_ID", LOG_CATEGORY_ID)
+
+# Timeouts padrão
+DEFAULT_WELCOME_DELETE_SECONDS: int = _env_int("DEFAULT_WELCOME_DELETE_SECONDS", 15)
+DEFAULT_COMMAND_DELETE_SECONDS: int = _env_int("DEFAULT_COMMAND_DELETE_SECONDS", 15)
+DEFAULT_DEFAULT_TIMEOUT_MINUTES: int = _env_int("DEFAULT_DEFAULT_TIMEOUT_MINUTES", 0)
+
+# Admin padrão
+DEFAULT_ADMIN_USER_IDS: list[int] = _env_csv_ints("DEFAULT_ADMIN_USER_IDS")
+DEFAULT_ADMIN_ROLE_IDS: list[int] = _env_csv_ints("DEFAULT_ADMIN_ROLE_IDS")
+
+# Módulos ativados
+DEFAULT_ENABLED_MODULES: list[str] = _env_csv_strings(
     "DEFAULT_ENABLED_MODULES",
     ["moderation", "welcome", "logs", "utilities"],
 )
-WELCOME_MESSAGE_TEXT = os.getenv("WELCOME_MESSAGE_TEXT", "Bem Vindo(a) à TDW")
-WELCOME_MESSAGE_PREFIX = os.getenv("WELCOME_MESSAGE_PREFIX", "<:tdw:1424419272922366123>")
-DEFAULT_WELCOME_MESSAGE_TEXT = os.getenv("DEFAULT_WELCOME_MESSAGE_TEXT", WELCOME_MESSAGE_TEXT)
-DEFAULT_WELCOME_MESSAGE_PREFIX = os.getenv("DEFAULT_WELCOME_MESSAGE_PREFIX", WELCOME_MESSAGE_PREFIX)
-DEFAULT_INVITES_FETCH_COOLDOWN_SECONDS = _env_int(
+
+# Welcome message
+WELCOME_MESSAGE_TEXT: str = os.getenv("WELCOME_MESSAGE_TEXT", "Bem Vindo(a) à TDW")
+WELCOME_MESSAGE_PREFIX: str = os.getenv("WELCOME_MESSAGE_PREFIX", "<:tdw:1424419272922366123>")
+DEFAULT_WELCOME_MESSAGE_TEXT: str = os.getenv("DEFAULT_WELCOME_MESSAGE_TEXT", WELCOME_MESSAGE_TEXT)
+DEFAULT_WELCOME_MESSAGE_PREFIX: str = os.getenv("DEFAULT_WELCOME_MESSAGE_PREFIX", WELCOME_MESSAGE_PREFIX)
+
+# Timing defaults
+DEFAULT_INVITES_FETCH_COOLDOWN_SECONDS: int = _env_int(
     "DEFAULT_INVITES_FETCH_COOLDOWN_SECONDS", INVITES_FETCH_COOLDOWN_SECONDS
 )
-DEFAULT_AUDIT_LOG_CACHE_SECONDS = _env_int(
+DEFAULT_AUDIT_LOG_CACHE_SECONDS: int = _env_int(
     "DEFAULT_AUDIT_LOG_CACHE_SECONDS", AUDIT_LOG_CACHE_SECONDS
 )
-DEFAULT_CHANNEL_AUDIT_CACHE_SECONDS = _env_int(
+DEFAULT_CHANNEL_AUDIT_CACHE_SECONDS: int = _env_int(
     "DEFAULT_CHANNEL_AUDIT_CACHE_SECONDS", CHANNEL_AUDIT_CACHE_SECONDS
 )
-DEFAULT_VOICE_AUDIT_DELAY_SECONDS = _env_int(
+DEFAULT_VOICE_AUDIT_DELAY_SECONDS: int = _env_int(
     "DEFAULT_VOICE_AUDIT_DELAY_SECONDS", VOICE_AUDIT_DELAY_SECONDS
 )
-DEFAULT_VOICE_AUDIT_MAX_AGE_SECONDS = _env_int(
+DEFAULT_VOICE_AUDIT_MAX_AGE_SECONDS: int = _env_int(
     "DEFAULT_VOICE_AUDIT_MAX_AGE_SECONDS", VOICE_AUDIT_MAX_AGE_SECONDS
 )
-DEFAULT_VOICE_AUDIT_STRICT = _env_bool("DEFAULT_VOICE_AUDIT_STRICT", VOICE_AUDIT_STRICT)
-DEFAULT_VOICE_AUDIT_ALLOW_MULTI_DISCONNECT = _env_bool(
+DEFAULT_VOICE_AUDIT_STRICT: bool = _env_bool("DEFAULT_VOICE_AUDIT_STRICT", VOICE_AUDIT_STRICT)
+DEFAULT_VOICE_AUDIT_ALLOW_MULTI_DISCONNECT: bool = _env_bool(
     "DEFAULT_VOICE_AUDIT_ALLOW_MULTI_DISCONNECT", VOICE_AUDIT_ALLOW_MULTI_DISCONNECT
 )
-DEFAULT_VOICE_CALL_MIN_SECONDS = _env_int(
+DEFAULT_VOICE_CALL_MIN_SECONDS: int = _env_int(
     "DEFAULT_VOICE_CALL_MIN_SECONDS", VOICE_CALL_MIN_SECONDS
 )
-DEFAULT_CLEAR_PURGE_LIMIT = _env_int("DEFAULT_CLEAR_PURGE_LIMIT", CLEAR_PURGE_LIMIT)
-DEFAULT_CLEAR_PURGE_BATCH_SIZE = _env_int(
+
+# Clear/Purge defaults
+DEFAULT_CLEAR_PURGE_LIMIT: int = _env_int("DEFAULT_CLEAR_PURGE_LIMIT", CLEAR_PURGE_LIMIT)
+DEFAULT_CLEAR_PURGE_BATCH_SIZE: int = _env_int(
     "DEFAULT_CLEAR_PURGE_BATCH_SIZE", CLEAR_PURGE_BATCH_SIZE
 )
-DEFAULT_CLEAR_PURGE_BATCH_DELAY_SECONDS = _env_int(
+DEFAULT_CLEAR_PURGE_BATCH_DELAY_SECONDS: int = _env_int(
     "DEFAULT_CLEAR_PURGE_BATCH_DELAY_SECONDS", CLEAR_PURGE_BATCH_DELAY_SECONDS
 )
-DEFAULT_CALL_TIME_DELETE_SECONDS = _env_int(
+DEFAULT_CALL_TIME_DELETE_SECONDS: int = _env_int(
     "DEFAULT_CALL_TIME_DELETE_SECONDS", CALL_TIME_DELETE_SECONDS
 )
-DEFAULT_TOP_CALL_DELETE_SECONDS = _env_int("DEFAULT_TOP_CALL_DELETE_SECONDS", TOP_CALL_DELETE_SECONDS)
-DEFAULT_INSTA_BOYS_CHANNEL_ID = _env_int(
+DEFAULT_TOP_CALL_DELETE_SECONDS: int = _env_int("DEFAULT_TOP_CALL_DELETE_SECONDS", TOP_CALL_DELETE_SECONDS)
+
+# Instagram defaults
+DEFAULT_INSTA_BOYS_CHANNEL_ID: int = _env_int(
     "DEFAULT_INSTA_BOYS_CHANNEL_ID", INSTA_BOYS_CHANNEL_ID
 )
-DEFAULT_INSTA_GIRLS_CHANNEL_ID = _env_int(
+DEFAULT_INSTA_GIRLS_CHANNEL_ID: int = _env_int(
     "DEFAULT_INSTA_GIRLS_CHANNEL_ID", INSTA_GIRLS_CHANNEL_ID
 )
-DEFAULT_INSTA_REACTION_EMOJI_IDS = _env_csv_ints(
-    "DEFAULT_INSTA_REACTION_EMOJI_IDS"
-) or list(INSTA_REACTION_EMOJI_IDS)
-DEFAULT_INSTA_REACTION_DELAY_SECONDS = _env_float(
+DEFAULT_INSTA_REACTION_EMOJI_IDS: list[int] = (
+    _env_csv_ints("DEFAULT_INSTA_REACTION_EMOJI_IDS") or list(INSTA_REACTION_EMOJI_IDS)
+)
+DEFAULT_INSTA_REACTION_DELAY_SECONDS: float = _env_float(
     "DEFAULT_INSTA_REACTION_DELAY_SECONDS", INSTA_REACTION_DELAY_SECONDS
 )
-DEFAULT_INSTA_REACTION_MIN_INTERVAL_SECONDS = _env_int(
+DEFAULT_INSTA_REACTION_MIN_INTERVAL_SECONDS: int = _env_int(
     "DEFAULT_INSTA_REACTION_MIN_INTERVAL_SECONDS", INSTA_REACTION_MIN_INTERVAL_SECONDS
 )
-DEFAULT_INSTA_REACTION_CACHE_MAX = _env_int(
+DEFAULT_INSTA_REACTION_CACHE_MAX: int = _env_int(
     "DEFAULT_INSTA_REACTION_CACHE_MAX", INSTA_REACTION_CACHE_MAX
 )
-DEFAULT_MEMBER_TOPIC_CHANNEL_ID = _env_int(
+
+# Member topic defaults
+DEFAULT_MEMBER_TOPIC_CHANNEL_ID: int = _env_int(
     "DEFAULT_MEMBER_TOPIC_CHANNEL_ID", MEMBER_TOPIC_CHANNEL_ID
 )
-DEFAULT_MEMBER_TOPIC_TEMPLATE = os.getenv("DEFAULT_MEMBER_TOPIC_TEMPLATE", MEMBER_TOPIC_TEMPLATE)
-DEFAULT_MEMBER_TOPIC_COOLDOWN_SECONDS = _env_int(
+DEFAULT_MEMBER_TOPIC_TEMPLATE: str = os.getenv("DEFAULT_MEMBER_TOPIC_TEMPLATE", MEMBER_TOPIC_TEMPLATE)
+DEFAULT_MEMBER_TOPIC_COOLDOWN_SECONDS: int = _env_int(
     "DEFAULT_MEMBER_TOPIC_COOLDOWN_SECONDS", MEMBER_TOPIC_COOLDOWN_SECONDS
 )
-DEFAULT_MEMBER_TOPIC_USE_EMOJI = _env_bool(
+DEFAULT_MEMBER_TOPIC_USE_EMOJI: bool = _env_bool(
     "DEFAULT_MEMBER_TOPIC_USE_EMOJI", MEMBER_TOPIC_USE_EMOJI
 )
-DEFAULT_MEMBER_TOPIC_DIGIT_EMOJI_IDS = MEMBER_TOPIC_DIGIT_EMOJI_IDS
-DEFAULT_SUPPORT_FORM_CHANNEL_ID = _env_int(
+DEFAULT_MEMBER_TOPIC_DIGIT_EMOJI_IDS: dict[str, str] = MEMBER_TOPIC_DIGIT_EMOJI_IDS
+
+# Support defaults
+DEFAULT_SUPPORT_FORM_CHANNEL_ID: int = _env_int(
     "DEFAULT_SUPPORT_FORM_CHANNEL_ID", SUPPORT_FORM_CHANNEL_ID
 )
-DEFAULT_SUPPORT_TICKET_CHANNEL_ID = _env_int(
+DEFAULT_SUPPORT_TICKET_CHANNEL_ID: int = _env_int(
     "DEFAULT_SUPPORT_TICKET_CHANNEL_ID", SUPPORT_TICKET_CHANNEL_ID
 )
-DEFAULT_SUPPORT_STAFF_ROLE_IDS = _env_csv_ints("DEFAULT_SUPPORT_STAFF_ROLE_IDS")
-DEFAULT_SUPPORT_TYPES = _env_csv_strings("DEFAULT_SUPPORT_TYPES", SUPPORT_TYPES)
-DEFAULT_ANTI_SPAM_ENABLED = _env_bool("DEFAULT_ANTI_SPAM_ENABLED", True)
-DEFAULT_ANTI_SPAM_MESSAGE_LIMIT = _env_int("DEFAULT_ANTI_SPAM_MESSAGE_LIMIT", 6)
-DEFAULT_ANTI_SPAM_WINDOW_SECONDS = _env_int("DEFAULT_ANTI_SPAM_WINDOW_SECONDS", 10)
-DEFAULT_ANTI_SPAM_TIMEOUT_MINUTES = _env_int("DEFAULT_ANTI_SPAM_TIMEOUT_MINUTES", 2)
-DEFAULT_ANTI_SPAM_DELETE_MESSAGES = _env_bool("DEFAULT_ANTI_SPAM_DELETE_MESSAGES", True)
-DEFAULT_ANTI_SPAM_LOG = _env_bool("DEFAULT_ANTI_SPAM_LOG", True)
-DEFAULT_ANTI_CRASH_ENABLED = _env_bool("DEFAULT_ANTI_CRASH_ENABLED", True)
-DEFAULT_ANTI_CRASH_LOG = _env_bool("DEFAULT_ANTI_CRASH_LOG", True)
-# Protecao contra exclusao em massa de cargos
-DEFAULT_ANTI_ROLE_DELETE_ENABLED = _env_bool("DEFAULT_ANTI_ROLE_DELETE_ENABLED", False)
-DEFAULT_ANTI_ROLE_DELETE_LIMIT = _env_int("DEFAULT_ANTI_ROLE_DELETE_LIMIT", 3)
-DEFAULT_ANTI_ROLE_DELETE_WINDOW_MINUTES = _env_int(
+DEFAULT_SUPPORT_TICKET_LOG_CHANNEL_ID: int = _env_int(
+    "DEFAULT_SUPPORT_TICKET_LOG_CHANNEL_ID", SUPPORT_TICKET_LOG_CHANNEL_ID
+)
+DEFAULT_INSTA_VERIFICATION_FORM_CHANNEL_ID: int = _env_int(
+    "DEFAULT_INSTA_VERIFICATION_FORM_CHANNEL_ID", INSTA_VERIFICATION_FORM_CHANNEL_ID
+)
+DEFAULT_INSTA_VERIFICATION_TICKET_CHANNEL_ID: int = _env_int(
+    "DEFAULT_INSTA_VERIFICATION_TICKET_CHANNEL_ID", INSTA_VERIFICATION_TICKET_CHANNEL_ID
+)
+DEFAULT_INSTA_VERIFICATION_LOG_CHANNEL_ID: int = _env_int(
+    "DEFAULT_INSTA_VERIFICATION_LOG_CHANNEL_ID", INSTA_VERIFICATION_LOG_CHANNEL_ID
+)
+DEFAULT_SUPPORT_STAFF_ROLE_IDS: list[int] = _env_csv_ints("DEFAULT_SUPPORT_STAFF_ROLE_IDS")
+DEFAULT_INSTA_VERIFICATION_STAFF_ROLE_IDS: list[int] = _env_csv_ints("DEFAULT_INSTA_VERIFICATION_STAFF_ROLE_IDS")
+DEFAULT_SUPPORT_EMBED_TEXT: str = _env_str("DEFAULT_SUPPORT_EMBED_TEXT", SUPPORT_EMBED_TEXT)
+DEFAULT_SUPPORT_EMBED_IMAGE_URL: str = _env_str(
+    "DEFAULT_SUPPORT_EMBED_IMAGE_URL", SUPPORT_EMBED_IMAGE_URL
+)
+DEFAULT_INSTA_VERIFICATION_EMBED_TEXT: str = _env_str(
+    "DEFAULT_INSTA_VERIFICATION_EMBED_TEXT", INSTA_VERIFICATION_EMBED_TEXT
+)
+DEFAULT_INSTA_VERIFICATION_EMBED_IMAGE_URL: str = _env_str(
+    "DEFAULT_INSTA_VERIFICATION_EMBED_IMAGE_URL", INSTA_VERIFICATION_EMBED_IMAGE_URL
+)
+DEFAULT_SUPPORT_TYPES: list[str] = _env_csv_strings("DEFAULT_SUPPORT_TYPES", SUPPORT_TYPES)
+
+# VIP defaults
+DEFAULT_VIP_ROLE_IDS: list[int] = _env_csv_ints("DEFAULT_VIP_ROLE_IDS")
+DEFAULT_SHAWTY_ROLE_ID: int = _env_int("DEFAULT_SHAWTY_ROLE_ID", SHAWTY_ROLE_ID)
+DEFAULT_VIP_CALL_LIMIT: int = _env_int("DEFAULT_VIP_CALL_LIMIT", VIP_CALL_LIMIT)
+DEFAULT_VIP_SETTINGS: dict = {}
+
+# Anti-Spam defaults
+DEFAULT_ANTI_SPAM_ENABLED: bool = _env_bool("DEFAULT_ANTI_SPAM_ENABLED", True)
+DEFAULT_ANTI_SPAM_MESSAGE_LIMIT: int = _env_int("DEFAULT_ANTI_SPAM_MESSAGE_LIMIT", 6)
+DEFAULT_ANTI_SPAM_WINDOW_SECONDS: int = _env_int("DEFAULT_ANTI_SPAM_WINDOW_SECONDS", 10)
+DEFAULT_ANTI_SPAM_TIMEOUT_MINUTES: int = _env_int("DEFAULT_ANTI_SPAM_TIMEOUT_MINUTES", 2)
+DEFAULT_ANTI_SPAM_DELETE_MESSAGES: bool = _env_bool("DEFAULT_ANTI_SPAM_DELETE_MESSAGES", True)
+DEFAULT_ANTI_SPAM_LOG: bool = _env_bool("DEFAULT_ANTI_SPAM_LOG", True)
+
+# Anti-Crash defaults
+DEFAULT_ANTI_CRASH_ENABLED: bool = _env_bool("DEFAULT_ANTI_CRASH_ENABLED", True)
+DEFAULT_ANTI_CRASH_LOG: bool = _env_bool("DEFAULT_ANTI_CRASH_LOG", True)
+
+# Anti-Role Delete defaults
+DEFAULT_ANTI_ROLE_DELETE_ENABLED: bool = _env_bool("DEFAULT_ANTI_ROLE_DELETE_ENABLED", False)
+DEFAULT_ANTI_ROLE_DELETE_LIMIT: int = _env_int("DEFAULT_ANTI_ROLE_DELETE_LIMIT", 3)
+DEFAULT_ANTI_ROLE_DELETE_WINDOW_MINUTES: int = _env_int(
     "DEFAULT_ANTI_ROLE_DELETE_WINDOW_MINUTES", 1
 )
-DEFAULT_ANTI_ROLE_DELETE_LOG_CHANNEL_ID = _env_int(
+DEFAULT_ANTI_ROLE_DELETE_LOG_CHANNEL_ID: int = _env_int(
     "DEFAULT_ANTI_ROLE_DELETE_LOG_CHANNEL_ID", 0
 )
-DEFAULT_ANTI_ROLE_DELETE_ACTION = os.getenv(
-    "DEFAULT_ANTI_ROLE_DELETE_ACTION", "remove_roles"
-).strip() or "remove_roles"
-# Protecao contra kick em massa
-DEFAULT_ANTI_KICK_ENABLED = _env_bool("DEFAULT_ANTI_KICK_ENABLED", False)
-DEFAULT_ANTI_KICK_LIMIT = _env_int("DEFAULT_ANTI_KICK_LIMIT", 3)
-DEFAULT_ANTI_KICK_WINDOW_MINUTES = _env_int("DEFAULT_ANTI_KICK_WINDOW_MINUTES", 1)
-DEFAULT_ANTI_KICK_LOG_CHANNEL_ID = _env_int("DEFAULT_ANTI_KICK_LOG_CHANNEL_ID", 0)
-DEFAULT_ANTI_KICK_ACTION = os.getenv("DEFAULT_ANTI_KICK_ACTION", "remove_roles").strip() or "remove_roles"
-# Protecao contra ban em massa
-DEFAULT_ANTI_BAN_ENABLED = _env_bool("DEFAULT_ANTI_BAN_ENABLED", False)
-DEFAULT_ANTI_BAN_LIMIT = _env_int("DEFAULT_ANTI_BAN_LIMIT", 3)
-DEFAULT_ANTI_BAN_WINDOW_MINUTES = _env_int("DEFAULT_ANTI_BAN_WINDOW_MINUTES", 1)
-DEFAULT_ANTI_BAN_LOG_CHANNEL_ID = _env_int("DEFAULT_ANTI_BAN_LOG_CHANNEL_ID", 0)
-DEFAULT_ANTI_BAN_ACTION = os.getenv("DEFAULT_ANTI_BAN_ACTION", "remove_roles").strip() or "remove_roles"
-# Protecao contra exclusao de canais em massa
-DEFAULT_ANTI_CHANNEL_DELETE_ENABLED = _env_bool("DEFAULT_ANTI_CHANNEL_DELETE_ENABLED", False)
-DEFAULT_ANTI_CHANNEL_DELETE_LIMIT = _env_int("DEFAULT_ANTI_CHANNEL_DELETE_LIMIT", 3)
-DEFAULT_ANTI_CHANNEL_DELETE_WINDOW_MINUTES = _env_int(
+DEFAULT_ANTI_ROLE_DELETE_ACTION: str = (
+    os.getenv("DEFAULT_ANTI_ROLE_DELETE_ACTION", "remove_roles").strip() or "remove_roles"
+)
+
+# Anti-Kick defaults
+DEFAULT_ANTI_KICK_ENABLED: bool = _env_bool("DEFAULT_ANTI_KICK_ENABLED", False)
+DEFAULT_ANTI_KICK_LIMIT: int = _env_int("DEFAULT_ANTI_KICK_LIMIT", 3)
+DEFAULT_ANTI_KICK_WINDOW_MINUTES: int = _env_int("DEFAULT_ANTI_KICK_WINDOW_MINUTES", 1)
+DEFAULT_ANTI_KICK_LOG_CHANNEL_ID: int = _env_int("DEFAULT_ANTI_KICK_LOG_CHANNEL_ID", 0)
+DEFAULT_ANTI_KICK_ACTION: str = (
+    os.getenv("DEFAULT_ANTI_KICK_ACTION", "remove_roles").strip() or "remove_roles"
+)
+
+# Anti-Ban defaults
+DEFAULT_ANTI_BAN_ENABLED: bool = _env_bool("DEFAULT_ANTI_BAN_ENABLED", False)
+DEFAULT_ANTI_BAN_LIMIT: int = _env_int("DEFAULT_ANTI_BAN_LIMIT", 3)
+DEFAULT_ANTI_BAN_WINDOW_MINUTES: int = _env_int("DEFAULT_ANTI_BAN_WINDOW_MINUTES", 1)
+DEFAULT_ANTI_BAN_LOG_CHANNEL_ID: int = _env_int("DEFAULT_ANTI_BAN_LOG_CHANNEL_ID", 0)
+DEFAULT_ANTI_BAN_ACTION: str = (
+    os.getenv("DEFAULT_ANTI_BAN_ACTION", "remove_roles").strip() or "remove_roles"
+)
+
+# Anti-Channel Delete defaults
+DEFAULT_ANTI_CHANNEL_DELETE_ENABLED: bool = _env_bool("DEFAULT_ANTI_CHANNEL_DELETE_ENABLED", False)
+DEFAULT_ANTI_CHANNEL_DELETE_LIMIT: int = _env_int("DEFAULT_ANTI_CHANNEL_DELETE_LIMIT", 3)
+DEFAULT_ANTI_CHANNEL_DELETE_WINDOW_MINUTES: int = _env_int(
     "DEFAULT_ANTI_CHANNEL_DELETE_WINDOW_MINUTES", 1
 )
-DEFAULT_ANTI_CHANNEL_DELETE_LOG_CHANNEL_ID = _env_int(
+DEFAULT_ANTI_CHANNEL_DELETE_LOG_CHANNEL_ID: int = _env_int(
     "DEFAULT_ANTI_CHANNEL_DELETE_LOG_CHANNEL_ID", 0
 )
-DEFAULT_ANTI_CHANNEL_DELETE_ACTION = os.getenv(
-    "DEFAULT_ANTI_CHANNEL_DELETE_ACTION", "remove_roles"
-).strip() or "remove_roles"
-# Bloqueio de contas novas
-DEFAULT_MIN_ACCOUNT_AGE_ENABLED = _env_bool("DEFAULT_MIN_ACCOUNT_AGE_ENABLED", False)
-DEFAULT_MIN_ACCOUNT_AGE_DAYS = _env_int("DEFAULT_MIN_ACCOUNT_AGE_DAYS", 0)
+DEFAULT_ANTI_CHANNEL_DELETE_ACTION: str = (
+    os.getenv("DEFAULT_ANTI_CHANNEL_DELETE_ACTION", "remove_roles").strip() or "remove_roles"
+)
+
+# Min Account Age defaults
+DEFAULT_MIN_ACCOUNT_AGE_ENABLED: bool = _env_bool("DEFAULT_MIN_ACCOUNT_AGE_ENABLED", False)
+DEFAULT_MIN_ACCOUNT_AGE_DAYS: int = _env_int("DEFAULT_MIN_ACCOUNT_AGE_DAYS", 0)
+
 # XP defaults
-DEFAULT_XP_ENABLED = _env_bool("DEFAULT_XP_ENABLED", XP_ENABLED)
-DEFAULT_XP_MESSAGE_POINTS = _env_int("DEFAULT_XP_MESSAGE_POINTS", XP_MESSAGE_POINTS)
-DEFAULT_XP_MESSAGE_BATCH_SIZE = _env_int(
+DEFAULT_XP_ENABLED: bool = _env_bool("DEFAULT_XP_ENABLED", XP_ENABLED)
+DEFAULT_XP_MESSAGE_POINTS: int = _env_int("DEFAULT_XP_MESSAGE_POINTS", XP_MESSAGE_POINTS)
+DEFAULT_XP_MESSAGE_BATCH_SIZE: int = _env_int(
     "DEFAULT_XP_MESSAGE_BATCH_SIZE", XP_MESSAGE_BATCH_SIZE
 )
-DEFAULT_XP_MESSAGE_BATCH_POINTS = _env_int(
+DEFAULT_XP_MESSAGE_BATCH_POINTS: int = _env_int(
     "DEFAULT_XP_MESSAGE_BATCH_POINTS", XP_MESSAGE_BATCH_POINTS
 )
-DEFAULT_XP_MESSAGE_COOLDOWN_SECONDS = _env_int(
+DEFAULT_XP_MESSAGE_COOLDOWN_SECONDS: int = _env_int(
     "DEFAULT_XP_MESSAGE_COOLDOWN_SECONDS", XP_MESSAGE_COOLDOWN_SECONDS
 )
-DEFAULT_XP_VOICE_POINTS_PER_HOUR = _env_int(
+DEFAULT_XP_VOICE_POINTS_PER_HOUR: int = _env_int(
     "DEFAULT_XP_VOICE_POINTS_PER_HOUR", XP_VOICE_POINTS_PER_HOUR
 )
-# Voice chat cleanup defaults
-DEFAULT_VOICE_CHAT_CLEANUP_ENABLED = _env_bool(
+
+# Voice Chat Cleanup defaults
+DEFAULT_VOICE_CHAT_CLEANUP_ENABLED: bool = _env_bool(
     "DEFAULT_VOICE_CHAT_CLEANUP_ENABLED", VOICE_CHAT_CLEANUP_ENABLED
 )
-DEFAULT_VOICE_CHAT_CLEANUP_TIME = os.getenv(
+DEFAULT_VOICE_CHAT_CLEANUP_TIME: str = os.getenv(
     "DEFAULT_VOICE_CHAT_CLEANUP_TIME", VOICE_CHAT_CLEANUP_TIME
 )
-DEFAULT_VOICE_CHAT_CLEANUP_TIMEZONE = os.getenv(
+DEFAULT_VOICE_CHAT_CLEANUP_TIMEZONE: str = os.getenv(
     "DEFAULT_VOICE_CHAT_CLEANUP_TIMEZONE", VOICE_CHAT_CLEANUP_TIMEZONE
 )
-# Comandos slash ativos no servidor (demais ficam apenas no prefixo).
-DEFAULT_SLASH_ENABLED_COMMANDS = _env_csv_strings(
+
+# Slash Commands defaults
+DEFAULT_SLASH_ENABLED_COMMANDS: list[str] = _env_csv_strings(
     "DEFAULT_SLASH_ENABLED_COMMANDS",
-    ["perfil", "tempo-call", "top-xp"],
+    ["perfil", "tempo-call", "top-xp", "nectarvip"],
 )
-# Controle de cargos por comando (nome -> lista de role IDs)
+
+# Command Role IDs (nome -> lista de role IDs)
 DEFAULT_COMMAND_ROLE_IDS: dict[str, list[int]] = {}

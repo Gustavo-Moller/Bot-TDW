@@ -1,7 +1,21 @@
+"""
+Guild Configuration Repository
+
+Manages persistent storage and caching of guild configurations.
+Provides CRUD operations for guild settings and custom embeds.
+
+Features:
+    - Thread-safe guild config caching with TTL eviction
+    - Database-backed persistence with automatic table initialization
+    - Comprehensive normalization and validation of config values
+    - Async/sync wrapper pairs for DB operations
+"""
+
 import asyncio
 import json
-import time
 import threading
+import time
+from typing import Any
 
 import config
 from db import database
@@ -24,12 +38,25 @@ from db.config_utils import (
 )
 from db.models import GuildConfig
 
-CACHE_TTL_SECONDS = 60
+# Cache configuration
+CACHE_TTL_SECONDS: int = 60
 _cache: dict[int, tuple[GuildConfig, float]] = {}
 _cache_lock = threading.Lock()
 
+# ============================================================================
+# TABLE SCHEMA HELPERS
+# ============================================================================
 
-def _normalize_columns(columns):
+
+def _normalize_columns(columns: list[tuple[str, str, Any]]) -> list[tuple[str, str]]:
+    """Convert column definitions to SQL-compatible format.
+    
+    Args:
+        columns: List of (name, sql_type, default_value) tuples.
+        
+    Returns:
+        List of (name, sql_definition) tuples with defaults included if present.
+    """
     normalized = []
     for name, sql_type, default in columns:
         if default is None:
@@ -40,11 +67,25 @@ def _normalize_columns(columns):
     return normalized
 
 
-def _normalize_guild_id(value) -> int:
+def _normalize_guild_id(value: int | str) -> int:
+    """Convert value to normalized guild ID (int).
+    
+    Args:
+        value: Guild ID as int or string.
+        
+    Returns:
+        Guild ID as int.
+    """
     return int(value)
 
 
 def init_guild_config_table() -> None:
+    """Initialize the guild_configs table with all required columns.
+    
+    Creates the table if it doesn't exist, and adds any missing columns 
+    from the current schema definition. Performs schema evolution by checking
+    existing columns and adding new ones via ALTER TABLE if needed.
+    """
     columns = [
         ("guild_id", "INTEGER PRIMARY KEY", None),
         ("prefix", "TEXT NOT NULL", config.DEFAULT_PREFIX),
@@ -65,6 +106,10 @@ def init_guild_config_table() -> None:
             "INTEGER NOT NULL",
             config.DEFAULT_NOTIFICATIONS_ROLE_ID,
         ),
+        ("vip_role_ids", "TEXT NOT NULL", config.DEFAULT_VIP_ROLE_IDS),
+        ("vip_settings", "TEXT NOT NULL", config.DEFAULT_VIP_SETTINGS),
+        ("shawty_role_id", "INTEGER NOT NULL", config.DEFAULT_SHAWTY_ROLE_ID),
+        ("vip_call_limit", "INTEGER NOT NULL", config.DEFAULT_VIP_CALL_LIMIT),
         ("rules_embed_text", "TEXT NOT NULL", config.DEFAULT_RULES_EMBED_TEXT),
         ("rules_embed_image_url", "TEXT NOT NULL", config.DEFAULT_RULES_EMBED_IMAGE_URL),
         ("booster_embed_text", "TEXT NOT NULL", config.DEFAULT_BOOSTER_EMBED_TEXT),
@@ -130,7 +175,40 @@ def init_guild_config_table() -> None:
         ("member_topic_digit_emoji_ids", "TEXT NOT NULL", config.DEFAULT_MEMBER_TOPIC_DIGIT_EMOJI_IDS),
         ("support_form_channel_id", "INTEGER NOT NULL", config.DEFAULT_SUPPORT_FORM_CHANNEL_ID),
         ("support_ticket_channel_id", "INTEGER NOT NULL", config.DEFAULT_SUPPORT_TICKET_CHANNEL_ID),
+        ("support_ticket_log_channel_id", "INTEGER NOT NULL", config.DEFAULT_SUPPORT_TICKET_LOG_CHANNEL_ID),
+        (
+            "insta_verification_form_channel_id",
+            "INTEGER NOT NULL",
+            config.DEFAULT_INSTA_VERIFICATION_FORM_CHANNEL_ID,
+        ),
+        (
+            "insta_verification_ticket_channel_id",
+            "INTEGER NOT NULL",
+            config.DEFAULT_INSTA_VERIFICATION_TICKET_CHANNEL_ID,
+        ),
+        (
+            "insta_verification_log_channel_id",
+            "INTEGER NOT NULL",
+            config.DEFAULT_INSTA_VERIFICATION_LOG_CHANNEL_ID,
+        ),
+        ("support_embed_text", "TEXT NOT NULL", config.DEFAULT_SUPPORT_EMBED_TEXT),
+        ("support_embed_image_url", "TEXT NOT NULL", config.DEFAULT_SUPPORT_EMBED_IMAGE_URL),
+        (
+            "insta_verification_embed_text",
+            "TEXT NOT NULL",
+            config.DEFAULT_INSTA_VERIFICATION_EMBED_TEXT,
+        ),
+        (
+            "insta_verification_embed_image_url",
+            "TEXT NOT NULL",
+            config.DEFAULT_INSTA_VERIFICATION_EMBED_IMAGE_URL,
+        ),
         ("support_staff_role_ids", "TEXT NOT NULL", config.DEFAULT_SUPPORT_STAFF_ROLE_IDS),
+        (
+            "insta_verification_staff_role_ids",
+            "TEXT NOT NULL",
+            config.DEFAULT_INSTA_VERIFICATION_STAFF_ROLE_IDS,
+        ),
         ("support_types", "TEXT NOT NULL", config.DEFAULT_SUPPORT_TYPES),
         ("anti_spam_enabled", "INTEGER NOT NULL", config.DEFAULT_ANTI_SPAM_ENABLED),
         ("anti_spam_message_limit", "INTEGER NOT NULL", config.DEFAULT_ANTI_SPAM_MESSAGE_LIMIT),
@@ -265,7 +343,22 @@ def init_guild_config_table() -> None:
         database.execute(f"ALTER TABLE guild_configs ADD COLUMN {definition}")
 
 
+# ============================================================================
+# CUSTOM EMBEDS TABLE AND CRUD
+# ============================================================================
+
+
 def init_custom_embeds_table() -> None:
+    """Initialize the custom_embeds table for guild-specific embed storage.
+    
+    Creates the table with columns for embed metadata:
+    - id: Auto-incrementing primary key
+    - guild_id: Foreign key to guild
+    - name: Embed identifier
+    - channel_id: Associated Discord channel
+    - description, image_url, color: Embed content fields
+    - created_at, updated_at: Timestamps
+    """
     database.execute(
         """
         CREATE TABLE IF NOT EXISTS custom_embeds (
@@ -290,6 +383,15 @@ def init_custom_embeds_table() -> None:
 
 
 def list_custom_embeds(guild_id: int) -> list[dict]:
+    """List all custom embeds for a guild.
+    
+    Args:
+        guild_id: Discord guild ID.
+        
+    Returns:
+        List of embed dictionaries with id, name, channel_id, description,
+        image_url, and color fields. Sorted by name (case-insensitive).
+    """
     rows = database.fetchall(
         """
         SELECT id, name, channel_id, description, image_url, color
@@ -313,6 +415,15 @@ def list_custom_embeds(guild_id: int) -> list[dict]:
 
 
 def get_custom_embed(guild_id: int, embed_id: int) -> dict | None:
+    """Retrieve a specific custom embed by ID.
+    
+    Args:
+        guild_id: Discord guild ID.
+        embed_id: Embed database ID.
+        
+    Returns:
+        Embed dictionary if found, None otherwise.
+    """
     row = database.fetchone(
         """
         SELECT id, name, channel_id, description, image_url, color
@@ -341,6 +452,19 @@ def create_custom_embed(
     image_url: str,
     color: str,
 ) -> int:
+    """Create a new custom embed for a guild.
+    
+    Args:
+        guild_id: Discord guild ID.
+        name: Embed identifier name.
+        channel_id: Associated Discord channel ID.
+        description: Embed content description.
+        image_url: Embed image URL.
+        color: Embed color hex code.
+        
+    Returns:
+        New embed database ID, or 0 if insertion failed.
+    """
     now = time.time()
     database.execute(
         """
@@ -372,6 +496,17 @@ def update_custom_embed(
     image_url: str,
     color: str,
 ) -> None:
+    """Update an existing custom embed.
+    
+    Args:
+        guild_id: Discord guild ID.
+        embed_id: Embed database ID to update.
+        name: New embed identifier name.
+        channel_id: New associated Discord channel ID.
+        description: New embed content description.
+        image_url: New embed image URL.
+        color: New embed color hex code.
+    """
     now = time.time()
     database.execute(
         """
@@ -393,6 +528,12 @@ def update_custom_embed(
 
 
 def delete_custom_embed(guild_id: int, embed_id: int) -> None:
+    """Delete a custom embed.
+    
+    Args:
+        guild_id: Discord guild ID.
+        embed_id: Embed database ID to delete.
+    """
     database.execute(
         "DELETE FROM custom_embeds WHERE guild_id = ? AND id = ?",
         (_normalize_guild_id(guild_id), int(embed_id)),
@@ -401,8 +542,21 @@ def delete_custom_embed(guild_id: int, embed_id: int) -> None:
 
 
 
+# ============================================================================
+# GUILD CONFIG BUILDING AND MAPPING
+# ============================================================================
+
 
 def _build_default_config(guild_id: int) -> GuildConfig:
+    """Build a GuildConfig object with all default values from config module.
+    
+    Args:
+        guild_id: Discord guild ID to create config for.
+        
+    Returns:
+        GuildConfig dataclass instance with all fields set to defaults.
+        This is used as fallback when no stored config exists for a guild.
+    """
     return GuildConfig(
         guild_id=guild_id,
         prefix=config.DEFAULT_PREFIX,
@@ -415,6 +569,10 @@ def _build_default_config(guild_id: int) -> GuildConfig:
         influencer_channel_id=config.DEFAULT_INFLUENCER_CHANNEL_ID,
         notifications_channel_id=config.DEFAULT_NOTIFICATIONS_CHANNEL_ID,
         notifications_role_id=config.DEFAULT_NOTIFICATIONS_ROLE_ID,
+        vip_role_ids=_normalize_ids(config.DEFAULT_VIP_ROLE_IDS),
+        vip_settings=_deserialize_json_dict(config.DEFAULT_VIP_SETTINGS, {}),
+        shawty_role_id=_coerce_int(config.DEFAULT_SHAWTY_ROLE_ID, 0),
+        vip_call_limit=_coerce_int(config.DEFAULT_VIP_CALL_LIMIT, 1),
         rules_embed_text=str(config.DEFAULT_RULES_EMBED_TEXT or "").strip(),
         rules_embed_image_url=str(config.DEFAULT_RULES_EMBED_IMAGE_URL or "").strip(),
         booster_embed_text=str(config.DEFAULT_BOOSTER_EMBED_TEXT or "").strip(),
@@ -468,7 +626,30 @@ def _build_default_config(guild_id: int) -> GuildConfig:
         ),
         support_form_channel_id=_coerce_int(config.DEFAULT_SUPPORT_FORM_CHANNEL_ID, 0),
         support_ticket_channel_id=_coerce_int(config.DEFAULT_SUPPORT_TICKET_CHANNEL_ID, 0),
+        support_ticket_log_channel_id=_coerce_int(
+            config.DEFAULT_SUPPORT_TICKET_LOG_CHANNEL_ID, 0
+        ),
+        insta_verification_form_channel_id=_coerce_int(
+            config.DEFAULT_INSTA_VERIFICATION_FORM_CHANNEL_ID, 0
+        ),
+        insta_verification_ticket_channel_id=_coerce_int(
+            config.DEFAULT_INSTA_VERIFICATION_TICKET_CHANNEL_ID, 0
+        ),
+        insta_verification_log_channel_id=_coerce_int(
+            config.DEFAULT_INSTA_VERIFICATION_LOG_CHANNEL_ID, 0
+        ),
+        support_embed_text=str(config.DEFAULT_SUPPORT_EMBED_TEXT or "").strip(),
+        support_embed_image_url=str(config.DEFAULT_SUPPORT_EMBED_IMAGE_URL or "").strip(),
+        insta_verification_embed_text=str(
+            config.DEFAULT_INSTA_VERIFICATION_EMBED_TEXT or ""
+        ).strip(),
+        insta_verification_embed_image_url=str(
+            config.DEFAULT_INSTA_VERIFICATION_EMBED_IMAGE_URL or ""
+        ).strip(),
         support_staff_role_ids=_normalize_ids(config.DEFAULT_SUPPORT_STAFF_ROLE_IDS),
+        insta_verification_staff_role_ids=_normalize_ids(
+            config.DEFAULT_INSTA_VERIFICATION_STAFF_ROLE_IDS
+        ),
         support_types=_normalize_label_list(config.DEFAULT_SUPPORT_TYPES),
         anti_spam_enabled=_coerce_bool(config.DEFAULT_ANTI_SPAM_ENABLED, True),
         anti_spam_message_limit=config.DEFAULT_ANTI_SPAM_MESSAGE_LIMIT,
@@ -543,7 +724,19 @@ def _build_default_config(guild_id: int) -> GuildConfig:
     )
 
 
-def _row_to_config(row) -> GuildConfig:
+def _row_to_config(row: tuple) -> GuildConfig:
+    """Convert a database row to a GuildConfig dataclass instance.
+    
+    Unpacks all 115+ database fields and applies normalization/coercion
+    to ensure correct types and ranges. Deserializes JSON fields and
+    applies defaults where needed.
+    
+    Args:
+        row: Database row tuple from guild_configs table.
+        
+    Returns:
+        Fully initialized and validated GuildConfig instance.
+    """
     (
         guild_id,
         prefix,
@@ -556,6 +749,10 @@ def _row_to_config(row) -> GuildConfig:
         influencer_channel_id,
         notifications_channel_id,
         notifications_role_id,
+        vip_role_ids,
+        vip_settings,
+        shawty_role_id,
+        vip_call_limit,
         rules_embed_text,
         rules_embed_image_url,
         booster_embed_text,
@@ -601,7 +798,16 @@ def _row_to_config(row) -> GuildConfig:
         member_topic_digit_emoji_ids,
         support_form_channel_id,
         support_ticket_channel_id,
+        support_ticket_log_channel_id,
+        insta_verification_form_channel_id,
+        insta_verification_ticket_channel_id,
+        insta_verification_log_channel_id,
+        support_embed_text,
+        support_embed_image_url,
+        insta_verification_embed_text,
+        insta_verification_embed_image_url,
         support_staff_role_ids,
+        insta_verification_staff_role_ids,
         support_types,
         anti_spam_enabled,
         anti_spam_message_limit,
@@ -656,6 +862,10 @@ def _row_to_config(row) -> GuildConfig:
         influencer_channel_id=_coerce_int(influencer_channel_id, 0),
         notifications_channel_id=_coerce_int(notifications_channel_id, 0),
         notifications_role_id=_coerce_int(notifications_role_id, 0),
+        vip_role_ids=_normalize_ids(_deserialize_json_list(vip_role_ids, [])),
+        vip_settings=_deserialize_json_dict(vip_settings, {}),
+        shawty_role_id=_coerce_int(shawty_role_id, 0),
+        vip_call_limit=_coerce_int(vip_call_limit, 1),
         rules_embed_text=str(rules_embed_text or "").strip(),
         rules_embed_image_url=str(rules_embed_image_url or "").strip(),
         booster_embed_text=str(booster_embed_text or "").strip(),
@@ -713,8 +923,30 @@ def _row_to_config(row) -> GuildConfig:
         ),
         support_form_channel_id=_coerce_int(support_form_channel_id, 0),
         support_ticket_channel_id=_coerce_int(support_ticket_channel_id, 0),
+        support_ticket_log_channel_id=_coerce_int(support_ticket_log_channel_id, 0),
+        insta_verification_form_channel_id=_coerce_int(
+            insta_verification_form_channel_id, 0
+        ),
+        insta_verification_ticket_channel_id=_coerce_int(
+            insta_verification_ticket_channel_id, 0
+        ),
+        insta_verification_log_channel_id=_coerce_int(
+            insta_verification_log_channel_id, 0
+        ),
+        support_embed_text=str(support_embed_text or "").strip(),
+        support_embed_image_url=str(support_embed_image_url or "").strip(),
+        insta_verification_embed_text=str(insta_verification_embed_text or "").strip(),
+        insta_verification_embed_image_url=str(
+            insta_verification_embed_image_url or ""
+        ).strip(),
         support_staff_role_ids=_normalize_ids(
             _deserialize_json_list(support_staff_role_ids, config.DEFAULT_SUPPORT_STAFF_ROLE_IDS)
+        ),
+        insta_verification_staff_role_ids=_normalize_ids(
+            _deserialize_json_list(
+                insta_verification_staff_role_ids,
+                config.DEFAULT_INSTA_VERIFICATION_STAFF_ROLE_IDS,
+            )
         ),
         support_types=_normalize_label_list(
             _deserialize_json_list(support_types, config.DEFAULT_SUPPORT_TYPES)
@@ -775,16 +1007,47 @@ def _row_to_config(row) -> GuildConfig:
     return config_obj
 
 
+# ============================================================================
+# CACHE MANAGEMENT (THREAD-SAFE TTL CACHE)
+# ============================================================================
+
+
 def _set_cache(config_obj: GuildConfig) -> None:
+    """Store a GuildConfig in memory cache with current timestamp.
+    
+    Thread-safe operation using lock. Cache entry includes both the config
+    object and a monotonic timestamp for TTL tracking.
+    
+    Args:
+        config_obj: GuildConfig instance to cache.
+    """
     with _cache_lock:
         _cache[_cache_key(config_obj.guild_id)] = (config_obj, time.monotonic())
 
 
 def _cache_key(guild_id: int) -> int:
+    """Normalize guild ID for use as cache dictionary key.
+    
+    Args:
+        guild_id: Discord guild ID.
+        
+    Returns:
+        Normalized guild ID (currently just int conversion).
+    """
     return _normalize_guild_id(guild_id)
 
 
 def _get_cached(guild_id: int) -> GuildConfig | None:
+    """Retrieve a GuildConfig from cache if still valid.
+    
+    Checks cache TTL and evicts entry if expired. Thread-safe access.
+    
+    Args:
+        guild_id: Discord guild ID to retrieve.
+        
+    Returns:
+        Cached GuildConfig if found and TTL not expired, None otherwise.
+    """
     key = _cache_key(guild_id)
     with _cache_lock:
         cached = _cache.get(key)
@@ -799,11 +1062,32 @@ def _get_cached(guild_id: int) -> GuildConfig | None:
 
 
 def invalidate_guild_cache(guild_id: int) -> None:
+    """Invalidate cached config for a guild (force DB reload on next access).
+    
+    Thread-safe cache eviction. Called when config is updated to ensure
+    fresh data is fetched from database on next access.
+    
+    Args:
+        guild_id: Discord guild ID to invalidate.
+    """
     with _cache_lock:
         _cache.pop(_cache_key(guild_id), None)
 
 
+# ============================================================================
+# SYNCHRONOUS CONFIG CRUD & PERSISTENCE
+# ============================================================================
+
+
 def _insert_config(config_obj: GuildConfig) -> None:
+    """Insert a new guild config into the database.
+    
+    Uses INSERT OR IGNORE to handle duplicate guild IDs safely.
+    Serializes complex types to JSON before insertion.
+    
+    Args:
+        config_obj: GuildConfig instance to persist.
+    """
     database.execute(
         """
         INSERT OR IGNORE INTO guild_configs (
@@ -818,6 +1102,10 @@ def _insert_config(config_obj: GuildConfig) -> None:
             influencer_channel_id,
             notifications_channel_id,
             notifications_role_id,
+            vip_role_ids,
+            vip_settings,
+            shawty_role_id,
+            vip_call_limit,
             rules_embed_text,
             rules_embed_image_url,
             booster_embed_text,
@@ -863,7 +1151,16 @@ def _insert_config(config_obj: GuildConfig) -> None:
             member_topic_digit_emoji_ids,
             support_form_channel_id,
             support_ticket_channel_id,
+            support_ticket_log_channel_id,
+            insta_verification_form_channel_id,
+            insta_verification_ticket_channel_id,
+            insta_verification_log_channel_id,
+            support_embed_text,
+            support_embed_image_url,
+            insta_verification_embed_text,
+            insta_verification_embed_image_url,
             support_staff_role_ids,
+            insta_verification_staff_role_ids,
             support_types,
             anti_spam_enabled,
             anti_spam_message_limit,
@@ -905,7 +1202,7 @@ def _insert_config(config_obj: GuildConfig) -> None:
             voice_chat_cleanup_time,
             slash_enabled_commands,
             command_role_ids
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             int(config_obj.guild_id),
@@ -919,6 +1216,10 @@ def _insert_config(config_obj: GuildConfig) -> None:
             int(config_obj.influencer_channel_id),
             int(config_obj.notifications_channel_id),
             int(config_obj.notifications_role_id),
+            json.dumps(config_obj.vip_role_ids),
+            json.dumps(config_obj.vip_settings),
+            int(config_obj.shawty_role_id),
+            int(config_obj.vip_call_limit),
             str(config_obj.rules_embed_text or ""),
             str(config_obj.rules_embed_image_url or ""),
             str(config_obj.booster_embed_text or ""),
@@ -964,7 +1265,16 @@ def _insert_config(config_obj: GuildConfig) -> None:
             json.dumps(config_obj.member_topic_digit_emoji_ids),
             int(config_obj.support_form_channel_id),
             int(config_obj.support_ticket_channel_id),
+            int(config_obj.support_ticket_log_channel_id),
+            int(config_obj.insta_verification_form_channel_id),
+            int(config_obj.insta_verification_ticket_channel_id),
+            int(config_obj.insta_verification_log_channel_id),
+            str(config_obj.support_embed_text or ""),
+            str(config_obj.support_embed_image_url or ""),
+            str(config_obj.insta_verification_embed_text or ""),
+            str(config_obj.insta_verification_embed_image_url or ""),
             json.dumps(config_obj.support_staff_role_ids),
+            json.dumps(config_obj.insta_verification_staff_role_ids),
             json.dumps(config_obj.support_types),
             1 if config_obj.anti_spam_enabled else 0,
             int(config_obj.anti_spam_message_limit),
@@ -1011,6 +1321,16 @@ def _insert_config(config_obj: GuildConfig) -> None:
 
 
 def _fetch_config(guild_id: int) -> GuildConfig | None:
+    """Fetch guild config from database by guild ID.
+    
+    Retrieves all fields and performs type coercion and deserialization.
+    
+    Args:
+        guild_id: Discord guild ID.
+        
+    Returns:
+        GuildConfig instance if found, None if no row exists.
+    """
     row = database.fetchone(
         """
         SELECT
@@ -1025,6 +1345,10 @@ def _fetch_config(guild_id: int) -> GuildConfig | None:
             influencer_channel_id,
             notifications_channel_id,
             notifications_role_id,
+            vip_role_ids,
+            vip_settings,
+            shawty_role_id,
+            vip_call_limit,
             rules_embed_text,
             rules_embed_image_url,
             booster_embed_text,
@@ -1070,7 +1394,16 @@ def _fetch_config(guild_id: int) -> GuildConfig | None:
             member_topic_digit_emoji_ids,
             support_form_channel_id,
             support_ticket_channel_id,
+            support_ticket_log_channel_id,
+            insta_verification_form_channel_id,
+            insta_verification_ticket_channel_id,
+            insta_verification_log_channel_id,
+            support_embed_text,
+            support_embed_image_url,
+            insta_verification_embed_text,
+            insta_verification_embed_image_url,
             support_staff_role_ids,
+            insta_verification_staff_role_ids,
             support_types,
             anti_spam_enabled,
             anti_spam_message_limit,
@@ -1123,6 +1456,20 @@ def _fetch_config(guild_id: int) -> GuildConfig | None:
 
 
 def _ensure_guild_config_sync(guild_id: int) -> GuildConfig:
+    """Synchronously ensure a guild config exists with complete data.
+    
+    Implements the cache-first pattern:
+    1. Check TTL cache for valid entry
+    2. If not cached, fetch from DB
+    3. If not in DB, create with defaults
+    4. Update cache and return
+    
+    Args:
+        guild_id: Discord guild ID.
+        
+    Returns:
+        GuildConfig instance (from cache, DB, or newly created defaults).
+    """
     normalized_id = _normalize_guild_id(guild_id)
     cached = _get_cached(normalized_id)
     if cached:
@@ -1136,10 +1483,40 @@ def _ensure_guild_config_sync(guild_id: int) -> GuildConfig:
 
 
 async def get_guild_config(guild_id: int) -> GuildConfig:
+    """Asynchronously fetch guild config (async wrapper).
+    
+    Runs sync operation in thread pool to avoid blocking event loop.
+    Implements cache-first retrieval with TTL validation.
+    
+    Args:
+        guild_id: Discord guild ID.
+        
+    Returns:
+        GuildConfig instance from cache or database.
+    """
     return await asyncio.to_thread(_ensure_guild_config_sync, _normalize_guild_id(guild_id))
 
 
 def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
+    """Synchronously update guild config with new values.
+    
+    Implements full validation flow:
+    1. Fetch current config
+    2. Apply updates to dataclass
+    3. Normalize and validate all fields
+    4. Persist to database
+    5. Update cache
+    
+    All numeric ranges, boolean values, JSON fields, and string defaults
+    are validated/coerced during this process.
+    
+    Args:
+        guild_id: Discord guild ID.
+        updates: Dict of field names and values to update.
+        
+    Returns:
+        Updated and validated GuildConfig instance.
+    """
     normalized_id = _normalize_guild_id(guild_id)
     current = _ensure_guild_config_sync(normalized_id)
     data = current.__dict__.copy()
@@ -1162,6 +1539,11 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
         0,
         _coerce_int(config_obj.notifications_role_id, 0),
     )
+    config_obj.vip_role_ids = _normalize_ids(config_obj.vip_role_ids)
+    if not isinstance(config_obj.vip_settings, dict):
+        config_obj.vip_settings = _deserialize_json_dict(config_obj.vip_settings, {})
+    config_obj.shawty_role_id = max(0, _coerce_int(config_obj.shawty_role_id, 0))
+    config_obj.vip_call_limit = _clamp_int(config_obj.vip_call_limit, 1, 5)
     config_obj.rules_embed_text = str(config_obj.rules_embed_text or "").strip()
     config_obj.rules_embed_image_url = str(config_obj.rules_embed_image_url or "").strip()
     config_obj.booster_embed_text = str(config_obj.booster_embed_text or "").strip()
@@ -1239,8 +1621,33 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
     config_obj.support_ticket_channel_id = max(
         0, _coerce_int(config_obj.support_ticket_channel_id, 0)
     )
+    config_obj.support_ticket_log_channel_id = max(
+        0, _coerce_int(config_obj.support_ticket_log_channel_id, 0)
+    )
+    config_obj.insta_verification_form_channel_id = max(
+        0, _coerce_int(config_obj.insta_verification_form_channel_id, 0)
+    )
+    config_obj.insta_verification_ticket_channel_id = max(
+        0, _coerce_int(config_obj.insta_verification_ticket_channel_id, 0)
+    )
+    config_obj.insta_verification_log_channel_id = max(
+        0, _coerce_int(config_obj.insta_verification_log_channel_id, 0)
+    )
+    config_obj.support_embed_text = str(config_obj.support_embed_text or "").strip()
+    config_obj.support_embed_image_url = str(
+        config_obj.support_embed_image_url or ""
+    ).strip()
+    config_obj.insta_verification_embed_text = str(
+        config_obj.insta_verification_embed_text or ""
+    ).strip()
+    config_obj.insta_verification_embed_image_url = str(
+        config_obj.insta_verification_embed_image_url or ""
+    ).strip()
     config_obj.support_staff_role_ids = _normalize_ids(
         config_obj.support_staff_role_ids
+    )
+    config_obj.insta_verification_staff_role_ids = _normalize_ids(
+        config_obj.insta_verification_staff_role_ids
     )
     config_obj.support_types = _normalize_label_list(config_obj.support_types)
     config_obj.anti_spam_enabled = _coerce_bool(config_obj.anti_spam_enabled, True)
@@ -1339,6 +1746,10 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             influencer_channel_id = ?,
             notifications_channel_id = ?,
             notifications_role_id = ?,
+            vip_role_ids = ?,
+            vip_settings = ?,
+            shawty_role_id = ?,
+            vip_call_limit = ?,
             rules_embed_text = ?,
             rules_embed_image_url = ?,
             booster_embed_text = ?,
@@ -1384,7 +1795,16 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             member_topic_digit_emoji_ids = ?,
             support_form_channel_id = ?,
             support_ticket_channel_id = ?,
+            support_ticket_log_channel_id = ?,
+            insta_verification_form_channel_id = ?,
+            insta_verification_ticket_channel_id = ?,
+            insta_verification_log_channel_id = ?,
+            support_embed_text = ?,
+            support_embed_image_url = ?,
+            insta_verification_embed_text = ?,
+            insta_verification_embed_image_url = ?,
             support_staff_role_ids = ?,
+            insta_verification_staff_role_ids = ?,
             support_types = ?,
             anti_spam_enabled = ?,
             anti_spam_message_limit = ?,
@@ -1439,6 +1859,10 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             int(config_obj.influencer_channel_id),
             int(config_obj.notifications_channel_id),
             int(config_obj.notifications_role_id),
+            json.dumps(config_obj.vip_role_ids),
+            json.dumps(config_obj.vip_settings),
+            int(config_obj.shawty_role_id),
+            int(config_obj.vip_call_limit),
             str(config_obj.rules_embed_text or ""),
             str(config_obj.rules_embed_image_url or ""),
             str(config_obj.booster_embed_text or ""),
@@ -1484,7 +1908,16 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             json.dumps(config_obj.member_topic_digit_emoji_ids),
             int(config_obj.support_form_channel_id),
             int(config_obj.support_ticket_channel_id),
+            int(config_obj.support_ticket_log_channel_id),
+            int(config_obj.insta_verification_form_channel_id),
+            int(config_obj.insta_verification_ticket_channel_id),
+            int(config_obj.insta_verification_log_channel_id),
+            str(config_obj.support_embed_text or ""),
+            str(config_obj.support_embed_image_url or ""),
+            str(config_obj.insta_verification_embed_text or ""),
+            str(config_obj.insta_verification_embed_image_url or ""),
             json.dumps(config_obj.support_staff_role_ids),
+            json.dumps(config_obj.insta_verification_staff_role_ids),
             json.dumps(config_obj.support_types),
             1 if config_obj.anti_spam_enabled else 0,
             int(config_obj.anti_spam_message_limit),
@@ -1534,4 +1967,17 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
 
 
 async def update_guild_config(guild_id: int, updates: dict) -> GuildConfig:
+    """Asynchronously update guild config (async wrapper).
+    
+    Runs sync validation and persistence in thread pool to avoid blocking
+    event loop. Automatically invalidates cache after update.
+    
+    Args:
+        guild_id: Discord guild ID.
+        updates: Dict of field names and values to update. Only provided
+                fields are updated; others retain current values.
+        
+    Returns:
+        Updated and validated GuildConfig instance.
+    """
     return await asyncio.to_thread(_update_config_sync, _normalize_guild_id(guild_id), updates)

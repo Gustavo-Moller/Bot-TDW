@@ -1,4 +1,12 @@
+"""
+Call Time Commands
+
+Track and display member voice call duration statistics.
+Includes commands to view total time, top 5 members, and reset tracking.
+"""
+
 import asyncio
+from typing import Optional
 
 import discord
 
@@ -18,7 +26,14 @@ from app.utils import (
 from app.voice.time import format_duration, reset_voice_tracking
 
 
-async def _send_timed_embed(interaction: discord.Interaction, embed: discord.Embed, seconds: int):
+async def _send_timed_embed(interaction: discord.Interaction, embed: discord.Embed, seconds: int) -> None:
+    """Send embed and automatically delete it after specified delay.
+    
+    Args:
+        interaction: Discord interaction context.
+        embed: Discord embed to send.
+        seconds: Seconds to wait before deletion (0 = no deletion).
+    """
     msg = await interaction.followup.send(embed=embed, wait=True)
     await asyncio.sleep(max(0, int(seconds)))
     try:
@@ -28,6 +43,15 @@ async def _send_timed_embed(interaction: discord.Interaction, embed: discord.Emb
 
 
 def _build_call_embed(title: str, color: discord.Color) -> discord.Embed:
+    """Create embed for call time display.
+    
+    Args:
+        title: Embed title.
+        color: Embed color indicator.
+        
+    Returns:
+        Formatted discord.Embed.
+    """
     return discord.Embed(
         title=title,
         color=color,
@@ -37,7 +61,12 @@ def _build_call_embed(title: str, color: discord.Color) -> discord.Embed:
 
 @bot.tree.command(name="tempo-call", description="Ver seu tempo acumulado em call")
 @command_logger("tempo-call")
-async def tempo_call(interaction: discord.Interaction):
+async def tempo_call(interaction: discord.Interaction) -> None:
+    """Display user's total accumulated voice call time.
+    
+    Args:
+        interaction: Discord interaction context.
+    """
     guild_config = await get_ready_config(interaction, "utilities")
     if guild_config is None:
         return
@@ -65,7 +94,12 @@ async def tempo_call(interaction: discord.Interaction):
 
 @bot.tree.command(name="top-call", description="Top 5 tempo em call")
 @command_logger("top-call")
-async def top_call(interaction: discord.Interaction):
+async def top_call(interaction: discord.Interaction) -> None:
+    """Display top 5 members by voice call time.
+    
+    Args:
+        interaction: Discord interaction context.
+    """
     guild_config = await get_ready_config(interaction, "utilities")
     if guild_config is None:
         return
@@ -94,7 +128,15 @@ async def top_call(interaction: discord.Interaction):
 
 @bot.tree.command(name="reset-call", description="Resetar tempo em call de um usuario")
 @command_logger("reset-call")
-async def reset_call(interaction: discord.Interaction, usuario: discord.Member | None = None):
+async def reset_call(interaction: discord.Interaction, usuario: Optional[discord.Member] = None) -> None:
+    """Reset voice call time tracking for a user.
+    
+    Requires manage_messages permission. Resets both database and tracking state.
+    
+    Args:
+        interaction: Discord interaction context.
+        usuario: Target member (defaults to interaction user).
+    """
     guild_config = await get_ready_config(interaction, "utilities")
     if guild_config is None:
         return

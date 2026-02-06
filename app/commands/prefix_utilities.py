@@ -1,5 +1,14 @@
+"""
+Prefix Utility Commands
+
+Text-prefix based command variants for utilities (call time, XP, profile, health).
+Duplicates functionality of slash commands but uses !command syntax.
+Includes guild config validation and permission checking.
+"""
+
 import asyncio
 import time
+from typing import Optional
 
 import discord
 from discord.ext import commands
@@ -10,6 +19,7 @@ from app.commands.call_time import _build_call_embed
 from app.commands.profile import _build_profile_embed, _get_banner_url
 from app.commands.xp import _build_rank_embed, _build_top_xp_embed, _voice_bonus_xp
 from app.utils import can_manage_messages, is_admin
+from db.models import GuildConfig
 from db.repositories import get_guild_config
 from utils.permissions import module_enabled
 from app.voice.time import format_duration, reset_voice_tracking
@@ -18,11 +28,22 @@ from app.xp.levels import level_from_xp
 
 async def _send_transient(
     ctx: commands.Context,
-    content: str | None = None,
+    content: Optional[str] = None,
     *,
-    embed: discord.Embed | None = None,
+    embed: Optional[discord.Embed] = None,
     delay_seconds: int = 5,
 ) -> None:
+    """Send message with optional auto-deletion after delay.
+    
+    Sends ephemeral-style message by auto-deleting after delay seconds.
+    Silently catches errors if send/delete fails.
+    
+    Args:
+        ctx: Command context.
+        content: Message text content (optional).
+        embed: Discord embed (optional).
+        delay_seconds: Seconds to wait before deletion.
+    """
     try:
         message = await ctx.send(content=content, embed=embed)
     except (discord.Forbidden, discord.HTTPException):
@@ -36,7 +57,24 @@ async def _send_transient(
         return
 
 
-async def _ensure_prefix_ready(ctx: commands.Context, module_name: str):
+async def _ensure_prefix_ready(ctx: commands.Context, module_name: str) -> Optional[GuildConfig]:
+    """Validate command preconditions for prefix commands.
+    
+    Checks:
+    - Guild context (not DM)
+    - Module enabled for guild
+    - Admin/command role permissions
+    - Command channel restriction (if configured)
+    
+    Sends error messages via _send_transient if validation fails.
+    
+    Args:
+        ctx: Command context.
+        module_name: Module name to check for enablement.
+        
+    Returns:
+        GuildConfig if all checks pass, None otherwise (error replied).
+    """
     if ctx.guild is None:
         await _send_transient(ctx, "Comando disponivel apenas em servidor.")
         return None
@@ -60,7 +98,12 @@ async def _ensure_prefix_ready(ctx: commands.Context, module_name: str):
 
 
 @bot.command(name="tempo-call")
-async def tempo_call_prefix(ctx: commands.Context):
+async def tempo_call_prefix(ctx: commands.Context) -> None:
+    """Display total voice call time (prefix variant).
+    
+    Args:
+        ctx: Command context.
+    """
     guild_config = await _ensure_prefix_ready(ctx, "utilities")
     if guild_config is None:
         return
@@ -77,7 +120,12 @@ async def tempo_call_prefix(ctx: commands.Context):
 
 
 @bot.command(name="top-call")
-async def top_call_prefix(ctx: commands.Context):
+async def top_call_prefix(ctx: commands.Context) -> None:
+    """Display top 5 members by voice call time (prefix variant).
+    
+    Args:
+        ctx: Command context.
+    """
     guild_config = await _ensure_prefix_ready(ctx, "utilities")
     if guild_config is None:
         return
@@ -97,7 +145,13 @@ async def top_call_prefix(ctx: commands.Context):
 
 
 @bot.command(name="reset-call")
-async def reset_call_prefix(ctx: commands.Context, usuario: discord.Member | None = None):
+async def reset_call_prefix(ctx: commands.Context, usuario: Optional[discord.Member] = None) -> None:
+    """Reset voice call time (prefix variant, requires manage_messages).
+    
+    Args:
+        ctx: Command context.
+        usuario: Optional target member (defaults to command user).
+    """
     guild_config = await _ensure_prefix_ready(ctx, "utilities")
     if guild_config is None:
         return
@@ -111,7 +165,13 @@ async def reset_call_prefix(ctx: commands.Context, usuario: discord.Member | Non
 
 
 @bot.command(name="rank")
-async def rank_prefix(ctx: commands.Context, usuario: discord.Member | None = None):
+async def rank_prefix(ctx: commands.Context, usuario: Optional[discord.Member] = None) -> None:
+    """Display XP rank and level (prefix variant).
+    
+    Args:
+        ctx: Command context.
+        usuario: Optional target member (defaults to command user).
+    """
     guild_config = await _ensure_prefix_ready(ctx, "utilities")
     if guild_config is None:
         return
@@ -123,7 +183,12 @@ async def rank_prefix(ctx: commands.Context, usuario: discord.Member | None = No
 
 
 @bot.command(name="top-xp")
-async def top_xp_prefix(ctx: commands.Context):
+async def top_xp_prefix(ctx: commands.Context) -> None:
+    """Display top 10 members by XP (prefix variant).
+    
+    Args:
+        ctx: Command context.
+    """
     guild_config = await _ensure_prefix_ready(ctx, "utilities")
     if guild_config is None:
         return
@@ -142,7 +207,13 @@ async def top_xp_prefix(ctx: commands.Context):
 
 
 @bot.command(name="reset-xp")
-async def reset_xp_prefix(ctx: commands.Context, usuario: discord.Member | None = None):
+async def reset_xp_prefix(ctx: commands.Context, usuario: Optional[discord.Member] = None) -> None:
+    """Reset XP to zero (prefix variant, requires manage_messages).
+    
+    Args:
+        ctx: Command context.
+        usuario: Optional target member (defaults to command user).
+    """
     guild_config = await _ensure_prefix_ready(ctx, "utilities")
     if guild_config is None:
         return
@@ -155,7 +226,13 @@ async def reset_xp_prefix(ctx: commands.Context, usuario: discord.Member | None 
 
 
 @bot.command(name="perfil")
-async def perfil_prefix(ctx: commands.Context, usuario: discord.Member | None = None):
+async def perfil_prefix(ctx: commands.Context, usuario: Optional[discord.Member] = None) -> None:
+    """Display member profile with banner (prefix variant).
+    
+    Args:
+        ctx: Command context.
+        usuario: Optional target member (defaults to command user).
+    """
     guild_config = await _ensure_prefix_ready(ctx, "utilities")
     if guild_config is None:
         return
@@ -168,7 +245,13 @@ async def perfil_prefix(ctx: commands.Context, usuario: discord.Member | None = 
 
 
 @bot.command(name="health")
-async def health_prefix(ctx: commands.Context, usar_db: bool = True):
+async def health_prefix(ctx: commands.Context, usar_db: bool = True) -> None:
+    """Health check: bot latency and database responsiveness (prefix variant).
+    
+    Args:
+        ctx: Command context.
+        usar_db: If True, include database query timing.
+    """
     guild_config = await _ensure_prefix_ready(ctx, "utilities")
     if guild_config is None:
         return
@@ -193,7 +276,12 @@ async def health_prefix(ctx: commands.Context, usar_db: bool = True):
 
 
 @bot.command(name="help")
-async def help_prefix(ctx: commands.Context):
+async def help_prefix(ctx: commands.Context) -> None:
+    """Display help menu (prefix variant).
+    
+    Args:
+        ctx: Command context.
+    """
     guild_config = await _ensure_prefix_ready(ctx, "utilities")
     if guild_config is None:
         return

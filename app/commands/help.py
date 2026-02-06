@@ -1,14 +1,29 @@
+"""
+Help Command
+
+Displays comprehensive command menu with available commands, syntax, and permissions.
+Includes guild-specific prefix and enabled slash commands in output.
+"""
+
+from typing import Optional, Set
+
 import discord
 
 import config
 from app.bot_instance import bot
 from app.commands.guard_helpers import get_ready_config
 from app.utils import command_logger
+from db.models import GuildConfig
 
 
 @bot.tree.command(name="help", description="Mostrar menu de ajuda")
 @command_logger("help")
-async def help_command(interaction: discord.Interaction):
+async def help_command(interaction: discord.Interaction) -> None:
+    """Display help menu with available commands and syntax.
+    
+    Args:
+        interaction: Discord interaction context.
+    """
     guild_config = await get_ready_config(interaction, "utilities")
     if guild_config is None:
         return
@@ -16,11 +31,29 @@ async def help_command(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
-def _prefix_text(guild_config) -> str:
+def _prefix_text(guild_config: Optional[GuildConfig]) -> str:
+    """Extract prefix from guild config with fallback to default.
+    
+    Args:
+        guild_config: GuildConfig instance (may be None).
+        
+    Returns:
+        Configured prefix string, guaranteed non-empty.
+    """
     return str(getattr(guild_config, "prefix", "") or config.DEFAULT_PREFIX or "!").strip() or "!"
 
 
-def _slash_enabled_set(guild_config) -> set[str]:
+def _slash_enabled_set(guild_config: Optional[GuildConfig]) -> Set[str]:
+    """Extract set of slash-enabled command names from guild config.
+    
+    Handles legacy "unlok" typo by mapping to "unlock" if needed.
+    
+    Args:
+        guild_config: GuildConfig instance (may be None).
+        
+    Returns:
+        Set of lowercase command names that have slash variants enabled.
+    """
     values = getattr(guild_config, "slash_enabled_commands", []) or []
     names = {str(name).strip().lower() for name in values if str(name).strip()}
     if "unlok" in names and "unlock" not in names:
@@ -28,13 +61,35 @@ def _slash_enabled_set(guild_config) -> set[str]:
     return names
 
 
-def _command_label(name: str, prefix: str, slash_enabled: set[str]) -> str:
+def _command_label(name: str, prefix: str, slash_enabled: Set[str]) -> str:
+    """Format command label showing available invocation methods.
+    
+    Args:
+        name: Command name.
+        prefix: Guild prefix.
+        slash_enabled: Set of slash-enabled commands.
+        
+    Returns:
+        Formatted string like "`/name` or `!name`" or "`!name`" only.
+    """
     if name.lower() in slash_enabled:
         return f"`/{name}` ou `{prefix}{name}`"
     return f"`{prefix}{name}`"
 
 
-def _build_help_embed(guild_config=None) -> discord.Embed:
+def _build_help_embed(guild_config: Optional[GuildConfig] = None) -> discord.Embed:
+    """Build comprehensive help menu embed.
+    
+    Displays all available commands organized by category, with syntax and
+    permission requirements. Shows guild-specific configuration (prefix, 
+    enabled slash commands).
+    
+    Args:
+        guild_config: GuildConfig instance (may be None).
+        
+    Returns:
+        Formatted discord.Embed ready for sending.
+    """
     prefix = _prefix_text(guild_config)
     slash_enabled = _slash_enabled_set(guild_config)
     slash_summary = ", ".join(f"/{name}" for name in sorted(slash_enabled)) or "nenhum"

@@ -1,3 +1,13 @@
+"""
+XP & Leveling Commands
+
+Track and display member experience points and level progression.
+Includes rank, leaderboard, and XP reset functionality.
+Voice chat can grant bonus XP based on session duration.
+"""
+
+from typing import Optional
+
 import discord
 from discord import app_commands
 
@@ -16,9 +26,22 @@ from app.utils import (
 )
 from app.voice.time import is_voice_countable
 from app.xp.levels import level_from_xp, xp_progress
+from db.models import GuildConfig
 
 
-async def _voice_bonus_xp(member: discord.Member, guild_config) -> int:
+async def _voice_bonus_xp(member: discord.Member, guild_config: GuildConfig) -> int:
+    """Calculate XP bonus for active voice chat session.
+    
+    Checks if member is in countable voice channel, fetches session start time,
+    and calculates bonus based on elapsed duration and voice_xp_points_per_hour config.
+    
+    Args:
+        member: Discord member object.
+        guild_config: Guild configuration.
+        
+    Returns:
+        Calculated bonus XP (0 if not in voice or session too short).
+    """
     if not (member.voice and is_voice_countable(member.voice)):
         return 0
     start = await db.get_voice_session(member.guild.id, member.id)
@@ -36,6 +59,16 @@ async def _voice_bonus_xp(member: discord.Member, guild_config) -> int:
 
 
 def _build_rank_embed(member: discord.Member, total_xp: int, bonus_xp: int) -> discord.Embed:
+    """Create rank/profile embed showing member's XP and level info.
+    
+    Args:
+        member: Discord member object.
+        total_xp: Persistent XP earned.
+        bonus_xp: Real-time voice chat bonus XP.
+        
+    Returns:
+        Formatted discord.Embed.
+    """
     total_xp_display = total_xp + bonus_xp
     level, _, next_level_xp = xp_progress(total_xp_display)
     remaining = max(0, next_level_xp - total_xp_display)
@@ -59,6 +92,14 @@ def _build_rank_embed(member: discord.Member, total_xp: int, bonus_xp: int) -> d
 
 
 def _build_top_xp_embed(lines: list[str]) -> discord.Embed:
+    """Create leaderboard embed for top XP members.
+    
+    Args:
+        lines: List of formatted rank lines (e.g., "1. @user — 1000 XP").
+        
+    Returns:
+        Formatted discord.Embed.
+    """
     return discord.Embed(
         title="Top XP",
         description="\n".join(lines),
@@ -70,7 +111,15 @@ def _build_top_xp_embed(lines: list[str]) -> discord.Embed:
 @bot.tree.command(name="rank", description="Mostrar seu rank de XP")
 @app_commands.describe(usuario="Usuario opcional")
 @command_logger("rank")
-async def rank(interaction: discord.Interaction, usuario: discord.Member | None = None):
+async def rank(interaction: discord.Interaction, usuario: Optional[discord.Member] = None) -> None:
+    """Display user's XP rank and level progress.
+    
+    Includes real-time voice bonus XP if member is in voice chat.
+    
+    Args:
+        interaction: Discord interaction context.
+        usuario: Optional target member (defaults to interaction user).
+    """
     guild_config = await get_ready_config(interaction, "utilities")
     if guild_config is None:
         return
@@ -91,7 +140,12 @@ async def rank(interaction: discord.Interaction, usuario: discord.Member | None 
 
 @bot.tree.command(name="top-xp", description="Mostrar top XP do servidor")
 @command_logger("top-xp")
-async def top_xp(interaction: discord.Interaction):
+async def top_xp(interaction: discord.Interaction) -> None:
+    """Display top 10 members by XP and level.
+    
+    Args:
+        interaction: Discord interaction context.
+    """
     guild_config = await get_ready_config(interaction, "utilities")
     if guild_config is None:
         return
@@ -118,7 +172,13 @@ async def top_xp(interaction: discord.Interaction):
 @bot.tree.command(name="reset-xp", description="Resetar XP de um usuario")
 @app_commands.describe(usuario="Usuario a resetar (opcional)")
 @command_logger("reset-xp")
-async def reset_xp(interaction: discord.Interaction, usuario: discord.Member | None = None):
+async def reset_xp(interaction: discord.Interaction, usuario: Optional[discord.Member] = None) -> None:
+    """Reset XP for a user to zero (requires manage_messages permission).
+    
+    Args:
+        interaction: Discord interaction context.
+        usuario: Target member (defaults to interaction user).
+    """
     guild_config = await get_ready_config(interaction, "utilities")
     if guild_config is None:
         return

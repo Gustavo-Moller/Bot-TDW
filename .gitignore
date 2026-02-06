@@ -36,3 +36,6 @@ secrets.*
 *.log
 *.zip
 *.tar.gz
+
+# Arquivos de configuração antigravity
+/antigravity-awesome-skills/

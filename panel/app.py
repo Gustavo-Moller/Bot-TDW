@@ -288,6 +288,43 @@ def _render_guild_error(request: Request, message: str):
     )
 
 
+_SECTION_ALIASES = {
+    "basico": "sec-basico",
+    "canais": "sec-canais",
+    "embeds": "sec-embeds",
+    "boas": "sec-boas",
+    "boas-vindas": "sec-boas",
+    "boasvindas": "sec-boas",
+    "tempos": "sec-tempos",
+    "admins": "sec-admins",
+    "modulos": "sec-modulos",
+    "módulos": "sec-modulos",
+    "slash": "sec-slash",
+    "perms": "sec-perms",
+    "permissoes": "sec-perms",
+    "permissões": "sec-perms",
+    "vip": "sec-vip",
+    "seguranca": "sec-seguranca",
+    "segurança": "sec-seguranca",
+    "avancado": "sec-avancado",
+    "avançado": "sec-avancado",
+}
+
+_ALLOWED_SECTIONS = set(_SECTION_ALIASES.values())
+
+
+def _normalize_section(value) -> str:
+    value = str(value or "").strip()
+    if value in _ALLOWED_SECTIONS:
+        return value
+    return _SECTION_ALIASES.get(value, "sec-canais")
+
+
+def _section_slug(value: str) -> str:
+    value = _normalize_section(value)
+    return value.replace("sec-", "", 1)
+
+
 def _render_guild_page(
     request: Request,
     *,
@@ -301,6 +338,7 @@ def _render_guild_page(
     form_data,
     saved,
     commands,
+    active_section,
 ):
     return templates.TemplateResponse(
         "guild.html",
@@ -313,6 +351,16 @@ def _render_guild_page(
                 "booster_text": _default_booster_text(),
                 "influencer_text": _default_influencer_text(),
                 "notifications_text": _default_notifications_text(),
+                "support_text": str(config.DEFAULT_SUPPORT_EMBED_TEXT or "").strip(),
+                "support_image_url": str(
+                    config.DEFAULT_SUPPORT_EMBED_IMAGE_URL or ""
+                ).strip(),
+                "insta_verification_text": str(
+                    config.DEFAULT_INSTA_VERIFICATION_EMBED_TEXT or ""
+                ).strip(),
+                "insta_verification_image_url": str(
+                    config.DEFAULT_INSTA_VERIFICATION_EMBED_IMAGE_URL or ""
+                ).strip(),
             },
             embed_values={
                 "rules_text": _fix_mojibake(getattr(config_obj, "rules_embed_text", "")),
@@ -330,6 +378,18 @@ def _render_guild_page(
                 ),
                 "notifications_image_url": str(
                     getattr(config_obj, "notifications_embed_image_url", "") or ""
+                ),
+                "support_text": _fix_mojibake(
+                    getattr(config_obj, "support_embed_text", "")
+                ),
+                "support_image_url": str(
+                    getattr(config_obj, "support_embed_image_url", "") or ""
+                ),
+                "insta_verification_text": _fix_mojibake(
+                    getattr(config_obj, "insta_verification_embed_text", "")
+                ),
+                "insta_verification_image_url": str(
+                    getattr(config_obj, "insta_verification_embed_image_url", "") or ""
                 ),
             },
             custom_embeds=[
@@ -352,6 +412,8 @@ def _render_guild_page(
             saved=saved,
             modules=MODULE_OPTIONS,
             commands=commands,
+            active_section=active_section,
+            active_tab=_section_slug(active_section),
             csrf_token=request.session.get("csrf_token"),
         ),
     )
@@ -715,6 +777,16 @@ async def _send_embed_to_channel(
     channel = guild.get_channel(int(channel_id))
     if not isinstance(channel, discord.TextChannel):
         return invalid_channel_message
+    if guild.icon:
+        try:
+            has_author = bool(getattr(embed, "author", None) and embed.author.name)
+        except AttributeError:
+            has_author = False
+        if not has_author:
+            author_name = embed.title or guild.name or "Servidor"
+            embed.set_author(name=author_name, icon_url=guild.icon.url)
+            if embed.title:
+                embed.title = None
 
     async def _send():
         if image_url:
@@ -823,9 +895,9 @@ async def _send_support_form_message(
         guild_config = await get_guild_config(guild.id)
     support_types = list(getattr(guild_config, "support_types", []) or [])
     view = SupportTicketView(support_types=support_types)
-    embed = discord.Embed(
-        title="Suporte",
-        description=(
+    description = str(getattr(guild_config, "support_embed_text", "") or "").strip()
+    if not description:
+        description = (
             "Alguém no servidor está te incomodando?\n"
             "Utilize esse sistema para reportar um membro ou pedir suporte.\n\n"
             "**Como usar:**\n"
@@ -833,20 +905,70 @@ async def _send_support_form_message(
             "02 Preencha o formulário;\n"
             "03 Aguarde nosso atendimento.\n\n"
             "Horário de atendimento garantido: 13:00 até as 23:00."
-        ),
+        )
+    embed = discord.Embed(
+        title="Suporte",
+        description=description,
         color=discord.Color.purple(),
+    )
+    image_url = _normalize_image_url_for_send(
+        _coerce_embed_image_url(getattr(guild_config, "support_embed_image_url", "")),
+        None,
     )
     return await _send_embed_to_channel(
         guild=guild,
         channel_id=channel_id,
         embed=embed,
         image_path="",
-        image_url="",
+        image_url=image_url,
         view=view,
         missing_channel_message="Canal do suporte nao definido.",
         invalid_channel_message="Canal do suporte invalido.",
         forbidden_message="Sem permissao para enviar mensagens no canal do suporte.",
         failure_prefix="Falha ao enviar suporte",
+    )
+
+
+async def _send_insta_verification_message(
+    guild: discord.Guild, channel_id: int, guild_config=None
+) -> str | None:
+    from app.commands.insta_verification import InstaVerificationView
+
+    if guild_config is None:
+        guild_config = await get_guild_config(guild.id)
+    view = InstaVerificationView()
+    description = str(getattr(guild_config, "insta_verification_embed_text", "") or "").strip()
+    if not description:
+        description = (
+            "A verificação garante a veracidade das postagens.\n"
+            "Verifique-se para ter acesso aos canais de mídia.\n\n"
+            "**Como funciona?**\n"
+            "01 Você deverá mostrar seu rosto para um admin;\n"
+            "02 Ninguém terá acesso às provas da sua verificação.\n\n"
+            "Este canal é exclusivo para fotos do seu próprio rosto.\n"
+            "Evite postar imagens de terceiros e conteúdo enganoso.\n"
+            "O descumprimento pode resultar em remoção da verificação."
+        )
+    embed = discord.Embed(
+        title="Verificacao",
+        description=description,
+        color=discord.Color.purple(),
+    )
+    image_url = _normalize_image_url_for_send(
+        _coerce_embed_image_url(getattr(guild_config, "insta_verification_embed_image_url", "")),
+        None,
+    )
+    return await _send_embed_to_channel(
+        guild=guild,
+        channel_id=channel_id,
+        embed=embed,
+        image_path="",
+        image_url=image_url,
+        view=view,
+        missing_channel_message="Canal de verificacao nao definido.",
+        invalid_channel_message="Canal de verificacao invalido.",
+        forbidden_message="Sem permissao para enviar mensagens no canal de verificacao.",
+        failure_prefix="Falha ao enviar verificacao",
     )
 
 def _parse_channel_field(guild, form, name: str, errors: list[str]):
@@ -948,7 +1070,15 @@ async def embed_upload(
         return JSONResponse({"ok": False, "error": "Sessao expirada."}, status_code=400)
 
     embed_key = str(embed_key or "").strip().lower()
-    if embed_key not in {"rules", "booster", "influencer", "notifications", "custom"}:
+    if embed_key not in {
+        "rules",
+        "booster",
+        "influencer",
+        "notifications",
+        "support",
+        "insta_verification",
+        "custom",
+    }:
         return JSONResponse({"ok": False, "error": "Embed invalida."}, status_code=400)
 
     content_type = str(file.content_type or "").lower()
@@ -1063,6 +1193,8 @@ async def custom_embed_send(request: Request, guild_id: int, embed_id: int):
         description=embed_data.get("description") or "",
         color=discord.Color(int(embed_color[1:], 16)) if embed_color else discord.Color.blurple(),
     )
+    if guild.icon:
+        embed.set_thumbnail(url=guild.icon.url)
     image_url = _normalize_image_url_for_send(
         str(embed_data.get("image_url") or "").strip(),
         _build_public_base(request),
@@ -1506,6 +1638,7 @@ async def guild_config_view(request: Request, guild_id: int):
     if error_response:
         return error_response
     saved = request.query_params.get("saved") == "1"
+    active_section = _normalize_section(request.query_params.get("tab"))
     config_obj = await get_guild_config(guild.id)
     (
         channels,
@@ -1526,6 +1659,7 @@ async def guild_config_view(request: Request, guild_id: int):
         form_data=None,
         saved=saved,
         commands=commands,
+        active_section=active_section,
     )
 
 
@@ -1544,6 +1678,9 @@ async def guild_config_update(request: Request, guild_id: int):
     commands = list_commands()
     guild_emoji_ids = {int(emoji.id) for emoji in guild.emojis}
     form = await request.form()
+    active_section = _normalize_section(
+        form.get("active_section") or request.query_params.get("tab")
+    )
     wants_json = str(request.headers.get("x-requested-with") or "").lower() == "fetch"
     csrf_token = request.session.get("csrf_token")
     form_token = str(form.get("csrf_token") or "")
@@ -1572,6 +1709,10 @@ async def guild_config_update(request: Request, guild_id: int):
             "notifications_channel_id",
             "support_form_channel_id",
             "support_ticket_channel_id",
+            "support_ticket_log_channel_id",
+            "insta_verification_form_channel_id",
+            "insta_verification_ticket_channel_id",
+            "insta_verification_log_channel_id",
             "insta_boys_channel_id",
             "insta_girls_channel_id",
             "member_topic_channel_id",
@@ -1585,6 +1726,7 @@ async def guild_config_update(request: Request, guild_id: int):
             "castigo_role_id",
             "muted_role_id",
             "notifications_role_id",
+            "shawty_role_id",
         ],
         errors,
     )
@@ -1725,6 +1867,10 @@ async def guild_config_update(request: Request, guild_id: int):
     support_staff_role_ids = parse_valid_role_ids(
         guild, form.getlist("support_staff_role_ids")
     )
+    insta_verification_staff_role_ids = parse_valid_role_ids(
+        guild, form.getlist("insta_verification_staff_role_ids")
+    )
+    vip_role_ids = parse_valid_role_ids(guild, form.getlist("vip_role_ids"))
 
     enabled_modules = parse_enabled_modules(form.getlist("enabled_modules"), ALLOWED_MODULES)
 
@@ -1744,9 +1890,46 @@ async def guild_config_update(request: Request, guild_id: int):
         500,
         "",
     )
+    support_embed_text = _safe_text(form.get("support_embed_text"), 4000, "")
+    support_embed_image_url = _safe_text(form.get("support_embed_image_url"), 500, "")
+    insta_verification_embed_text = _safe_text(
+        form.get("insta_verification_embed_text"),
+        4000,
+        "",
+    )
+    insta_verification_embed_image_url = _safe_text(
+        form.get("insta_verification_embed_image_url"),
+        500,
+        "",
+    )
     voice_audit_strict = bool(form.get("voice_audit_strict"))
     voice_audit_allow_multi_disconnect = bool(form.get("voice_audit_allow_multi_disconnect"))
     member_topic_use_emoji = bool(form.get("member_topic_use_emoji"))
+    vip_settings = {}
+    for role_id in vip_role_ids:
+        role_key = str(role_id)
+        call_category_id, err = parse_category_id(
+            guild,
+            form.get(f"vip_call_category_{role_id}"),
+            f"vip_call_category_{role_id}",
+        )
+        if err:
+            errors.append(err)
+            call_category_id = 0
+        raw_limit = form.get(f"vip_shawty_limit_{role_id}")
+        if raw_limit in {None, ""}:
+            shawty_limit = 0
+        else:
+            shawty_limit, err = parse_limited_int(raw_limit, 0, 50)
+            if err:
+                errors.append(f"vip_shawty_limit_{role_id}: {err}")
+                shawty_limit = 0
+        allow_shawty = bool(form.get(f"vip_allow_shawty_{role_id}"))
+        vip_settings[role_key] = {
+            "call_category_id": int(call_category_id or 0),
+            "shawty_limit": int(shawty_limit or 0),
+            "allow_shawty": bool(allow_shawty),
+        }
 
     form_data = {
         "prefix": prefix,
@@ -1773,13 +1956,21 @@ async def guild_config_update(request: Request, guild_id: int):
         "influencer_embed_image_url": influencer_embed_image_url,
         "notifications_embed_text": notifications_embed_text,
         "notifications_embed_image_url": notifications_embed_image_url,
+        "support_embed_text": support_embed_text,
+        "support_embed_image_url": support_embed_image_url,
+        "insta_verification_embed_text": insta_verification_embed_text,
+        "insta_verification_embed_image_url": insta_verification_embed_image_url,
         "voice_audit_strict": voice_audit_strict,
         "voice_audit_allow_multi_disconnect": voice_audit_allow_multi_disconnect,
         "member_topic_template": member_topic_template,
         "member_topic_use_emoji": member_topic_use_emoji,
         "member_topic_digit_emoji_ids": member_topic_digit_emoji_ids,
         "support_staff_role_ids": support_staff_role_ids,
+        "insta_verification_staff_role_ids": insta_verification_staff_role_ids,
         "support_types": support_types,
+        "vip_role_ids": vip_role_ids,
+        "vip_settings": vip_settings,
+        "vip_call_limit": int(getattr(config_obj, "vip_call_limit", 1) or 1),
         "anti_spam_enabled": anti_spam_enabled,
         "anti_spam_delete_messages": anti_spam_delete_messages,
         "anti_spam_log": anti_spam_log,
@@ -1827,6 +2018,7 @@ async def guild_config_update(request: Request, guild_id: int):
             form_data=form_data,
             saved=False,
             commands=commands,
+            active_section=active_section,
         )
 
     updates = dict(form_data)
@@ -1872,9 +2064,24 @@ async def guild_config_update(request: Request, guild_id: int):
                 return JSONResponse({"ok": False, "error": err}, status_code=400)
             return _render_guild_error(request, err)
 
+    if form.get("send_insta_verification"):
+        verification_channel_id = int(
+            form_data.get("insta_verification_form_channel_id") or 0
+        )
+        err = await _send_insta_verification_message(
+            guild, verification_channel_id, config_obj
+        )
+        if err:
+            if wants_json:
+                return JSONResponse({"ok": False, "error": err}, status_code=400)
+            return _render_guild_error(request, err)
+
     if wants_json:
         return JSONResponse({"ok": True, "saved": True})
-    return RedirectResponse(f"/guild/{guild.id}?saved=1", status_code=HTTP_303_SEE_OTHER)
+    return RedirectResponse(
+        f"/guild/{guild.id}?saved=1&tab={_section_slug(active_section)}",
+        status_code=HTTP_303_SEE_OTHER,
+    )
 
 
 def start_panel():

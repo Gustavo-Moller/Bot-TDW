@@ -1,0 +1,360 @@
+"""
+Instagram Verification System
+
+Handles member verification tickets for NFT/Instagram proof validation.
+Members create private threads where staff can review verification proofs.
+Includes ticket claiming, closing, and logging functionality.
+"""
+
+from typing import Optional, Tuple
+
+import discord
+
+from app.bot_instance import bot
+from app.utils import is_admin
+from db.models import GuildConfig
+from db.repositories import get_guild_config
+
+
+def _safe_thread_name(prefix: str, name: str, owner_id: Optional[int] = None) -> str:
+    """Generate safe Discord thread name from prefix, label, and optional owner ID.
+    
+    Sanitizes special characters and enforces Discord's 100-char thread name limit.
+    
+    Args:
+        prefix: Thread name prefix (e.g., "verificacao", "assumido").
+        name: User display name or label.
+        owner_id: Optional owner user ID to include in name.
+        
+    Returns:
+        Sanitized thread name (alphanumeric, dash, underscore only, max 100 chars).
+    """
+    if owner_id:
+        base = f"{prefix}-u{int(owner_id)}-{name}".lower()
+    else:
+        base = f"{prefix}-{name}".lower()
+    raw = "".join(ch for ch in base if ch.isalnum() or ch in {"-", "_"})
+    raw = raw.strip("-_") or "ticket"
+    return raw[:90]
+
+
+def _parse_thread_owner(name: str) -> Tuple[Optional[int], str]:
+    """Extract owner user ID and label from thread name.
+    
+    Parses thread names in format "prefix-u123456-label" to extract user ID
+    and reconstruct readable label.
+    
+    Args:
+        name: Thread name string.
+        
+    Returns:
+        Tuple of (owner_id or None, label_string).
+    """
+    parts = [part for part in str(name or "").split("-") if part]
+    owner_id = None
+    label_parts = []
+    for part in parts:
+        if part == "assumido":
+            continue
+        if part.startswith("u") and part[1:].isdigit() and owner_id is None:
+            owner_id = int(part[1:])
+            continue
+        label_parts.append(part)
+    label = "-".join(label_parts).strip() or "ticket"
+    return owner_id, label
+
+
+def _is_insta_staff(member: discord.Member, guild_config: GuildConfig) -> bool:
+    """Check if member is Instagram verification staff.
+    
+    Staff status can be achieved by:
+    - Being guild admin, or
+    - Having insta_verification_staff role
+    
+    Args:
+        member: Discord member to check.
+        guild_config: Guild configuration.
+        
+    Returns:
+        True if member is staff, False otherwise.
+    """
+    if is_admin(member, guild_config):
+        return True
+    staff_ids = set(getattr(guild_config, "insta_verification_staff_role_ids", []) or [])
+    if not staff_ids:
+        return False
+    return any(role.id in staff_ids for role in member.roles)
+
+
+def _build_staff_mentions(guild: discord.Guild, guild_config: GuildConfig) -> str:
+    """Build mention string for all insta verification staff roles.
+    
+    Args:
+        guild: Discord guild.
+        guild_config: Guild configuration.
+        
+    Returns:
+        Space-separated string of role mentions (empty if no roles found).
+    """
+    staff_ids = list(getattr(guild_config, "insta_verification_staff_role_ids", []) or [])
+    mentions = []
+    for role_id in staff_ids:
+        role = guild.get_role(int(role_id))
+        if role:
+            mentions.append(role.mention)
+    return " ".join(mentions).strip()
+
+
+class InstaVerificationActions(discord.ui.View):
+    """Interactive view with claim/close buttons for verification tickets."""
+    
+    def __init__(self):
+        """Initialize button view."""
+        super().__init__(timeout=None)
+        self._claimed_by: Optional[int] = None
+
+    @discord.ui.button(
+        label="Assumir ticket",
+        style=discord.ButtonStyle.success,
+        custom_id="insta_verification_claim",
+    )
+    async def claim(
+        self,
+        interaction: discord.Interaction,
+        _button: discord.ui.Button,
+    ) -> None:
+        """Staff claims ownership of verification ticket.
+        
+        Renames thread to add "assumido" prefix. Only staff members allowed.
+        
+        Args:
+            interaction: Button interaction.
+            _button: Button element (unused).
+        """
+        if interaction.guild is None or interaction.channel is None:
+            await interaction.response.send_message("Acao invalida.", ephemeral=True)
+            return
+        guild_config = await get_guild_config(interaction.guild.id)
+        if not _is_insta_staff(interaction.user, guild_config):
+            await interaction.response.send_message(
+                "Apenas staff pode assumir o ticket.",
+                ephemeral=True,
+            )
+            return
+        thread = interaction.channel
+        if isinstance(thread, discord.Thread):
+            try:
+                owner_id, label = _parse_thread_owner(thread.name)
+                await thread.edit(
+                    name=_safe_thread_name("assumido", label, owner_id=owner_id),
+                    reason="Ticket verificado",
+                )
+            except discord.HTTPException:
+                pass
+        self._claimed_by = interaction.user.id
+        if interaction.message:
+            await interaction.message.edit(view=self)
+        await interaction.response.send_message(
+            f"Ticket assumido por {interaction.user.mention}.", ephemeral=False
+        )
+
+    @discord.ui.button(
+        label="Fechar ticket",
+        style=discord.ButtonStyle.danger,
+        custom_id="insta_verification_close",
+        disabled=False,
+    )
+    async def close(
+        self,
+        interaction: discord.Interaction,
+        _button: discord.ui.Button,
+    ) -> None:
+        """Close verification ticket, archive and lock thread.
+        
+        Only staff or ticket owner can close. Sends closure log to configured
+        log channel if available. Disables all buttons after closure.
+        
+        Args:
+            interaction: Button interaction.
+            _button: Button element (unused).
+        """
+        if interaction.guild is None or interaction.channel is None:
+            await interaction.response.send_message("Acao invalida.", ephemeral=True)
+            return
+        guild_config = await get_guild_config(interaction.guild.id)
+        thread = interaction.channel
+        owner_id = None
+        if isinstance(thread, discord.Thread):
+            owner_id, _ = _parse_thread_owner(thread.name)
+        can_close = _is_insta_staff(interaction.user, guild_config)
+        if not can_close and owner_id and interaction.user.id == owner_id:
+            can_close = True
+        if not can_close:
+            await interaction.response.send_message(
+                "Apenas staff ou o autor pode fechar o ticket.",
+                ephemeral=True,
+            )
+            return
+        if isinstance(thread, discord.Thread):
+            try:
+                await thread.edit(archived=True, locked=True, reason="Ticket fechado")
+            except discord.HTTPException:
+                pass
+        for item in self.children:
+            if isinstance(item, discord.ui.Button):
+                item.disabled = True
+        if interaction.message:
+            await interaction.message.edit(view=self)
+        await interaction.response.send_message("Ticket fechado.", ephemeral=True)
+
+        log_channel_id = int(
+            getattr(guild_config, "insta_verification_log_channel_id", 0) or 0
+        )
+        if log_channel_id > 0 and interaction.guild:
+            log_channel = interaction.guild.get_channel(log_channel_id)
+            if isinstance(log_channel, discord.TextChannel):
+                embed = discord.Embed(
+                    title="Ticket fechado",
+                    color=discord.Color.gold(),
+                    timestamp=discord.utils.utcnow(),
+                )
+                embed.add_field(
+                    name="Topico",
+                    value=thread.mention if isinstance(thread, discord.Thread) else "-",
+                    inline=False,
+                )
+                embed.add_field(name="Autor", value=f"<@{owner_id}>" if owner_id else "-", inline=True)
+                embed.add_field(
+                    name="Fechado por", value=interaction.user.mention, inline=True
+                )
+                await log_channel.send(embed=embed)
+
+
+class InstaVerificationView(discord.ui.View):
+    """Initial view with button to create a new verification ticket."""
+    
+    def __init__(self):
+        """Initialize button view."""
+        super().__init__(timeout=None)
+
+    @discord.ui.button(
+        label="Solicitar verificacao",
+        style=discord.ButtonStyle.primary,
+        custom_id="insta_verification_open",
+    )
+    async def open_ticket(
+        self,
+        interaction: discord.Interaction,
+        _button: discord.ui.Button,
+    ) -> None:
+        """Create a new verification ticket as a private thread.
+        
+        Validates guild context, channel configuration, and permissions before
+        creating thread. Adds member to thread and posts instructions.
+        
+        Args:
+            interaction: Button interaction.
+            _button: Button element (unused).
+        """
+        if interaction.guild is None:
+            await interaction.response.send_message(
+                "Comando disponivel apenas em servidor.", ephemeral=True
+            )
+            return
+        guild_config = await get_guild_config(interaction.guild.id)
+        channel_id = int(
+            getattr(guild_config, "insta_verification_ticket_channel_id", 0) or 0
+        )
+        if channel_id <= 0:
+            await interaction.response.send_message(
+                "Canal de tickets de verificacao nao configurado no painel.",
+                ephemeral=True,
+            )
+            return
+        channel = interaction.guild.get_channel(channel_id)
+        if not isinstance(channel, discord.TextChannel):
+            await interaction.response.send_message(
+                "Canal de tickets de verificacao invalido.",
+                ephemeral=True,
+            )
+            return
+        user_perms = channel.permissions_for(interaction.user)
+        if not user_perms.view_channel:
+            await interaction.response.send_message(
+                "Voce nao tem permissao para ver o canal de tickets. "
+                "Peca para liberarem o acesso ao canal escolhido no painel.",
+                ephemeral=True,
+            )
+            return
+        me = interaction.guild.me
+        if me:
+            perms = channel.permissions_for(me)
+            if not perms.create_private_threads or not perms.send_messages:
+                await interaction.response.send_message(
+                    "Bot sem permissao para criar topico neste canal.",
+                    ephemeral=True,
+                )
+                return
+        await interaction.response.defer(ephemeral=True)
+        thread_name = _safe_thread_name(
+            "verificacao",
+            interaction.user.display_name,
+            owner_id=interaction.user.id,
+        )
+        thread = await channel.create_thread(
+            name=thread_name,
+            type=discord.ChannelType.private_thread,
+            auto_archive_duration=1440,
+            invitable=False,
+            reason="Ticket verificacao insta",
+        )
+        await thread.add_user(interaction.user)
+        embed = discord.Embed(
+            title="Ticket de verificacao",
+            description=(
+                "Por favor, envie uma foto segurando um objeto ou um papel\n"
+                "escrito **\"NCT\"**. Nessa foto, o seu rosto deve estar nitido."
+            ),
+            color=discord.Color.purple(),
+            timestamp=discord.utils.utcnow(),
+        )
+        embed.set_thumbnail(url=interaction.user.display_avatar.url)
+        embed.add_field(
+            name="Membro",
+            value=f"{interaction.user.mention}",
+            inline=True,
+        )
+        embed.add_field(name="Tipo", value="Verificacao Insta", inline=True)
+        embed.set_footer(text="Todos os direitos reservados. © NCT")
+        view = InstaVerificationActions()
+        staff_mentions = _build_staff_mentions(interaction.guild, guild_config)
+        if staff_mentions:
+            content = (
+                f"{staff_mentions} {interaction.user.mention}, "
+                "seu ticket foi criado aqui. Aguarde atendimento."
+            )
+        else:
+            content = (
+                f"{interaction.user.mention}, seu ticket foi criado aqui. "
+                "Aguarde atendimento."
+            )
+        await thread.send(
+            content,
+            allowed_mentions=discord.AllowedMentions(roles=True, users=True),
+        )
+        await thread.send(embed=embed, view=view)
+        await interaction.followup.send(
+            f"Ticket criado em {channel.mention}: {thread.jump_url}",
+            ephemeral=True,
+        )
+
+
+def register_insta_verification_view() -> None:
+    """Register persistent Discord UI views for insta verification system.
+    
+    Must be called at bot startup to enable button interactivity across bot restarts.
+    Registers InstaVerificationView (create ticket button) and InstaVerificationActions
+    (claim/close buttons in tickets).
+    """
+    bot.add_view(InstaVerificationView())
+    bot.add_view(InstaVerificationActions())
