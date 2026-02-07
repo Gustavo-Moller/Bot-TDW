@@ -1,130 +1,299 @@
-<!doctype html>
-<html lang="pt-BR">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Painel - Acessos</title>
-    <link rel="stylesheet" href="/static/access.css?v=2" />
-  </head>
-  <body class="page page-dashboard">
-    <div class="backdrop"></div>
-    <header class="topbar">
-      <div class="brand compact">
-        <span class="brand-dot"></span>
+{% extends "base.html" %} {% block title %}Acessos - Painel NÉCTAR{% endblock %}
+{% block content %}
+<div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+  <!-- Header -->
+  <div
+    class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4"
+  >
+    <div>
+      <h1 class="text-3xl font-bold tracking-tight text-white mb-1">
+        Gerenciar Acessos
+      </h1>
+      <p class="text-muted-foreground">
+        Admins, usuários vitalícios e logs de acesso.
+      </p>
+    </div>
+    <div class="flex items-center gap-2">
+      <a
+        href="/dashboard"
+        class="inline-flex items-center gap-2 px-4 py-2 rounded-lg hover:bg-slate-800 text-sm font-medium transition-colors"
+      >
+        <i data-lucide="arrow-left" class="w-4 h-4"></i>
+        Voltar
+      </a>
+    </div>
+  </div>
+
+  <!-- Admins Section -->
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+    <section class="glass rounded-xl p-6 relative overflow-hidden group">
+      <div
+        class="absolute top-0 right-0 p-4 opacity-50 group-hover:opacity-100 transition-opacity"
+      >
+        <i
+          data-lucide="crown"
+          class="w-24 h-24 text-primary/10 -rotate-12 translate-x-8 -translate-y-8"
+        ></i>
+      </div>
+
+      <div class="relative z-10">
+        <div class="flex items-center gap-3 mb-4">
+          <div
+            class="w-10 h-10 rounded-lg bg-yellow-500/10 flex items-center justify-center text-yellow-500"
+          >
+            <i data-lucide="crown" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h2 class="text-lg font-bold text-white">Admins do Painel</h2>
+            <p class="text-xs text-muted-foreground">
+              Podem ver Assinatura e Acessos.
+            </p>
+          </div>
+        </div>
+
+        <form method="post" action="/access/admins/save" class="space-y-4">
+          <input
+            type="hidden"
+            name="csrf_token"
+            value="{{ csrf_token or '' }}"
+          />
+
+          <div class="space-y-3">
+            <div>
+              <label class="text-sm font-medium text-slate-300 block mb-1"
+                >Discord IDs (um por linha)</label
+              >
+              <textarea
+                name="admin_discord_ids"
+                rows="4"
+                class="w-full bg-slate-950/50 border border-slate-800 rounded-lg p-3 text-sm focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all placeholder:text-slate-600 resize-none"
+                placeholder="123456789012345678"
+              >{{ (admin_discord_ids or []) | join('\n') }}</textarea>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            class="w-full py-2 bg-yellow-500/80 hover:bg-yellow-500 text-black font-semibold rounded-lg transition-colors shadow-lg shadow-yellow-500/10"
+          >
+            Salvar Admins
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Lifetime Section -->
+    <section class="glass rounded-xl p-6 relative overflow-hidden group">
+      <div
+        class="absolute top-0 right-0 p-4 opacity-50 group-hover:opacity-100 transition-opacity"
+      >
+        <i
+          data-lucide="infinity"
+          class="w-24 h-24 text-purple-500/10 -rotate-12 translate-x-8 -translate-y-8"
+        ></i>
+      </div>
+
+      <div class="relative z-10">
+        <div class="flex items-center gap-3 mb-4">
+          <div
+            class="w-10 h-10 rounded-lg bg-purple-500/10 flex items-center justify-center text-purple-500"
+          >
+            <i data-lucide="sparkles" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h2 class="text-lg font-bold text-white">Acesso Vitalicio</h2>
+            <p class="text-xs text-muted-foreground">
+              Ignora cobrança e entra direto.
+            </p>
+          </div>
+        </div>
+
+        <form method="post" action="/access/lifetime/save" class="space-y-4">
+          <input
+            type="hidden"
+            name="csrf_token"
+            value="{{ csrf_token or '' }}"
+          />
+
+          <div class="space-y-3">
+            <div>
+              <label class="text-sm font-medium text-slate-300 block mb-1"
+                >Discord IDs (um por linha)</label
+              >
+              <textarea
+                name="lifetime_discord_ids"
+                rows="4"
+                class="w-full bg-slate-950/50 border border-slate-800 rounded-lg p-3 text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition-all placeholder:text-slate-600 resize-none"
+                placeholder="123456789012345678"
+              >{{ (lifetime_discord_ids or []) | join('\n') }}</textarea>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            class="w-full py-2 bg-purple-500/80 hover:bg-purple-500 text-white font-semibold rounded-lg transition-colors shadow-lg shadow-purple-500/10"
+          >
+            Salvar Vitalício
+          </button>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <!-- Logs Section -->
+  <section class="glass rounded-xl p-6 overflow-hidden">
+    <div
+      class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6"
+    >
+      <div class="flex items-center gap-3">
+        <div
+          class="w-10 h-10 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-500"
+        >
+          <i data-lucide="file-clock" class="w-5 h-5"></i>
+        </div>
         <div>
-          <h1>Gerenciar acessos</h1>
-          <p>Admins, vitalício e logs</p>
+          <h2 class="text-lg font-bold text-white">Logs de Acesso</h2>
+          <p class="text-xs text-muted-foreground">
+            Entradas recentes no painel.
+          </p>
         </div>
       </div>
-      <div class="actions">
-        <a class="btn ghost" href="/dashboard">Voltar</a>
-        <a class="btn ghost" href="/logout">Sair</a>
+
+      <div class="flex items-center gap-2">
+        <a
+          href="/access/logs/export"
+          class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 text-xs font-medium transition-colors"
+        >
+          <i data-lucide="download" class="w-3 h-3"></i>
+          Exportar CSV
+        </a>
+        <form
+          method="post"
+          action="/access/logs/clear"
+          id="clear-logs-form"
+        >
+          <input
+            type="hidden"
+            name="csrf_token"
+            value="{{ csrf_token or '' }}"
+          />
+          <button
+            type="submit"
+            class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-red-900/50 text-red-400 hover:bg-red-900/20 text-xs font-medium transition-colors"
+          >
+            <i data-lucide="trash-2" class="w-3 h-3"></i>
+            Limpar Logs
+          </button>
+        </form>
       </div>
-    </header>
+    </div>
 
-    <main class="container access-layout">
-      <section class="card access-section">
-        <div class="access-header">
-          <div>
-            <div class="access-title">
-              <span class="access-title-icon">👑</span>
-              <h2>Admins do painel</h2>
-            </div>
-            <p class="muted">
-              Quem estiver aqui pode ver Assinatura e Acessos no dashboard.
-            </p>
-          </div>
-        </div>
-        <form method="post" action="/access/admins/save" class="access-form">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
-          <div class="access-fields">
-            <label>
-              <span class="label-row">Emails (um por linha)</span>
-              <textarea name="admin_emails" rows="5" placeholder="email@dominio.com">{{ (admin_emails or []) | join('\n') }}</textarea>
-            </label>
-            <label>
-              <span class="label-row">Discord IDs (um por linha)</span>
-              <textarea name="admin_discord_ids" rows="5" placeholder="123456789012345678">{{ (admin_discord_ids or []) | join('\n') }}</textarea>
-            </label>
-          </div>
-          <div class="access-actions">
-            <button type="submit" class="btn primary pill-btn">Salvar admins</button>
-          </div>
-        </form>
-      </section>
-
-      <section class="card access-section">
-        <div class="access-header">
-          <div>
-            <div class="access-title">
-              <span class="access-title-icon">✨</span>
-              <h2>Acesso vital&iacute;cio</h2>
-            </div>
-            <p class="muted">
-              Quem estiver aqui ignora cobran&ccedil;a e entra direto no painel.
-            </p>
-          </div>
-        </div>
-        <form method="post" action="/access/lifetime/save" class="access-form">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
-          <div class="access-fields">
-            <label>
-              <span class="label-row">Emails (um por linha)</span>
-              <textarea name="lifetime_emails" rows="5" placeholder="email@dominio.com">{{ (lifetime_emails or []) | join('\n') }}</textarea>
-            </label>
-            <label>
-              <span class="label-row">Discord IDs (um por linha)</span>
-              <textarea name="lifetime_discord_ids" rows="5" placeholder="123456789012345678">{{ (lifetime_discord_ids or []) | join('\n') }}</textarea>
-            </label>
-          </div>
-          <div class="access-actions">
-            <button type="submit" class="btn primary pill-btn">Salvar vital&iacute;cio</button>
-          </div>
-        </form>
-      </section>
-
-      <section class="card access-section">
-        <div class="access-header access-header-row">
-          <div>
-            <div class="access-title">
-              <span class="access-title-icon">🧾</span>
-              <h2>Logs de acesso</h2>
-            </div>
-            <p class="muted">Acompanhe entradas recentes no painel.</p>
-          </div>
-          <div class="access-log-actions">
-            <a class="btn ghost pill-btn" href="/access/logs/export">Exportar CSV</a>
-            <form method="post" action="/access/logs/clear">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
-              <button type="submit" class="btn ghost pill-btn">Limpar logs</button>
-            </form>
-          </div>
-        </div>
-        {% if logs and logs|length %}
-        <div class="access-logs">
-          <div class="access-log-row access-log-header">
-            <span>Data</span>
-            <span>Origem</span>
-            <span>Usuário</span>
-            <span>Status</span>
-            <span>Motivo</span>
-          </div>
+    {% if logs and logs|length %}
+    <div class="overflow-x-auto rounded-lg border border-slate-800">
+      <table class="w-full text-sm text-left">
+        <thead
+          class="bg-slate-900/50 text-muted-foreground font-medium border-b border-slate-800 uppercase text-xs tracking-wider"
+        >
+          <tr>
+            <th class="px-4 py-3">Data</th>
+            <th class="px-4 py-3">Origem</th>
+            <th class="px-4 py-3">Usuário</th>
+            <th class="px-4 py-3">Status</th>
+            <th class="px-4 py-3">Motivo</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-800/50">
           {% for entry in logs %}
-          <div class="access-log-row access-log-item">
-            <span class="access-log-time">{{ entry.ts }}</span>
-            <span class="access-log-provider">{{ entry.provider }}</span>
-            <span class="access-log-user">{{ entry.user }}</span>
-            <span class="access-log-result {% if entry.success %}ok{% else %}fail{% endif %}">
-              {% if entry.success %}<span class="access-badge ok">OK</span>{% else %}<span class="access-badge fail">Falhou</span>{% endif %}
-            </span>
-            <span class="access-log-reason">{{ entry.reason }}</span>
-          </div>
+          <tr class="hover:bg-slate-800/20 transition-colors">
+            <td class="px-4 py-3 font-mono text-slate-400">{{ entry.ts }}</td>
+            <td class="px-4 py-3">{{ entry.provider }}</td>
+            <td class="px-4 py-3 font-medium text-white">{{ entry.user }}</td>
+            <td class="px-4 py-3">
+              {% if entry.success %}
+              <span
+                class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-green-500/10 text-green-400 border border-green-500/20"
+              >
+                <i data-lucide="check" class="w-3 h-3"></i> OK
+              </span>
+              {% else %}
+              <span
+                class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-red-500/10 text-red-400 border border-red-500/20"
+              >
+                <i data-lucide="x" class="w-3 h-3"></i> Falhou
+              </span>
+              {% endif %}
+            </td>
+            <td class="px-4 py-3 text-muted-foreground">{{ entry.reason }}</td>
+          </tr>
           {% endfor %}
-        </div>
-        {% else %}
-        <div class="empty-state">Sem logs ainda.</div>
-        {% endif %}
-      </section>
-    </main>
-  </body>
-</html>
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div
+      class="flex flex-col items-center justify-center py-12 text-muted-foreground"
+    >
+      <i data-lucide="ghost" class="w-12 h-12 mb-3 text-slate-700"></i>
+      <p>Nenhum log registrado ainda.</p>
+      </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<dialog
+  id="clear-logs-dialog"
+  class="rounded-xl border border-slate-700 bg-slate-950 text-slate-100 p-0 w-[92vw] max-w-md backdrop:bg-black/70"
+>
+  <form method="dialog" class="p-6 space-y-5">
+    <div class="space-y-2">
+      <h3 class="text-lg font-semibold">Limpar logs?</h3>
+      <p class="text-sm text-slate-300">
+        Esta ação remove todos os logs de acesso do painel.
+      </p>
+    </div>
+    <div class="flex items-center justify-end gap-2">
+      <button
+        value="cancel"
+        class="px-4 py-2 rounded-lg border border-slate-700 hover:bg-slate-800 text-sm font-medium"
+      >
+        Cancelar
+      </button>
+      <button
+        value="confirm"
+        class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-sm font-semibold"
+      >
+        Limpar
+      </button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    const form = document.getElementById("clear-logs-form");
+    const dialog = document.getElementById("clear-logs-dialog");
+    if (!form || !dialog) return;
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (typeof dialog.showModal !== "function") {
+        form.submit();
+        return;
+      }
+      dialog.showModal();
+      const result = await new Promise((resolve) => {
+        dialog.addEventListener(
+          "close",
+          () => resolve(dialog.returnValue || "cancel"),
+          { once: true },
+        );
+      });
+      if (result === "confirm") {
+        form.submit();
+      }
+    });
+  });
+</script>
+{% endblock %}

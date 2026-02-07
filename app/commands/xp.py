@@ -11,7 +11,7 @@ from typing import Optional
 import discord
 from discord import app_commands
 
-from app import db
+from db import repositories
 from app.bot_instance import bot
 from app.commands.interaction_helpers import (
     ensure_guild_interaction,
@@ -44,7 +44,7 @@ async def _voice_bonus_xp(member: discord.Member, guild_config: GuildConfig) -> 
     """
     if not (member.voice and is_voice_countable(member.voice)):
         return 0
-    start = await db.get_voice_session(member.guild.id, member.id)
+    start = await repositories.get_voice_session(member.guild.id, member.id)
     if start is None:
         return 0
     elapsed = int(discord.utils.utcnow().timestamp() - start)
@@ -132,7 +132,7 @@ async def rank(interaction: discord.Interaction, usuario: Optional[discord.Membe
         await interaction.followup.send("Nao consegui carregar este usuario.", ephemeral=True)
         return
 
-    total_xp = await db.get_xp_total(interaction.guild.id, member.id)
+    total_xp = await repositories.get_xp_total(interaction.guild.id, member.id)
     bonus_xp = await _voice_bonus_xp(member, guild_config)
     embed = _build_rank_embed(member, total_xp, bonus_xp)
     await send_public_followup(interaction, guild_config, embed=embed)
@@ -153,7 +153,7 @@ async def top_xp(interaction: discord.Interaction) -> None:
     if not await ensure_guild_interaction(interaction):
         return
 
-    rows = await db.get_top_xp(interaction.guild.id, limit=10)
+    rows = await repositories.get_top_xp(interaction.guild.id, limit=10)
     if not rows:
         await interaction.followup.send("Ainda nao ha XP registrado.", ephemeral=True)
         return
@@ -196,5 +196,5 @@ async def reset_xp(interaction: discord.Interaction, usuario: Optional[discord.M
         await interaction.followup.send("Nao consegui carregar este usuario.", ephemeral=True)
         return
 
-    await db.reset_xp(interaction.guild.id, target.id)
+    await repositories.reset_xp(interaction.guild.id, target.id)
     await send_public_followup(interaction, guild_config, content=f"XP de {target.mention} resetado.")

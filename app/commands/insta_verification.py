@@ -1,4 +1,4 @@
-"""
+﻿"""
 Instagram Verification System
 
 Handles member verification tickets for NFT/Instagram proof validation.
@@ -105,6 +105,91 @@ def _build_staff_mentions(guild: discord.Guild, guild_config: GuildConfig) -> st
     return " ".join(mentions).strip()
 
 
+async def _fetch_thread_members_safe(thread: discord.Thread) -> list[discord.Member]:
+    """Fetch thread members in a version-safe way."""
+    try:
+        fetched = thread.fetch_members()
+        if hasattr(fetched, "__aiter__"):
+            return [member async for member in fetched]
+        if hasattr(fetched, "__await__"):
+            fetched = await fetched
+        if fetched is None:
+            return []
+        if hasattr(fetched, "__aiter__"):
+            return [member async for member in fetched]
+        return list(fetched)
+    except (discord.HTTPException, TypeError):
+        return []
+
+
+async def _restrict_closed_thread_to_staff(
+    thread: discord.Thread, guild_config: GuildConfig, owner_id: Optional[int] = None
+) -> None:
+    """Remove non-staff participants from closed private verification thread."""
+    members = await _fetch_thread_members_safe(thread)
+    bot_member = getattr(thread.guild, "me", None)
+    bot_id = int(bot_member.id) if bot_member else 0
+
+    candidate_ids: set[int] = set()
+    if owner_id:
+        candidate_ids.add(int(owner_id))
+    for member in members:
+        member_id = int(getattr(member, "id", 0) or 0)
+        if member_id:
+            candidate_ids.add(member_id)
+
+    for member_id in candidate_ids:
+        if member_id == bot_id:
+            continue
+        guild_member = thread.guild.get_member(member_id)
+        if guild_member and _is_insta_staff(guild_member, guild_config):
+            continue
+        try:
+            await thread.remove_user(discord.Object(id=member_id))
+        except discord.HTTPException:
+            pass
+
+
+
+async def _ensure_thread_participant_can_reply(
+    thread: discord.Thread, member: discord.Member | None
+) -> None:
+    """Ensure ticket author can reply in private thread.
+
+    Some channel setups deny send in threads at parent level.
+    This helper adds the user to thread and sets per-member overwrite
+    for send_messages_in_threads when required.
+    """
+    if member is None:
+        return
+    try:
+        await thread.add_user(member)
+    except discord.HTTPException:
+        pass
+
+    parent = thread.parent
+    if not isinstance(parent, discord.TextChannel):
+        return
+
+    try:
+        perms = parent.permissions_for(member)
+    except Exception:
+        return
+    if perms.send_messages_in_threads:
+        return
+
+    try:
+        overwrite = parent.overwrites_for(member)
+        overwrite.send_messages_in_threads = True
+        await parent.set_permissions(
+            member,
+            overwrite=overwrite,
+            reason="Garantir resposta no ticket de verificacao",
+        )
+    except discord.HTTPException:
+        pass
+
+
 class InstaVerificationActions(discord.ui.View):
     """Interactive view with claim/close buttons for verification tickets."""
     
@@ -149,6 +234,10 @@ class InstaVerificationActions(discord.ui.View):
                     name=_safe_thread_name("assumido", label, owner_id=owner_id),
                     reason="Ticket verificado",
                 )
+                if owner_id:
+                    await _ensure_thread_participant_can_reply(
+                        thread, interaction.guild.get_member(owner_id)
+                    )
             except discord.HTTPException:
                 pass
         self._claimed_by = interaction.user.id
@@ -195,17 +284,21 @@ class InstaVerificationActions(discord.ui.View):
                 ephemeral=True,
             )
             return
-        if isinstance(thread, discord.Thread):
-            try:
-                await thread.edit(archived=True, locked=True, reason="Ticket fechado")
-            except discord.HTTPException:
-                pass
         for item in self.children:
             if isinstance(item, discord.ui.Button):
                 item.disabled = True
         if interaction.message:
-            await interaction.message.edit(view=self)
+            try:
+                await interaction.message.edit(view=self)
+            except (discord.NotFound, discord.HTTPException):
+                pass
         await interaction.response.send_message("Ticket fechado.", ephemeral=True)
+        if isinstance(thread, discord.Thread):
+            await _restrict_closed_thread_to_staff(thread, guild_config, owner_id=owner_id)
+            try:
+                await thread.edit(archived=True, locked=True, reason="Ticket fechado")
+            except discord.HTTPException:
+                pass
 
         log_channel_id = int(
             getattr(guild_config, "insta_verification_log_channel_id", 0) or 0
@@ -308,7 +401,7 @@ class InstaVerificationView(discord.ui.View):
             invitable=False,
             reason="Ticket verificacao insta",
         )
-        await thread.add_user(interaction.user)
+        await _ensure_thread_participant_can_reply(thread, interaction.user)
         embed = discord.Embed(
             title="Ticket de verificacao",
             description=(
@@ -325,7 +418,7 @@ class InstaVerificationView(discord.ui.View):
             inline=True,
         )
         embed.add_field(name="Tipo", value="Verificacao Insta", inline=True)
-        embed.set_footer(text="Todos os direitos reservados. © NCT")
+        embed.set_footer(text="Todos os direitos reservados. Â© NCT")
         view = InstaVerificationActions()
         staff_mentions = _build_staff_mentions(interaction.guild, guild_config)
         if staff_mentions:
@@ -358,3 +451,5 @@ def register_insta_verification_view() -> None:
     """
     bot.add_view(InstaVerificationView())
     bot.add_view(InstaVerificationActions())
+
+

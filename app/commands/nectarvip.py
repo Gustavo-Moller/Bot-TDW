@@ -1,7 +1,7 @@
 import discord
 from discord import app_commands
 
-from app import db as app_db
+from db import repositories
 from app.bot_instance import bot
 from db.repositories import get_guild_config
 
@@ -68,11 +68,11 @@ async def _ensure_vip(interaction: discord.Interaction) -> tuple[discord.Member 
 async def _prune_shawty_assignments(
     guild: discord.Guild, owner_id: int, shawty_role: discord.Role
 ):
-    targets = await app_db.list_shawty_targets(guild.id, owner_id)
+    targets = await repositories.list_shawty_targets(guild.id, owner_id)
     for target_id in targets:
         member = guild.get_member(int(target_id))
         if member is None or shawty_role not in member.roles:
-            await app_db.remove_shawty_target(guild.id, owner_id, int(target_id))
+            await repositories.remove_shawty_target(guild.id, owner_id, int(target_id))
 
 
 class _VipCallModal(discord.ui.Modal):
@@ -115,7 +115,7 @@ class _VipCallModal(discord.ui.Modal):
                 return
         else:
             user_limit = 0
-        role_id = await app_db.get_vip_custom_role(interaction.guild.id, member.id)
+        role_id = await repositories.get_vip_custom_role(interaction.guild.id, member.id)
         role = interaction.guild.get_role(role_id) if role_id else None
         if role is None:
             await interaction.response.send_message(
@@ -136,7 +136,7 @@ class _VipCallModal(discord.ui.Modal):
             )
             return
         call_limit = int(getattr(guild_config, "vip_call_limit", 1) or 1)
-        existing_id = await app_db.get_vip_call(interaction.guild.id, member.id)
+        existing_id = await repositories.get_vip_call(interaction.guild.id, member.id)
         if existing_id:
             channel = interaction.guild.get_channel(existing_id)
             if isinstance(channel, discord.VoiceChannel):
@@ -193,7 +193,7 @@ class _VipCallModal(discord.ui.Modal):
                     ephemeral=True,
                 )
                 return
-            await app_db.clear_vip_call(interaction.guild.id, member.id)
+            await repositories.clear_vip_call(interaction.guild.id, member.id)
         if call_limit <= 0:
             await interaction.response.send_message(
                 "Limite de calls desativado no servidor.", ephemeral=True
@@ -233,7 +233,7 @@ class _VipCallModal(discord.ui.Modal):
             user_limit=user_limit,
             reason=f"Call VIP criada por {member} ({member.id})",
         )
-        await app_db.upsert_vip_call(interaction.guild.id, member.id, channel.id)
+        await repositories.upsert_vip_call(interaction.guild.id, member.id, channel.id)
         await interaction.followup.send(
             f"Call criada: {channel.mention}", ephemeral=True
         )
@@ -272,7 +272,7 @@ class _VipRoleModal(discord.ui.Modal):
             )
             return
         color = _parse_color(self.color_field.value)
-        existing_id = await app_db.get_vip_custom_role(interaction.guild.id, member.id)
+        existing_id = await repositories.get_vip_custom_role(interaction.guild.id, member.id)
         role = interaction.guild.get_role(existing_id) if existing_id else None
         role_name = str(self.name_field.value or "").strip()
         if not role_name:
@@ -295,7 +295,7 @@ class _VipRoleModal(discord.ui.Modal):
                     color=color or discord.Color.default(),
                     reason=f"Cargo VIP criado por {member} ({member.id})",
                 )
-                await app_db.upsert_vip_custom_role(interaction.guild.id, member.id, role.id)
+                await repositories.upsert_vip_custom_role(interaction.guild.id, member.id, role.id)
             if role not in member.roles:
                 await member.add_roles(
                     role, reason=f"Cargo VIP aplicado ao dono {member} ({member.id})"
@@ -339,7 +339,7 @@ class _VipAssignUserSelect(discord.ui.UserSelect):
                 "Usuário inválido.", ephemeral=True
             )
             return
-        role_id = await app_db.get_vip_custom_role(interaction.guild.id, member.id)
+        role_id = await repositories.get_vip_custom_role(interaction.guild.id, member.id)
         role = interaction.guild.get_role(role_id) if role_id else None
         if role is None:
             await interaction.response.send_message(
@@ -421,7 +421,7 @@ class _VipShawtyUserSelect(discord.ui.UserSelect):
             await interaction.response.send_message("Usuário inválido.", ephemeral=True)
             return
         await _prune_shawty_assignments(interaction.guild, member.id, shawty_role)
-        current_targets = await app_db.list_shawty_targets(interaction.guild.id, member.id)
+        current_targets = await repositories.list_shawty_targets(interaction.guild.id, member.id)
         if target.id in current_targets:
             try:
                 await target.remove_roles(shawty_role, reason="Shawty removido pelo VIP")
@@ -430,7 +430,7 @@ class _VipShawtyUserSelect(discord.ui.UserSelect):
                     "Sem permissão para remover Shawty.", ephemeral=True
                 )
                 return
-            await app_db.remove_shawty_target(interaction.guild.id, member.id, target.id)
+            await repositories.remove_shawty_target(interaction.guild.id, member.id, target.id)
             await interaction.response.send_message(
                 f"Shawty removido de {target.mention}.", ephemeral=True
             )
@@ -453,7 +453,7 @@ class _VipShawtyUserSelect(discord.ui.UserSelect):
                 "Sem permissão para aplicar Shawty.", ephemeral=True
             )
             return
-        await app_db.add_shawty_target(interaction.guild.id, member.id, target.id)
+        await repositories.add_shawty_target(interaction.guild.id, member.id, target.id)
         await interaction.response.send_message(
             f"Shawty aplicado em {target.mention}.", ephemeral=True
         )
@@ -489,14 +489,14 @@ class _VipRemoveUserSelect(discord.ui.UserSelect):
             )
             return
         if target.id == member.id:
-            existing_call = await app_db.get_vip_call(interaction.guild.id, member.id)
+            existing_call = await repositories.get_vip_call(interaction.guild.id, member.id)
             if existing_call:
                 await interaction.response.send_message(
                     "Você não pode remover seu próprio cargo enquanto tiver uma call VIP.",
                     ephemeral=True,
                 )
                 return
-        role_id = await app_db.get_vip_custom_role(interaction.guild.id, member.id)
+        role_id = await repositories.get_vip_custom_role(interaction.guild.id, member.id)
         role = interaction.guild.get_role(role_id) if role_id else None
         if role is None:
             await interaction.response.send_message(
@@ -532,7 +532,7 @@ class _VipListRoleHoldersButton(discord.ui.Button):
         member, _vip_role, _guild_config = await _ensure_vip(interaction)
         if not member:
             return
-        role_id = await app_db.get_vip_custom_role(interaction.guild.id, member.id)
+        role_id = await repositories.get_vip_custom_role(interaction.guild.id, member.id)
         role = interaction.guild.get_role(role_id) if role_id else None
         if role is None:
             await interaction.response.send_message(

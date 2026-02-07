@@ -41,6 +41,7 @@ LOGS_KICKS = f"{LOG_PREFIX}kick"
 LOGS_BOT_ADD = f"{LOG_PREFIX}bot-add"
 LOGS_INSTA = f"{LOG_PREFIX}log-insta"
 LOGS_MUTE = f"{LOG_PREFIX}mute"
+LOGS_VIP = f"{LOG_PREFIX}log-vip"
 
 """Nomes de canais de log especializados."""
 
@@ -63,6 +64,7 @@ LEGACY_LOG_NAMES = {
     LOGS_BOT_ADD: ["bot-add"],
     LOGS_INSTA: ["log-insta"],
     LOGS_MUTE: ["mute"],
+    LOGS_VIP: ["log-vip", "logs-vip", "vip"],
 }
 """Mapeamento de nomes antigos para compatibilidade."""
 
@@ -833,5 +835,4 @@ async def find_recent_voice_actor(
         return None
     
     return None
-
 

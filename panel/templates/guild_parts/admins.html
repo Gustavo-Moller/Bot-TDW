@@ -1,0 +1,105 @@
+<div
+  id="sec-admins"
+  class="tab-content hidden animate-in fade-in slide-in-from-bottom-2 duration-300"
+>
+  <div class="glass rounded-xl p-6 space-y-6">
+    <div class="flex items-center gap-3 pb-4 border-b border-slate-800">
+      <div class="p-2 bg-red-500/10 rounded-lg text-red-500">
+        <i data-lucide="shield" class="w-6 h-6"></i>
+      </div>
+      <h2 class="text-lg font-bold text-white">Administradores do Bot</h2>
+    </div>
+
+    <div class="admin-panel space-y-6">
+      <div class="admin-card admin-roles space-y-4">
+        <div
+          class="flex flex-col md:flex-row md:items-center justify-between gap-4"
+        >
+          <div>
+            <h3 class="text-base font-semibold text-white">
+              Cargos com Permissão de Admin
+            </h3>
+            <p class="text-sm text-muted-foreground">
+              Marque os cargos que terão acesso total aos comandos do bot.
+            </p>
+          </div>
+        </div>
+
+        <div class="role-search-row admin-role-search">
+          <div class="relative">
+            <span class="absolute left-3 top-2.5 text-muted-foreground"
+              ><i data-lucide="search" class="w-4 h-4"></i
+            ></span>
+            <input
+              type="text"
+              class="role-search w-full bg-slate-950 border border-slate-800 rounded-lg py-2 pl-9 pr-3 text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all placeholder:text-slate-600"
+              placeholder="Buscar cargo..."
+              data-admin-role-search="true"
+            />
+          </div>
+        </div>
+
+        <div
+          class="role-grid admin-role-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[600px] overflow-y-auto custom-scrollbar pr-2"
+        >
+          {% set positions = roles | map(attribute='position') | list %} {% set
+          max_pos = positions | max %} {% set min_pos = positions | min %} {%
+          set step = ((max_pos - min_pos) / 3) if max_pos != min_pos else 1 %}
+          {% set high_cut = max_pos - step %} {% set mid_cut = max_pos - (step *
+          2) %} {% set flags = namespace(mid=false, low=false) %} {% for role in
+          roles %} {% if loop.index0 == 0 %}
+          <div
+            class="role-group-label col-span-full text-xs font-bold text-muted-foreground uppercase tracking-wider mt-2 mb-1 border-b border-slate-800/50 pb-1"
+            data-role-group="high"
+          >
+            Alta hierarquia
+          </div>
+          {% endif %} {% if (not flags.mid) and role.position <= high_cut %}
+          <div
+            class="role-group-label col-span-full text-xs font-bold text-muted-foreground uppercase tracking-wider mt-2 mb-1 border-b border-slate-800/50 pb-1"
+            data-role-group="mid"
+          >
+            Hierarquia média
+          </div>
+          {% set flags.mid = true %} {% endif %} {% if (not flags.low) and
+          role.position <= mid_cut %}
+          <div
+            class="role-group-label col-span-full text-xs font-bold text-muted-foreground uppercase tracking-wider mt-2 mb-1 border-b border-slate-800/50 pb-1"
+            data-role-group="low"
+          >
+            Hierarquia baixa
+          </div>
+          {% set flags.low = true %} {% endif %}
+
+          <label
+            class="role-item flex items-center justify-between p-3 rounded-lg bg-slate-900/50 border border-slate-800 hover:border-primary/50 hover:bg-slate-900 transition-all cursor-pointer select-none group"
+            title="{{ role.name }}"
+            data-role-name="{{ role.name | lower }}"
+          >
+            <span
+              class="role-name font-medium text-slate-300 group-hover:text-white truncate pr-2"
+              >{{ role.name }}</span
+            >
+            <input
+              type="checkbox"
+              name="admin_role_ids"
+              value="{{ role.id }}"
+              {%
+              if
+              role.id
+              in
+              (current.admin_role_ids
+              or
+              [])
+              %}checked{%
+              endif
+              %}
+              class="rounded border-slate-700 text-primary focus:ring-primary bg-slate-950 w-4 h-4"
+            />
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

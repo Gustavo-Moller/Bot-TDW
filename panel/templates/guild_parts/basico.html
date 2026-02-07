@@ -1,0 +1,62 @@
+<div
+  id="sec-basico"
+  class="tab-content hidden animate-in fade-in slide-in-from-bottom-2 duration-300"
+>
+  <div class="glass rounded-xl p-6 space-y-6">
+    <div class="flex items-center gap-3 pb-4 border-b border-slate-800">
+      <div class="p-2 bg-primary/10 rounded-lg text-primary">
+        <i data-lucide="settings-2" class="w-6 h-6"></i>
+      </div>
+      <h2 class="text-xl font-bold text-white">Configurações Básicas</h2>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div class="space-y-2">
+        <label
+          class="text-sm font-medium text-slate-300 flex items-center gap-2"
+        >
+          Prefixo
+          <span
+            class="text-muted-foreground cursor-help"
+            title="Prefixo dos comandos (ex: !)."
+            ><i data-lucide="help-circle" class="w-3 h-3"></i
+          ></span>
+        </label>
+        <div class="relative">
+          <span class="absolute left-3 top-2.5 text-muted-foreground font-mono"
+            >/</span
+          >
+          <input
+            type="text"
+            name="prefix"
+            value="{{ current.prefix }}"
+            class="w-full bg-slate-950 border border-slate-800 rounded-lg py-2 pl-7 pr-3 text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all placeholder:text-slate-700"
+          />
+        </div>
+      </div>
+      <div class="space-y-2">
+        <label
+          class="text-sm font-medium text-slate-300 flex items-center gap-2"
+        >
+          Idioma
+          <span
+            class="text-muted-foreground cursor-help"
+            title="Idioma padrão do bot (ex: pt-BR)."
+            ><i data-lucide="help-circle" class="w-3 h-3"></i
+          ></span>
+        </label>
+        <div class="relative">
+          <span class="absolute left-3 top-2.5 text-muted-foreground"
+            ><i data-lucide="languages" class="w-4 h-4"></i
+          ></span>
+          <input
+            type="text"
+            name="language"
+            value="{{ current.language }}"
+            class="w-full bg-slate-950 border border-slate-800 rounded-lg py-2 pl-10 pr-3 text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all placeholder:text-slate-700"
+          />
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

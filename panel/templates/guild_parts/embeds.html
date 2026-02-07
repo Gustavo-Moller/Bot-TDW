@@ -1,0 +1,511 @@
+﻿<div
+  id="sec-embeds"
+  class="tab-content hidden animate-in fade-in slide-in-from-bottom-2 duration-300 lg:-mt-6"
+>
+  <div class="glass rounded-xl p-6 space-y-8">
+    <div class="flex items-center gap-3 pb-4 border-b border-slate-800">
+      <div class="p-2 bg-pink-500/10 rounded-lg text-pink-500">
+        <i data-lucide="palette" class="w-6 h-6"></i>
+      </div>
+      <h2 class="text-lg font-bold text-white">Editor de Embeds</h2>
+    </div>
+
+    <!-- Default Embeds -->
+    <div class="space-y-6">
+      <div>
+        <h3 class="text-base font-semibold text-white mb-2">
+          Embeds Automáticas
+        </h3>
+        <p class="text-sm text-muted-foreground">
+          Personalize a aparência das mensagens automáticas do sistema.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {% set embed_types = [ ('welcome', 'Boas-vindas', 'Mensagem ao entrar',
+        'user-plus'), ('leave', 'Saída', 'Mensagem ao sair', 'user-minus'),
+        ('ban', 'Banimento', 'Log de banimento', 'gavel'), ('kick', 'Expulsão',
+        'Log de expulsão', 'user-x'), ('timeout', 'Timeout', 'Log de timeout',
+        'clock'), ('ticket_open', 'Ticket Aberto', 'Ao abrir ticket', 'ticket'),
+        ('ticket_close', 'Ticket Fechado', 'Ao fechar ticket', 'check-circle'),
+        ('level_up', 'Level Up', 'Ao subir de nível', 'trophy') ] %} {% for key,
+        name, desc, icon in embed_types %} {% set embed_data = (current.embeds
+        or {}).get(key, {}) %}
+        <div
+          class="p-4 rounded-xl bg-slate-900/50 border border-slate-800 hover:border-pink-500/30 transition-all group relative overflow-hidden"
+        >
+          <div class="flex items-start justify-between mb-3 relative z-10">
+            <div class="flex items-center gap-3">
+              <div
+                class="p-2 rounded-lg bg-slate-950 text-slate-400 group-hover:text-pink-400 transition-colors"
+              >
+                <i data-lucide="{{ icon }}" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <div class="font-medium text-slate-200 group-hover:text-white">
+                  {{ name }}
+                </div>
+                <div class="text-xs text-muted-foreground">{{ desc }}</div>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            class="w-full py-2 px-3 text-sm font-medium bg-slate-950 hover:bg-pink-600 hover:text-white text-slate-300 rounded-lg border border-slate-800 hover:border-pink-500 transition-all flex items-center justify-center gap-2 relative z-10"
+            data-embed-edit="{{ key }}"
+            data-embed-title="{{ name }}"
+            data-embed-color="{{ embed_data.color or '#5865F2' }}"
+          >
+            <i data-lucide="edit-3" class="w-3 h-3"></i> Editar Embed
+          </button>
+
+          <div class="mt-3 flex items-center gap-2 text-xs relative z-10">
+            <span
+              class="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-700 text-slate-300"
+              data-embed-color-chip
+            >
+              <span
+                class="w-2 h-2 rounded-full"
+                style="background-color: {{ embed_data.color or '#5865F2' }}"
+              ></span>
+              <span data-embed-color-value>{{ (embed_data.color or '#5865F2') | lower }}</span>
+            </span>
+            <span class="inline-flex items-center px-2 py-1 rounded-md border border-slate-700 text-slate-400">
+              {% if embed_data.image_url %}Imagem configurada{% else %}Sem imagem{% endif %}
+            </span>
+          </div>
+
+          <!-- Preview of color if set -->
+          <div
+            class="absolute bottom-0 left-0 w-1 h-full opacity-50 group-hover:opacity-100 transition-opacity"
+            style="background-color: {{ embed_data.color or '#5865F2' }}"
+          ></div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Custom Embeds -->
+    <div class="space-y-6 pt-6 border-t border-slate-800">
+      <div
+        class="flex flex-col md:flex-row md:items-center justify-between gap-4"
+      >
+        <div>
+          <h3 class="text-base font-semibold text-white mb-2">
+            Embeds Personalizadas
+          </h3>
+          <p class="text-sm text-muted-foreground">
+            Crie mensagens ricas para enviar em qualquer canal.
+          </p>
+        </div>
+        <button
+          type="button"
+          id="custom-embed-create"
+          class="btn primary flex items-center gap-2 px-4 py-2 bg-pink-600 hover:bg-pink-700 text-white rounded-lg transition-colors font-medium text-sm"
+        >
+          <i data-lucide="plus" class="w-4 h-4"></i> Nova Embed
+        </button>
+      </div>
+
+      <div class="custom-embed-list grid grid-cols-1 gap-3">
+        <!-- Loaded by JS/Server side loop -->
+        {% if custom_embeds and custom_embeds|length %} {% for embed in
+        custom_embeds %}
+        <div
+          class="custom-embed-item flex flex-col md:flex-row md:items-center justify-between p-4 rounded-xl bg-slate-900/50 border border-slate-800 hover:border-pink-500/30 transition-all gap-4"
+          data-embed-id="{{ embed.id }}"
+          data-embed-name="{{ embed.name | e }}"
+          data-embed-channel="{{ embed.channel_id }}"
+          data-embed-text="{{ embed.description | e }}"
+          data-embed-image="{{ embed.image_url | e }}"
+          data-embed-color="{{ embed.color | e }}"
+        >
+          <div class="custom-embed-info flex items-center gap-3">
+            <div
+              class="w-1 h-12 rounded-full"
+              style="background-color: {{ embed.color or '#5865F2' }}"
+            ></div>
+            <div>
+              <strong class="text-white block">{{ embed.name }}</strong>
+              <small class="text-muted-foreground">
+                Canal: {% set channel_name = 'Desconhecido' %} {% for c in
+                channels %} {% if c.id|string == embed.channel_id|string %} {%
+                set channel_name = c.name %} {% endif %} {% endfor %} #{{
+                channel_name }}
+              </small>
+            </div>
+          </div>
+
+          <div class="custom-embed-actions flex items-center gap-2">
+            <button
+              type="button"
+              class="custom-embed-send p-2 rounded-lg text-blue-400 hover:bg-blue-500/10 transition-colors"
+              title="Enviar para o canal"
+            >
+              <i data-lucide="send" class="w-4 h-4"></i>
+            </button>
+            <button
+              type="button"
+              class="custom-embed-edit p-2 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
+              title="Editar"
+            >
+              <i data-lucide="edit-2" class="w-4 h-4"></i>
+            </button>
+            <button
+              type="button"
+              class="custom-embed-delete p-2 rounded-lg text-red-400 hover:bg-red-500/10 transition-colors"
+              title="Excluir"
+            >
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+        {% endfor %} {% else %}
+        <div
+          class="muted col-span-full py-8 text-center text-muted-foreground bg-slate-900/20 rounded-xl border border-dashed border-slate-800"
+        >
+          <i
+            data-lucide="message-square-dashed"
+            class="w-8 h-8 mx-auto mb-2 opacity-50"
+          ></i>
+          Nenhuma embed personalizada criada.
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Modals are kept in main guild.html or here? -->
+  <!-- Placing them here requires them to be top-level or handled by CSS to be fixed properly. Dialog element handles this well. -->
+
+  <dialog
+    class="embed-modal backdrop:bg-black/80 bg-transparent p-0 w-full max-w-2xl open:animate-in open:fade-in open:zoom-in-95 backdrop:animate-in backdrop:fade-in"
+    id="embed-modal"
+    aria-labelledby="embed-modal-title"
+  >
+    <div
+      class="modal-card bg-slate-950 border border-slate-800 rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+    >
+      <div
+        class="modal-header flex items-center justify-between p-4 border-b border-slate-800 bg-slate-900/50"
+      >
+        <h4 id="embed-modal-title" class="text-lg font-bold text-white">
+          Editar Embed
+        </h4>
+        <button
+          type="button"
+          class="btn ghost p-2 hover:bg-slate-800 rounded-lg transition-colors text-slate-400 hover:text-white"
+          data-embed-close
+        >
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-5 overflow-y-auto">
+        <div class="space-y-2">
+          <label class="text-sm font-medium text-slate-300">Texto</label>
+          <textarea
+            id="embed-modal-text"
+            rows="5"
+            maxlength="4000"
+            class="w-full bg-slate-900/50 border border-slate-800 rounded-lg p-3 text-sm text-white focus:ring-2 focus:ring-primary outline-none resize-y"
+            placeholder="Digite o texto da embed..."
+          ></textarea>
+        </div>
+
+        <div class="space-y-2">
+          <label class="text-sm font-medium text-slate-300">Imagem (URL)</label>
+          <input
+            type="text"
+            id="embed-modal-image"
+            maxlength="500"
+            class="w-full bg-slate-900/50 border border-slate-800 rounded-lg p-2.5 text-sm text-white focus:ring-2 focus:ring-primary outline-none"
+            placeholder="https://..."
+          />
+        </div>
+
+        <div class="space-y-2">
+          <label class="text-sm font-medium text-slate-300">Cor da Lateral</label>
+          <div class="relative flex items-center gap-3 w-full bg-slate-900/50 border border-slate-800 rounded-lg p-2.5">
+            <div
+              id="embed-modal-color-swatch"
+              class="w-7 h-7 rounded-md border border-slate-700"
+              style="background-color: #5865F2"
+            ></div>
+            <span id="embed-modal-color-label" class="text-sm text-slate-300 font-mono">#5865f2</span>
+            <input
+              type="color"
+              id="embed-modal-color"
+              class="absolute inset-0 opacity-0 cursor-pointer"
+              value="#5865F2"
+            />
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <label class="text-sm font-medium text-slate-300">Upload de Imagem</label>
+          <div class="flex items-center gap-3">
+            <label
+              class="flex items-center justify-center px-4 py-2 border border-slate-700 rounded-lg cursor-pointer hover:bg-slate-800 transition-colors text-sm font-medium text-slate-200"
+            >
+              <i data-lucide="upload" class="w-4 h-4 mr-2"></i> Escolher Arquivo
+              <input
+                type="file"
+                id="embed-modal-file"
+                accept="image/*"
+                class="hidden"
+              />
+            </label>
+            <small
+              class="text-xs text-muted-foreground embed-upload-status"
+              id="embed-upload-status"
+            ></small>
+          </div>
+        </div>
+
+        <div
+          class="embed-preview bg-[#313338] p-4 rounded-lg border-l-4 border-[#5865F2] mt-4"
+          id="embed-preview"
+        >
+          <div
+            class="embed-preview-title font-bold text-white mb-1 hidden"
+            id="embed-preview-title"
+          >
+            Preview
+          </div>
+          <div
+            class="embed-preview-text text-sm text-slate-200 whitespace-pre-wrap leading-relaxed"
+            id="embed-preview-text"
+          ></div>
+          <img
+            class="embed-preview-image mt-3 rounded-lg max-w-full hidden"
+            id="embed-preview-image"
+            alt=""
+          />
+        </div>
+      </div>
+
+      <div
+        class="modal-actions p-4 border-t border-slate-800 bg-slate-900/30 flex justify-end gap-3"
+      >
+        <button
+          type="button"
+          class="px-4 py-2 text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
+          data-embed-cancel
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          class="px-4 py-2 text-sm font-medium bg-primary hover:bg-primary/90 text-white rounded-lg transition-colors shadow-lg shadow-primary/20"
+          data-embed-save
+        >
+          Salvar Alterações
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog
+    class="embed-modal backdrop:bg-black/80 bg-transparent p-0 w-full max-w-2xl open:animate-in open:fade-in open:zoom-in-95 backdrop:animate-in backdrop:fade-in"
+    id="custom-embed-modal"
+    aria-labelledby="custom-embed-title"
+  >
+    <div
+      class="modal-card bg-slate-950 border border-slate-800 rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+    >
+      <div
+        class="modal-header flex items-center justify-between p-4 border-b border-slate-800 bg-slate-900/50"
+      >
+        <h4 id="custom-embed-title" class="text-lg font-bold text-white">
+          Nova Embed
+        </h4>
+        <button
+          type="button"
+          class="btn ghost p-2 hover:bg-slate-800 rounded-lg transition-colors text-slate-400 hover:text-white"
+          data-custom-embed-close
+        >
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <input type="hidden" id="custom-embed-id" />
+
+      <div class="p-6 space-y-5 overflow-y-auto">
+        <div class="space-y-2">
+          <label class="text-sm font-medium text-slate-300">Nome (Interno)</label>
+          <input
+            type="text"
+            id="custom-embed-name"
+            maxlength="80"
+            class="w-full bg-slate-900/50 border border-slate-800 rounded-lg p-2.5 text-sm text-white focus:ring-2 focus:ring-primary outline-none"
+            placeholder="Ex: Aviso Importante"
+          />
+        </div>
+
+        <div class="space-y-2">
+          <label class="text-sm font-medium text-slate-300">Canal de Envio</label>
+          <select
+            id="custom-embed-channel"
+            class="w-full bg-slate-900/50 border border-slate-800 rounded-lg p-2.5 text-sm text-white focus:ring-2 focus:ring-primary outline-none"
+          >
+            <option value="0">Selecione...</option>
+            {% for channel in channels %}
+            <option value="{{ channel.id }}">
+              # {{ channel.name | replace('|', ' | ') }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="space-y-2">
+          <label class="text-sm font-medium text-slate-300">Mensagem / Descrição</label>
+          <textarea
+            id="custom-embed-text"
+            rows="5"
+            maxlength="4000"
+            class="w-full bg-slate-900/50 border border-slate-800 rounded-lg p-3 text-sm text-white focus:ring-2 focus:ring-primary outline-none resize-y"
+            placeholder="Digite o conteúdo..."
+          ></textarea>
+        </div>
+
+        <div class="space-y-2">
+          <label class="text-sm font-medium text-slate-300">Imagem (URL)</label>
+          <input
+            type="text"
+            id="custom-embed-image"
+            maxlength="500"
+            class="w-full bg-slate-900/50 border border-slate-800 rounded-lg p-2.5 text-sm text-white focus:ring-2 focus:ring-primary outline-none"
+            placeholder="https://..."
+          />
+        </div>
+
+        <div class="space-y-2">
+          <label class="text-sm font-medium text-slate-300">Cor da Lateral</label>
+          <div class="relative flex items-center gap-3 w-full bg-slate-900/50 border border-slate-800 rounded-lg p-2.5">
+            <div
+              id="custom-embed-color-swatch"
+              class="w-7 h-7 rounded-md border border-slate-700"
+              style="background-color: #5865F2"
+            ></div>
+            <span id="custom-embed-color-label" class="text-sm text-slate-300 font-mono">#5865f2</span>
+            <input
+              type="color"
+              id="custom-embed-color"
+              class="absolute inset-0 opacity-0 cursor-pointer"
+              value="#5865F2"
+            />
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <label class="text-sm font-medium text-slate-300">Upload de Imagem</label>
+          <div class="flex items-center gap-3">
+            <label
+              class="flex items-center justify-center px-4 py-2 border border-slate-700 rounded-lg cursor-pointer hover:bg-slate-800 transition-colors text-sm font-medium text-slate-200"
+            >
+              <i data-lucide="upload" class="w-4 h-4 mr-2"></i> Escolher Arquivo
+              <input
+                type="file"
+                id="custom-embed-file"
+                accept="image/*"
+                class="hidden"
+              />
+            </label>
+            <small
+              class="text-xs text-muted-foreground embed-upload-status"
+              id="custom-embed-upload-status"
+            ></small>
+          </div>
+        </div>
+
+        <div
+          class="embed-preview bg-[#313338] p-4 rounded-lg border-l-4 border-[#5865F2] mt-4"
+          id="custom-embed-preview"
+        >
+          <div
+            class="embed-preview-text text-sm text-slate-200 whitespace-pre-wrap leading-relaxed"
+            id="custom-embed-preview-text"
+          ></div>
+          <img
+            class="embed-preview-image mt-3 rounded-lg max-w-full hidden"
+            id="custom-embed-preview-image"
+            alt=""
+          />
+        </div>
+      </div>
+
+      <div
+        class="modal-actions p-4 border-t border-slate-800 bg-slate-900/30 flex justify-end gap-3"
+      >
+        <button
+          type="button"
+          class="px-4 py-2 text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
+          data-custom-embed-cancel
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          class="px-4 py-2 text-sm font-medium bg-primary hover:bg-primary/90 text-white rounded-lg transition-colors shadow-lg shadow-primary/20"
+          data-custom-embed-save
+        >
+          Salvar Alterações
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog
+    class="embed-modal backdrop:bg-black/80 bg-transparent p-0 w-full max-w-md open:animate-in open:fade-in open:zoom-in-95 backdrop:animate-in backdrop:fade-in"
+    id="custom-embed-delete-modal"
+    aria-labelledby="custom-embed-delete-title"
+  >
+    <div
+      class="modal-card bg-slate-950 border border-slate-800 rounded-xl shadow-2xl overflow-hidden flex flex-col"
+    >
+      <div
+        class="modal-header flex items-center justify-between p-4 border-b border-slate-800 bg-slate-900/50"
+      >
+        <h4 id="custom-embed-delete-title" class="text-lg font-bold text-white">
+          Excluir Embed
+        </h4>
+        <button
+          type="button"
+          class="btn ghost p-2 hover:bg-slate-800 rounded-lg transition-colors text-slate-400 hover:text-white"
+          data-custom-embed-delete-close
+        >
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-6">
+        <p class="text-sm text-slate-300">
+          Tem certeza que deseja excluir esta embed?
+        </p>
+      </div>
+
+      <div
+        class="modal-actions p-4 border-t border-slate-800 bg-slate-900/30 flex justify-end gap-3"
+      >
+        <button
+          type="button"
+          class="px-4 py-2 text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
+          data-custom-embed-delete-cancel
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          class="px-4 py-2 text-sm font-medium bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors"
+          data-custom-embed-delete-confirm
+        >
+          Excluir
+        </button>
+      </div>
+    </div>
+  </dialog>
+</div>
+
+

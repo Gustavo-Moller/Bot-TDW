@@ -1,11 +1,13 @@
 import io
 import re
 import time
+from datetime import timedelta
+from urllib.parse import urlparse
 
 import discord
 
 import config
-from app import db as app_db
+from db import repositories
 from app.bot_instance import bot
 from app.discord_helpers import LOGS_INSTA, LOGS_MENSAGENS, LOGS_URL, ensure_log_channel
 from app.events.message_helpers import (
@@ -18,11 +20,14 @@ from app.utils import user_tag
 from app.xp.manager import award_message_xp
 from db.repositories import get_guild_config
 from utils.text import truncate_text
+from utils.permissions import can_manage_messages, is_admin
 
 URL_REGEX = re.compile(r"https?://\S+", re.IGNORECASE)
 _insta_webhook_cache: dict[int, discord.Webhook] = {}
 _insta_view_registered = False
 _notifications_view_registered = False
+_SUPPORTED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
+_SUPPORTED_VIDEO_EXTENSIONS = {".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v"}
 
 
 def _unique_urls(urls: list[str]) -> list[str]:
@@ -81,6 +86,139 @@ def _build_urls(message: discord.Message) -> list[str]:
     return urls
 
 
+def _attachment_urls(message: discord.Message) -> set[str]:
+    urls: set[str] = set()
+    for att in message.attachments or []:
+        if att.url:
+            urls.add(att.url)
+        proxy_url = getattr(att, "proxy_url", None)
+        if proxy_url:
+            urls.add(proxy_url)
+    return urls
+
+
+def _normalize_allowed_domains(raw) -> set[str]:
+    values: list[str] = []
+    if isinstance(raw, list):
+        values = [str(item or "") for item in raw]
+    elif isinstance(raw, str):
+        values = raw.replace(",", "\n").splitlines()
+    normalized = set()
+    for value in values:
+        domain = str(value or "").strip().lower()
+        if domain.startswith("http://"):
+            domain = domain[7:]
+        elif domain.startswith("https://"):
+            domain = domain[8:]
+        domain = domain.strip().strip("/")
+        if "/" in domain:
+            domain = domain.split("/", 1)[0].strip()
+        if domain.startswith("www."):
+            domain = domain[4:]
+        if domain and "." in domain:
+            normalized.add(domain)
+    return normalized
+
+
+def _extract_url_domain(url: str) -> str:
+    try:
+        parsed = urlparse(str(url or "").strip())
+    except Exception:
+        return ""
+    host = str(parsed.netloc or "").strip().lower()
+    if not host:
+        return ""
+    if "@" in host:
+        host = host.rsplit("@", 1)[-1]
+    if ":" in host:
+        host = host.split(":", 1)[0]
+    if host.startswith("www."):
+        host = host[4:]
+    return host
+
+
+def _is_url_allowed(url: str, allowed_domains: set[str]) -> bool:
+    host = _extract_url_domain(url)
+    if not host:
+        return False
+    for domain in allowed_domains:
+        if host == domain or host.endswith(f".{domain}"):
+            return True
+    return False
+
+
+def _anti_link_enabled(guild_config) -> bool:
+    return bool(getattr(guild_config, "anti_link_enabled", False))
+
+
+async def _handle_anti_link(message: discord.Message, guild_config) -> bool:
+    if not _anti_link_enabled(guild_config):
+        return False
+    if not isinstance(message.author, discord.Member):
+        return False
+    if is_admin(message.author, guild_config) or can_manage_messages(
+        message.author, guild_config
+    ):
+        return False
+
+    urls = _build_urls(message)
+    if not urls:
+        return False
+    attachment_urls = _attachment_urls(message)
+    allowed_domains = _normalize_allowed_domains(
+        getattr(guild_config, "anti_link_allowed_domains", [])
+    )
+    blocked_urls = [
+        url for url in urls if url not in attachment_urls and not _is_url_allowed(url, allowed_domains)
+    ]
+    if not blocked_urls:
+        return False
+
+    should_delete = bool(getattr(guild_config, "anti_link_delete_messages", True))
+    should_log = bool(getattr(guild_config, "anti_link_log", True))
+    timeout_minutes = int(getattr(guild_config, "anti_link_timeout_minutes", 0) or 0)
+
+    if should_delete:
+        try:
+            mark_skip_delete(message.id)
+            await message.delete()
+        except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+            pass
+
+    timeout_applied = False
+    if timeout_minutes > 0:
+        until = discord.utils.utcnow() + timedelta(minutes=max(1, timeout_minutes))
+        try:
+            await message.author.timeout(until, reason="Bloqueio de links")
+            timeout_applied = True
+        except (discord.Forbidden, discord.HTTPException, AttributeError):
+            timeout_applied = False
+
+    if should_log:
+        channel_logs = await _get_url_log_channel(message.guild, guild_config)
+        if channel_logs:
+            embed = _build_message_embed("Link bloqueado", discord.Color.red())
+            _add_message_context_fields(embed, message)
+            embed.add_field(
+                name="URLs:",
+                value=truncate_text("\n".join(_unique_urls(blocked_urls)), 1024),
+                inline=False,
+            )
+            embed.add_field(
+                name="Mensagem:",
+                value=truncate_text(message.content or "Sem conteudo", 1024),
+                inline=False,
+            )
+            action_text = "Mensagem removida"
+            if timeout_applied:
+                action_text += f" + timeout ({timeout_minutes} min)"
+            embed.add_field(name="Ação:", value=action_text, inline=False)
+            embed.add_field(name="Link:", value=message.jump_url, inline=False)
+            await channel_logs.send(embed=embed)
+
+    return True
+
+
 async def _build_log_image(message: discord.Message) -> tuple[discord.File | None, str | None]:
     if not message.attachments:
         return None, None
@@ -108,6 +246,42 @@ def _has_insta_media(message: discord.Message) -> bool:
         if embed.type in {"image", "video"} and embed.url:
             return True
     return False
+
+
+def _get_attachment_extension(filename: str) -> str:
+    name = str(filename or "").strip().lower()
+    if "." not in name:
+        return ""
+    return "." + name.rsplit(".", 1)[-1]
+
+
+def _is_supported_insta_attachment(att) -> bool:
+    content_type = str(getattr(att, "content_type", "") or "").strip().lower()
+    if content_type.startswith("image/") or content_type.startswith("video/"):
+        return True
+    ext = _get_attachment_extension(str(getattr(att, "filename", "") or ""))
+    return ext in _SUPPORTED_IMAGE_EXTENSIONS or ext in _SUPPORTED_VIDEO_EXTENSIONS
+
+
+async def _collect_valid_insta_attachments(
+    message: discord.Message,
+) -> tuple[list[tuple[str, bytes]], str | None]:
+    if not message.attachments:
+        return [], "texto sem mídia"
+    valid_attachments: list[tuple[str, bytes]] = []
+    for att in message.attachments:
+        if not _is_supported_insta_attachment(att):
+            return [], "mídia não suportada"
+        try:
+            data = await att.read()
+        except (discord.HTTPException, discord.NotFound, discord.Forbidden):
+            return [], "anexo inválido"
+        if not data:
+            return [], "anexo inválido"
+        valid_attachments.append((att.filename or "arquivo", data))
+    if not valid_attachments:
+        return [], "anexo inválido"
+    return valid_attachments, None
 
 
 async def _get_insta_webhook(channel: discord.TextChannel) -> discord.Webhook | None:
@@ -145,7 +319,7 @@ class _InstaCommentModal(discord.ui.Modal, title="Adicionar comentario"):
         if not text:
             await interaction.response.send_message("Comentario vazio.", ephemeral=True)
             return
-        await app_db.add_insta_comment(self._post_id, interaction.user.id, text, time.time())
+        await repositories.add_insta_comment(self._post_id, interaction.user.id, text, time.time())
         print("[INSTA] comment_modal: saved")
         await interaction.response.defer()
         await self._view.update_message(interaction)
@@ -170,8 +344,8 @@ class InstaPostView(discord.ui.View):
             self.like_view_button.label = str(like_count)
 
     async def _refresh_labels(self, post_id: int):
-        likes = await app_db.get_insta_like_count(post_id)
-        comments = await app_db.get_insta_comment_count(post_id)
+        likes = await repositories.get_insta_like_count(post_id)
+        comments = await repositories.get_insta_comment_count(post_id)
         self._set_labels(likes, comments)
 
     async def update_message(self, interaction: discord.Interaction) -> None:
@@ -256,7 +430,7 @@ class InstaPostView(discord.ui.View):
 
     async def _can_delete(self, interaction: discord.Interaction) -> bool:
         post_id = interaction.message.id if interaction.message else None
-        author_id = await app_db.get_insta_post_author(post_id) if post_id else None
+        author_id = await repositories.get_insta_post_author(post_id) if post_id else None
         if author_id and interaction.user.id == author_id:
             return True
         if interaction.guild and isinstance(interaction.user, discord.Member):
@@ -276,7 +450,7 @@ class InstaPostView(discord.ui.View):
         if not post_id:
             await interaction.response.send_message("Post invalido.", ephemeral=True)
             return
-        liked = await app_db.toggle_insta_like(post_id, interaction.user.id, time.time())
+        liked = await repositories.toggle_insta_like(post_id, interaction.user.id, time.time())
         print(f"[INSTA] like_button: toggled liked={liked}")
         # Botao permanece vermelho (estado global). Confirmacao é ephemera.
         status_msg = "Curtida adicionada." if liked else "Curtida removida."
@@ -299,7 +473,7 @@ class InstaPostView(discord.ui.View):
         if not post_id:
             await interaction.response.send_message("Post invalido.", ephemeral=True)
             return
-        users = await app_db.get_insta_like_users(post_id, limit=25)
+        users = await repositories.get_insta_like_users(post_id, limit=25)
         if not users:
             await interaction.response.send_message("Sem curtidas ainda.", ephemeral=True)
             return
@@ -313,7 +487,7 @@ class InstaPostView(discord.ui.View):
         if not post_id:
             await interaction.response.send_message("Post invalido.", ephemeral=True)
             return
-        comments = await app_db.get_insta_comments(post_id, limit=15)
+        comments = await repositories.get_insta_comments(post_id, limit=15)
         if not comments:
             await interaction.response.send_message("Sem comentarios ainda.", ephemeral=True)
             return
@@ -331,7 +505,7 @@ class InstaPostView(discord.ui.View):
         finally:
             post_id = interaction.message.id if interaction.message else None
             if post_id:
-                await app_db.delete_insta_post(post_id)
+                await repositories.delete_insta_post(post_id)
 
 
 class NotificationsRoleView(discord.ui.View):
@@ -501,6 +675,27 @@ async def _log_insta_delete(message: discord.Message, guild_config) -> None:
         await channel_logs.send(embed=embed)
 
 
+async def _log_insta_blocked(message: discord.Message, guild_config, reason: str) -> None:
+    if not is_insta_channel(message, guild_config):
+        return
+    channel_logs = await _get_insta_log_channel(message.guild, guild_config)
+    if channel_logs is None:
+        return
+    embed = _build_message_embed("Insta: bloqueado", discord.Color.orange())
+    _add_message_context_fields(embed, message)
+    embed.add_field(name="Motivo:", value=reason, inline=False)
+    embed.add_field(
+        name="Conteudo:",
+        value=truncate_text(message.content or "Sem conteudo", 1024),
+        inline=False,
+    )
+    attachment_urls = [att.url for att in message.attachments] if message.attachments else []
+    if attachment_urls:
+        embed.add_field(name="Anexos:", value="\n".join(attachment_urls), inline=False)
+    embed.add_field(name="Link:", value=message.jump_url, inline=False)
+    await channel_logs.send(embed=embed)
+
+
 async def _repost_insta_message(message: discord.Message, guild_config) -> bool:
     if not config.INSTA_REPOST_ENABLED:
         return False
@@ -508,18 +703,17 @@ async def _repost_insta_message(message: discord.Message, guild_config) -> bool:
         return False
     if message.author.bot:
         return False
-    if not _has_insta_media(message) and not (message.content or "").strip():
-        return False
     print(f"[INSTA] repost: start msg_id={message.id} author_id={message.author.id}")
 
-    attachments_data: list[tuple[str, bytes]] = []
-    for att in message.attachments:
+    attachments_data, block_reason = await _collect_valid_insta_attachments(message)
+    if block_reason:
+        await _log_insta_blocked(message, guild_config, block_reason)
         try:
-            data = await att.read()
-            if data:
-                attachments_data.append((att.filename or "arquivo", data))
-        except (discord.HTTPException, discord.NotFound, discord.Forbidden):
-            continue
+            mark_skip_delete(message.id)
+            await message.delete()
+        except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+            pass
+        return True
 
     def _build_files():
         return [
@@ -579,7 +773,7 @@ async def _repost_insta_message(message: discord.Message, guild_config) -> bool:
                 bot.add_view(view, message_id=sent.id)
             except Exception:
                 pass
-            await app_db.upsert_insta_post(
+            await repositories.upsert_insta_post(
                 sent.id,
                 sent.channel.id,
                 message.author.id,
@@ -653,7 +847,11 @@ async def on_message(message: discord.Message):
         return
     if await _repost_insta_message(message, guild_config):
         return
+    if is_insta_channel(message, guild_config):
+        return
     if await _handle_anti_spam(message, guild_config):
+        return
+    if await _handle_anti_link(message, guild_config):
         return
     await _log_insta_post(message, guild_config)
     if _should_award_xp(message):

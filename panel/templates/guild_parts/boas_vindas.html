@@ -1,0 +1,142 @@
+<div
+  id="sec-boas"
+  class="tab-content hidden animate-in fade-in slide-in-from-bottom-2 duration-300"
+>
+  <div class="glass rounded-xl p-6 space-y-6">
+    <div class="flex items-center gap-3 pb-4 border-b border-slate-800">
+      <div class="p-2 bg-yellow-500/10 rounded-lg text-yellow-500">
+        <i data-lucide="party-popper" class="w-6 h-6"></i>
+      </div>
+      <h2 class="text-lg font-bold text-white">Boas-vindas</h2>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div class="space-y-2">
+        <label
+          class="text-sm font-medium text-slate-300 flex items-center gap-2"
+        >
+          Prefixo da mensagem
+          <span
+            class="text-muted-foreground cursor-help"
+            title="Texto ou emoji antes da mensagem."
+            ><i data-lucide="help-circle" class="w-3 h-3"></i
+          ></span>
+        </label>
+
+        {% set prefix_value = current.welcome_message_prefix or "" %} {% set ns
+        = namespace(found=false, selected_name="", selected_url="") %} {% for
+        emoji in emoji_catalog %} {% set code = '<a:' ~ emoji.name ~ ':' ~
+        emoji.id ~ '>' if emoji.animated else '<:' ~ emoji.name ~ ':' ~ emoji.id
+        ~ '>' %} {% if prefix_value == code %} {% set ns.found = true %} {% set
+        ns.selected_name = emoji.name %} {% set ns.selected_url = emoji.url %}
+        {% endif %} {% endfor %}
+
+        <div
+          class="emoji-select relative w-full"
+          data-name="welcome_message_prefix"
+        >
+          <input
+            type="hidden"
+            name="welcome_message_prefix"
+            value="{{ prefix_value }}"
+          />
+
+          <button
+            type="button"
+            class="emoji-select-trigger w-full flex items-center justify-between bg-slate-950 border border-slate-800 rounded-lg py-2.5 px-3 text-white focus:ring-2 focus:ring-primary outline-none transition-all group hover:border-slate-700"
+            aria-haspopup="listbox"
+            aria-expanded="false"
+          >
+            <span
+              class="emoji-select-label flex items-center gap-2 {% if not prefix_value %}text-muted-foreground{% endif %}"
+            >
+              {% if prefix_value and ns.found %}
+              <img
+                src="{{ ns.selected_url }}"
+                alt="{{ ns.selected_name }}"
+                loading="lazy"
+                class="w-5 h-5 object-contain"
+              />
+              <span class="text-slate-600">|</span>
+              <span>{{ ns.selected_name }}</span>
+              {% elif prefix_value %} Personalizado: {{ prefix_value }} {% else
+              %} Nenhum {% endif %}
+            </span>
+            <i
+              data-lucide="chevron-down"
+              class="w-4 h-4 text-muted-foreground transition-transform duration-200"
+            ></i>
+          </button>
+
+          <div
+            class="emoji-select-menu absolute z-50 w-full mt-1 bg-slate-900 border border-slate-800 rounded-lg shadow-xl max-h-60 overflow-y-auto hidden [.open_&]:block custom-scrollbar"
+          >
+            <button
+              type="button"
+              class="emoji-option w-full flex items-center gap-2 px-3 py-2 hover:bg-slate-800 transition-colors text-left"
+              data-value=""
+              data-label="Nenhum"
+            >
+              <span class="emoji-option-label text-sm text-slate-400"
+                >Nenhum</span
+              >
+            </button>
+
+            {% for emoji in emoji_catalog %} {% set code = '<a:' ~ emoji.name ~
+            ':' ~ emoji.id ~ '>' if emoji.animated else '<:' ~ emoji.name ~ ':'
+            ~ emoji.id ~ '>' %}
+            <button
+              type="button"
+              class="emoji-option w-full flex items-center gap-2 px-3 py-2 hover:bg-slate-800 transition-colors text-left"
+              data-value="{{ code }}"
+              data-name="{{ emoji.name }}"
+              data-url="{{ emoji.url }}"
+            >
+              <img
+                src="{{ emoji.url }}"
+                alt="{{ emoji.name }}"
+                loading="lazy"
+                class="w-5 h-5 object-contain"
+              />
+              <span class="text-slate-600">|</span>
+              <span class="emoji-option-label text-sm text-white"
+                >{{ emoji.name }}</span
+              >
+            </button>
+            {% endfor %} {% if prefix_value and not ns.found %}
+            <button
+              type="button"
+              class="emoji-option w-full flex items-center gap-2 px-3 py-2 hover:bg-slate-800 transition-colors text-left"
+              data-value="{{ prefix_value }}"
+              data-label="Personalizado: {{ prefix_value }}"
+            >
+              <span class="emoji-option-label text-sm text-white"
+                >Personalizado: {{ prefix_value }}</span
+              >
+            </button>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <label
+          class="text-sm font-medium text-slate-300 flex items-center gap-2"
+        >
+          Texto da mensagem
+          <span
+            class="text-muted-foreground cursor-help"
+            title="Mensagem exibida para novos membros. Use {server} ou {guild} para o nome do servidor."
+            ><i data-lucide="help-circle" class="w-3 h-3"></i
+          ></span>
+        </label>
+        <input
+          type="text"
+          name="welcome_message_text"
+          value="{{ current.welcome_message_text }}"
+          class="w-full bg-slate-950 border border-slate-800 rounded-lg py-2 px-3 text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all placeholder:text-slate-700"
+        />
+      </div>
+    </div>
+  </div>
+</div>

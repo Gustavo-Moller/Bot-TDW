@@ -1,0 +1,934 @@
+<div
+  id="sec-seguranca"
+  class="tab-content hidden animate-in fade-in slide-in-from-bottom-2 duration-300"
+>
+  <div class="glass rounded-xl p-6 space-y-6">
+    <div class="flex items-center gap-3 pb-4 border-b border-slate-800">
+      <div class="p-2 bg-red-600/10 rounded-lg text-red-500">
+        <i data-lucide="shield-alert" class="w-6 h-6"></i>
+      </div>
+      <h2 class="text-lg font-bold text-white">Segurança & Anti-Raid</h2>
+    </div>
+
+    <div class="space-y-8">
+      <!-- Stability -->
+      <div class="subcard space-y-4">
+        <h4 class="text-base font-semibold text-white flex items-center gap-2">
+          <i data-lucide="activity" class="w-4 h-4 text-blue-400"></i>
+          Estabilidade
+        </h4>
+        <div
+          class="bg-slate-950/30 border border-slate-800 rounded-xl p-4 space-y-3"
+        >
+          <label class="flex items-center gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              name="anti_crash_enabled"
+              {%
+              if
+              current.anti_crash_enabled
+              %}checked{%
+              endif
+              %}
+              class="rounded border-slate-700 text-blue-500 focus:ring-blue-500 bg-slate-950 w-5 h-5"
+            />
+            <div>
+              <span class="block text-sm font-medium text-slate-200"
+                >Anti-crash ativado</span
+              >
+              <span class="block text-xs text-muted-foreground"
+                >Evita erros fatais e reinicializações inesperadas.</span
+              >
+            </div>
+          </label>
+          <label class="flex items-center gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              name="anti_crash_log"
+              {%
+              if
+              current.anti_crash_log
+              %}checked{%
+              endif
+              %}
+              class="rounded border-slate-700 text-blue-500 focus:ring-blue-500 bg-slate-950 w-5 h-5"
+            />
+            <div>
+              <span class="block text-sm font-medium text-slate-200"
+                >Registrar erros</span
+              >
+              <span class="block text-xs text-muted-foreground"
+                >Envia logs de erro para o canal de logs.</span
+              >
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <!-- Anti Role Delete -->
+      <div class="subcard space-y-4 pt-4 border-t border-slate-800/50">
+        <h4 class="text-base font-semibold text-white flex items-center gap-2">
+          <i data-lucide="trash-2" class="w-4 h-4 text-orange-400"></i> Proteção
+          contra Deletar Cargos
+        </h4>
+        <div
+          class="bg-slate-950/30 border border-slate-800 rounded-xl p-4 space-y-4"
+        >
+          <label class="flex items-center gap-3 cursor-pointer mb-2">
+            <input
+              type="checkbox"
+              name="anti_role_delete_enabled"
+              {%
+              if
+              current.anti_role_delete_enabled
+              %}checked{%
+              endif
+              %}
+              class="rounded border-slate-700 text-orange-500 focus:ring-orange-500 bg-slate-950 w-5 h-5"
+            />
+            <span class="text-sm font-medium text-slate-200"
+              >Ativar proteção</span
+            >
+          </label>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400">Limite</label>
+              <input
+                type="number"
+                name="anti_role_delete_limit"
+                min="1"
+                max="50"
+                value="{{ current.anti_role_delete_limit or 3 }}"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-orange-500 outline-none"
+                placeholder="Ex: 3"
+              />
+            </div>
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400"
+                >Janela (min)</label
+              >
+              <input
+                type="number"
+                name="anti_role_delete_window_minutes"
+                min="1"
+                max="120"
+                value="{{ current.anti_role_delete_window_minutes or 1 }}"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-orange-500 outline-none"
+                placeholder="Ex: 1"
+              />
+            </div>
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400"
+                >Canal de Logs</label
+              >
+              <select
+                name="anti_role_delete_log_channel_id"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-orange-500 outline-none"
+              >
+                <option
+                  value="0"
+                  {%
+                  if
+                  (current.anti_role_delete_log_channel_id
+                  or
+                  0) == "0"
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  Padrão de logs
+                </option>
+                {% for channel in channels %}
+                <option
+                  value="{{ channel.id }}"
+                  {%
+                  if
+                  (current.anti_role_delete_log_channel_id
+                  or
+                  0) == channel.id
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  # {{ channel.name | replace('|', ' | ') }}
+                </option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400">Punição</label>
+              {% set action = current.anti_role_delete_action or 'remove_roles'
+              %}
+              <select
+                name="anti_role_delete_action"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-orange-500 outline-none"
+              >
+                <option
+                  value="remove_roles"
+                  {%
+                  if
+                  action == "remove_roles"
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  Remover Cargos
+                </option>
+                <option
+                  value="timeout"
+                  {%
+                  if
+                  action == "timeout"
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  Timeout
+                </option>
+                <option
+                  value="kick"
+                  {%
+                  if
+                  action == "kick"
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  Expulsar
+                </option>
+                <option
+                  value="ban"
+                  {%
+                  if
+                  action == "ban"
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  Banir
+                </option>
+                <option
+                  value="none"
+                  {%
+                  if
+                  action == "none"
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  Apenas Logar
+                </option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Anti Kick -->
+      <div class="subcard space-y-4 pt-4 border-t border-slate-800/50">
+        <h4 class="text-base font-semibold text-white flex items-center gap-2">
+          <i data-lucide="user-minus" class="w-4 h-4 text-red-400"></i> Proteção
+          contra Expulsão (Kick)
+        </h4>
+        <div
+          class="bg-slate-950/30 border border-slate-800 rounded-xl p-4 space-y-4"
+        >
+          <label class="flex items-center gap-3 cursor-pointer mb-2">
+            <input
+              type="checkbox"
+              name="anti_kick_enabled"
+              {%
+              if
+              current.anti_kick_enabled
+              %}checked{%
+              endif
+              %}
+              class="rounded border-slate-700 text-red-500 focus:ring-red-500 bg-slate-950 w-5 h-5"
+            />
+            <span class="text-sm font-medium text-slate-200"
+              >Ativar proteção</span
+            >
+          </label>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400">Limite</label>
+              <input
+                type="number"
+                name="anti_kick_limit"
+                min="1"
+                max="50"
+                value="{{ current.anti_kick_limit or 3 }}"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-red-500 outline-none"
+              />
+            </div>
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400"
+                >Janela (min)</label
+              >
+              <input
+                type="number"
+                name="anti_kick_window_minutes"
+                min="1"
+                max="120"
+                value="{{ current.anti_kick_window_minutes or 1 }}"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-red-500 outline-none"
+              />
+            </div>
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400"
+                >Canal de Logs</label
+              >
+              <select
+                name="anti_kick_log_channel_id"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-red-500 outline-none"
+              >
+                <option
+                  value="0"
+                  {%
+                  if
+                  (current.anti_kick_log_channel_id
+                  or
+                  0) == "0"
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  Padrão de logs
+                </option>
+                {% for channel in channels %}
+                <option
+                  value="{{ channel.id }}"
+                  {%
+                  if
+                  (current.anti_kick_log_channel_id
+                  or
+                  0) == channel.id
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  # {{ channel.name | replace('|', ' | ') }}
+                </option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400">Punição</label>
+              {% set action = current.anti_kick_action or 'remove_roles' %}
+              <select
+                name="anti_kick_action"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-red-500 outline-none"
+              >
+                <option
+                  value="remove_roles"
+                  {%
+                  if
+                  action == "remove_roles"
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  Remover Cargos
+                </option>
+                <option
+                  value="timeout"
+                  {%
+                  if
+                  action == "timeout"
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  Timeout
+                </option>
+                <option
+                  value="kick"
+                  {%
+                  if
+                  action == "kick"
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  Expulsar
+                </option>
+                <option
+                  value="ban"
+                  {%
+                  if
+                  action == "ban"
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  Banir
+                </option>
+                <option
+                  value="none"
+                  {%
+                  if
+                  action == "none"
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  Apenas Logar
+                </option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Anti Ban -->
+      <div class="subcard space-y-4 pt-4 border-t border-slate-800/50">
+        <h4 class="text-base font-semibold text-white flex items-center gap-2">
+          <i data-lucide="gavel" class="w-4 h-4 text-purple-400"></i> Proteção
+          contra Banimento
+        </h4>
+        <div
+          class="bg-slate-950/30 border border-slate-800 rounded-xl p-4 space-y-4"
+        >
+          <label class="flex items-center gap-3 cursor-pointer mb-2">
+            <input
+              type="checkbox"
+              name="anti_ban_enabled"
+              {%
+              if
+              current.anti_ban_enabled
+              %}checked{%
+              endif
+              %}
+              class="rounded border-slate-700 text-purple-500 focus:ring-purple-500 bg-slate-950 w-5 h-5"
+            />
+            <span class="text-sm font-medium text-slate-200"
+              >Ativar proteção</span
+            >
+          </label>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400">Limite</label>
+              <input
+                type="number"
+                name="anti_ban_limit"
+                min="1"
+                max="50"
+                value="{{ current.anti_ban_limit or 3 }}"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-purple-500 outline-none"
+              />
+            </div>
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400"
+                >Janela (min)</label
+              >
+              <input
+                type="number"
+                name="anti_ban_window_minutes"
+                min="1"
+                max="120"
+                value="{{ current.anti_ban_window_minutes or 1 }}"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-purple-500 outline-none"
+              />
+            </div>
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400"
+                >Canal de Logs</label
+              >
+              <select
+                name="anti_ban_log_channel_id"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-purple-500 outline-none"
+              >
+                <option
+                  value="0"
+                  {%
+                  if
+                  (current.anti_ban_log_channel_id
+                  or
+                  0) == "0"
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  Padrão de logs
+                </option>
+                {% for channel in channels %}
+                <option
+                  value="{{ channel.id }}"
+                  {%
+                  if
+                  (current.anti_ban_log_channel_id
+                  or
+                  0) == channel.id
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  # {{ channel.name | replace('|', ' | ') }}
+                </option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400">Punição</label>
+              {% set action = current.anti_ban_action or 'remove_roles' %}
+              <select
+                name="anti_ban_action"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-purple-500 outline-none"
+              >
+                <option
+                  value="remove_roles"
+                  {%
+                  if
+                  action == "remove_roles"
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  Remover Cargos
+                </option>
+                <option
+                  value="timeout"
+                  {%
+                  if
+                  action == "timeout"
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  Timeout
+                </option>
+                <option
+                  value="kick"
+                  {%
+                  if
+                  action == "kick"
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  Expulsar
+                </option>
+                <option
+                  value="ban"
+                  {%
+                  if
+                  action == "ban"
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  Banir
+                </option>
+                <option
+                  value="none"
+                  {%
+                  if
+                  action == "none"
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  Apenas Logar
+                </option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Anti Channel Delete -->
+      <div class="subcard space-y-4 pt-4 border-t border-slate-800/50">
+        <h4 class="text-base font-semibold text-white flex items-center gap-2">
+          <i data-lucide="hash" class="w-4 h-4 text-pink-400"></i> Proteção
+          contra Deletar Canais
+        </h4>
+        <div
+          class="bg-slate-950/30 border border-slate-800 rounded-xl p-4 space-y-4"
+        >
+          <label class="flex items-center gap-3 cursor-pointer mb-2">
+            <input
+              type="checkbox"
+              name="anti_channel_delete_enabled"
+              {%
+              if
+              current.anti_channel_delete_enabled
+              %}checked{%
+              endif
+              %}
+              class="rounded border-slate-700 text-pink-500 focus:ring-pink-500 bg-slate-950 w-5 h-5"
+            />
+            <span class="text-sm font-medium text-slate-200"
+              >Ativar proteção</span
+            >
+          </label>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400">Limite</label>
+              <input
+                type="number"
+                name="anti_channel_delete_limit"
+                min="1"
+                max="50"
+                value="{{ current.anti_channel_delete_limit or 3 }}"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-pink-500 outline-none"
+              />
+            </div>
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400"
+                >Janela (min)</label
+              >
+              <input
+                type="number"
+                name="anti_channel_delete_window_minutes"
+                min="1"
+                max="120"
+                value="{{ current.anti_channel_delete_window_minutes or 1 }}"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-pink-500 outline-none"
+              />
+            </div>
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400"
+                >Canal de Logs</label
+              >
+              <select
+                name="anti_channel_delete_log_channel_id"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-pink-500 outline-none"
+              >
+                <option
+                  value="0"
+                  {%
+                  if
+                  (current.anti_channel_delete_log_channel_id
+                  or
+                  0) == "0"
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  Padrão de logs
+                </option>
+                {% for channel in channels %}
+                <option
+                  value="{{ channel.id }}"
+                  {%
+                  if
+                  (current.anti_channel_delete_log_channel_id
+                  or
+                  0) == channel.id
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  # {{ channel.name | replace('|', ' | ') }}
+                </option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400">Punição</label>
+              {% set action = current.anti_channel_delete_action or
+              'remove_roles' %}
+              <select
+                name="anti_channel_delete_action"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-pink-500 outline-none"
+              >
+                <option
+                  value="remove_roles"
+                  {%
+                  if
+                  action == "remove_roles"
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  Remover Cargos
+                </option>
+                <option
+                  value="timeout"
+                  {%
+                  if
+                  action == "timeout"
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  Timeout
+                </option>
+                <option
+                  value="kick"
+                  {%
+                  if
+                  action == "kick"
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  Expulsar
+                </option>
+                <option
+                  value="ban"
+                  {%
+                  if
+                  action == "ban"
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  Banir
+                </option>
+                <option
+                  value="none"
+                  {%
+                  if
+                  action == "none"
+                  %}selected{%
+                  endif
+                  %}
+                >
+                  Apenas Logar
+                </option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Anti Spam -->
+      <div class="subcard space-y-4 pt-4 border-t border-slate-800/50">
+        <h4 class="text-base font-semibold text-white flex items-center gap-2">
+          <i
+            data-lucide="message-square-off"
+            class="w-4 h-4 text-yellow-400"
+          ></i>
+          Anti-Spam
+        </h4>
+        <div
+          class="bg-slate-950/30 border border-slate-800 rounded-xl p-4 space-y-4"
+        >
+          <div class="flex flex-wrap gap-4">
+            <label class="flex items-center gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                name="anti_spam_enabled"
+                {%
+                if
+                current.anti_spam_enabled
+                %}checked{%
+                endif
+                %}
+                class="rounded border-slate-700 text-yellow-500 focus:ring-yellow-500 bg-slate-950 w-5 h-5"
+              />
+              <span class="text-sm font-medium text-slate-200"
+                >Ativar Anti-Spam</span
+              >
+            </label>
+            <label class="flex items-center gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                name="anti_spam_delete_messages"
+                {%
+                if
+                current.anti_spam_delete_messages
+                %}checked{%
+                endif
+                %}
+                class="rounded border-slate-700 text-yellow-500 focus:ring-yellow-500 bg-slate-950 w-5 h-5"
+              />
+              <span class="text-sm font-medium text-slate-200"
+                >Apagar Mensagens</span
+              >
+            </label>
+            <label class="flex items-center gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                name="anti_spam_log"
+                {%
+                if
+                current.anti_spam_log
+                %}checked{%
+                endif
+                %}
+                class="rounded border-slate-700 text-yellow-500 focus:ring-yellow-500 bg-slate-950 w-5 h-5"
+              />
+              <span class="text-sm font-medium text-slate-200"
+                >Registrar Logs</span
+              >
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400"
+                >Limite de Mensagens</label
+              >
+              <input
+                type="number"
+                name="anti_spam_message_limit"
+                min="2"
+                max="50"
+                value="{{ current.anti_spam_message_limit }}"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-yellow-500 outline-none"
+              />
+            </div>
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400"
+                >Janela (segundos)</label
+              >
+              <input
+                type="number"
+                name="anti_spam_window_seconds"
+                min="2"
+                max="120"
+                value="{{ current.anti_spam_window_seconds }}"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-yellow-500 outline-none"
+              />
+            </div>
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400"
+                >Timeout (minutos)</label
+              >
+              <input
+                type="number"
+                name="anti_spam_timeout_minutes"
+                min="0"
+                max="1440"
+                value="{{ current.anti_spam_timeout_minutes }}"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-yellow-500 outline-none"
+                placeholder="0 = desativado"
+              />
+            </div>
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400"
+                >Idade Mín. Conta (dias)</label
+              >
+              <input
+                type="number"
+                name="min_account_age_days"
+                min="0"
+                max="3650"
+                value="{{ current.min_account_age_days }}"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-yellow-500 outline-none"
+              />
+            </div>
+          </div>
+          <label class="flex items-center gap-3 cursor-pointer mt-2">
+            <input
+              type="checkbox"
+              name="min_account_age_enabled"
+              {%
+              if
+              current.min_account_age_enabled
+              %}checked{%
+              endif
+              %}
+              class="rounded border-slate-700 text-yellow-500 focus:ring-yellow-500 bg-slate-950 w-5 h-5"
+            />
+            <div>
+              <span class="block text-sm font-medium text-slate-200"
+                >Bloquear contas novas</span
+              >
+              <span class="block text-xs text-muted-foreground"
+                >Impede a entrada de contas com idade menor que o
+                especificado.</span
+              >
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <!-- Anti Link -->
+      <div class="subcard space-y-4 pt-4 border-t border-slate-800/50">
+        <h4 class="text-base font-semibold text-white flex items-center gap-2">
+          <i data-lucide="link-2-off" class="w-4 h-4 text-cyan-400"></i>
+          Bloqueio de Links
+        </h4>
+        <div
+          class="bg-slate-950/30 border border-slate-800 rounded-xl p-4 space-y-4"
+        >
+          <div class="flex flex-wrap gap-4">
+            <label class="flex items-center gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                name="anti_link_enabled"
+                {%
+                if
+                current.anti_link_enabled
+                %}checked{%
+                endif
+                %}
+                class="rounded border-slate-700 text-cyan-500 focus:ring-cyan-500 bg-slate-950 w-5 h-5"
+              />
+              <span class="text-sm font-medium text-slate-200"
+                >Ativar Bloqueio</span
+              >
+            </label>
+            <label class="flex items-center gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                name="anti_link_delete_messages"
+                {%
+                if
+                current.anti_link_delete_messages
+                %}checked{%
+                endif
+                %}
+                class="rounded border-slate-700 text-cyan-500 focus:ring-cyan-500 bg-slate-950 w-5 h-5"
+              />
+              <span class="text-sm font-medium text-slate-200"
+                >Apagar Mensagens</span
+              >
+            </label>
+            <label class="flex items-center gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                name="anti_link_log"
+                {%
+                if
+                current.anti_link_log
+                %}checked{%
+                endif
+                %}
+                class="rounded border-slate-700 text-cyan-500 focus:ring-cyan-500 bg-slate-950 w-5 h-5"
+              />
+              <span class="text-sm font-medium text-slate-200"
+                >Registrar Logs</span
+              >
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400"
+                >Timeout (minutos)</label
+              >
+              <input
+                type="number"
+                name="anti_link_timeout_minutes"
+                min="0"
+                max="1440"
+                value="{{ current.anti_link_timeout_minutes or 0 }}"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-cyan-500 outline-none"
+                placeholder="0 = desativado"
+              />
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <label class="text-xs font-medium text-slate-400">
+              Domínios Permitidos (whitelist)
+            </label>
+            <textarea
+              name="anti_link_allowed_domains"
+              rows="4"
+              class="w-full bg-slate-900 border border-slate-800 rounded-lg py-2 px-3 text-sm text-white focus:ring-2 focus:ring-cyan-500 outline-none"
+              placeholder="discord.com&#10;discord.gg&#10;youtube.com"
+            >{{ (current.anti_link_allowed_domains or []) | join('\n') }}</textarea>
+            <p class="text-xs text-slate-500">
+              Um domínio por linha (ou separado por vírgula). Ex.: <code>discord.com</code>.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

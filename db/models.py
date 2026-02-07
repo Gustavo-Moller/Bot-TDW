@@ -328,6 +328,21 @@ class GuildConfig:
     anti_spam_log: bool = True
     """Se loga incidents de spam."""
 
+    anti_link_enabled: bool = False
+    """Se bloqueio de links está ativado."""
+
+    anti_link_delete_messages: bool = True
+    """Se deleta mensagens com links bloqueados."""
+
+    anti_link_log: bool = True
+    """Se registra logs de links bloqueados."""
+
+    anti_link_timeout_minutes: int = 0
+    """Timeout em minutos por envio de link (0 = desativado)."""
+
+    anti_link_allowed_domains: list[str] = field(default_factory=list)
+    """Dominios permitidos no anti-link (whitelist)."""
+
     # ========================================================================
     # Anti-Crash
     # ========================================================================

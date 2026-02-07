@@ -4,7 +4,7 @@ import asyncio
 import discord
 from discord.ext import commands
 
-from app import db
+from db import repositories
 import config
 from app.bot_instance import bot
 from app.commands.moderation_helpers import (
@@ -321,7 +321,7 @@ async def t_mutar(
         await _safe_delete_command_message(ctx)
         return
     if role not in usuario.roles:
-        existing = await db.get_mute(ctx.guild.id, usuario.id)
+        existing = await repositories.get_mute(ctx.guild.id, usuario.id)
         if existing and existing.get("role") == "mutado":
             await _send_transient(ctx, "Este usuario ja esta mutado.")
             await _safe_delete_command_message(ctx)
@@ -332,7 +332,7 @@ async def t_mutar(
             await set_voice_mute(usuario, True)
 
         expires_at = time.time() + duration_seconds if duration_seconds else None
-        await db.upsert_mute(ctx.guild.id, usuario.id, "mutado", expires_at, reason)
+        await repositories.upsert_mute(ctx.guild.id, usuario.id, "mutado", expires_at, reason)
 
         tempo_text = tempo if duration_seconds else "Permanente"
         embed = build_embed(
@@ -466,7 +466,7 @@ async def t_castigo(
         await _send_transient(ctx, "Este usuario ja esta em castigo.")
         await _safe_delete_command_message(ctx)
         return
-    existing = await db.get_mute(ctx.guild.id, usuario.id)
+    existing = await repositories.get_mute(ctx.guild.id, usuario.id)
     if existing and existing.get("role") == "castigo":
         await _send_transient(ctx, "Este usuario ja esta em castigo.")
         await _safe_delete_command_message(ctx)
@@ -475,7 +475,7 @@ async def t_castigo(
     if usuario.voice and usuario.voice.channel:
         await set_voice_mute(usuario, True)
     expires_at = time.time() + duration_seconds if duration_seconds else None
-    await db.upsert_mute(ctx.guild.id, usuario.id, "castigo", expires_at, reason)
+    await repositories.upsert_mute(ctx.guild.id, usuario.id, "castigo", expires_at, reason)
     tempo_text = tempo if duration_seconds else "Permanente"
     embed = build_embed(
         "Usuario em castigo",
@@ -524,7 +524,7 @@ async def t_unmute(ctx: commands.Context, usuario: discord.Member, *, motivo: st
         await _send_transient(ctx, "Este usuario nao esta punido.")
         await _safe_delete_command_message(ctx)
         return
-    await db.delete_mute(ctx.guild.id, usuario.id)
+    await repositories.delete_mute(ctx.guild.id, usuario.id)
     embed = build_embed(
         "Punicao removida",
         discord.Color.green(),

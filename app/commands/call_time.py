@@ -1,4 +1,4 @@
-"""
+﻿"""
 Call Time Commands
 
 Track and display member voice call duration statistics.
@@ -10,7 +10,7 @@ from typing import Optional
 
 import discord
 
-from app import db
+from db import repositories as db
 from app.bot_instance import bot
 from app.commands.interaction_helpers import (
     ensure_guild_interaction,
@@ -159,3 +159,4 @@ async def reset_call(interaction: discord.Interaction, usuario: Optional[discord
     await send_public_followup(
         interaction, guild_config, content=f"Tempo em call de {target.mention} resetado."
     )
+

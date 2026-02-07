@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 import discord
 
 import config
-from app import db
+from db import repositories
 from app.bot_instance import bot
 from app.discord_helpers import ensure_punishment_role
 from app.events.member_topic import update_member_topic
@@ -87,11 +87,11 @@ async def _mute_watcher():
     await bot.wait_until_ready()
     while not bot.is_closed():
         now_ts = time.time()
-        expired = await db.get_expired_mutes(now_ts)
+        expired = await repositories.get_expired_mutes(now_ts)
         for guild_id, user_id, role_type in expired:
             guild = bot.get_guild(int(guild_id))
             if guild is None:
-                await db.delete_mute(guild_id, user_id)
+                await repositories.delete_mute(guild_id, user_id)
                 continue
             guild_config = await get_guild_config(guild.id)
             castigo_role_id, muted_role_id = _get_default_role_ids(guild_config)
@@ -110,7 +110,7 @@ async def _mute_watcher():
                     pass
                 if member.voice and member.voice.channel:
                     await set_voice_mute(member, False)
-            await db.delete_mute(guild_id, user_id)
+            await repositories.delete_mute(guild_id, user_id)
         await asyncio.sleep(max(1, config.MUTE_WATCH_INTERVAL_SECONDS))
 
 

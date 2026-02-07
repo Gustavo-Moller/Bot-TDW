@@ -2,7 +2,7 @@ import time
 
 import discord
 
-from app import db
+from db import repositories
 from app.discord_helpers import LOGS_TEMPO_CALL, ensure_log_channel
 from app.voice.time_helpers import format_duration, is_voice_countable
 from app.xp.manager import award_voice_xp
@@ -13,7 +13,7 @@ _voice_sessions: dict[tuple[int, int], float] = {}
 
 async def _start_voice_session(guild_id: int, user_id: int, start: float) -> None:
     _voice_sessions[(guild_id, user_id)] = start
-    await db.upsert_voice_session(guild_id, user_id, start)
+    await repositories.upsert_voice_session(guild_id, user_id, start)
 
 
 async def reset_voice_tracking(member: discord.Member):
@@ -24,14 +24,14 @@ async def reset_voice_tracking(member: discord.Member):
         await _start_voice_session(guild_id, user_id, now)
         return
     _voice_sessions.pop((guild_id, user_id), None)
-    await db.delete_voice_session(guild_id, user_id)
+    await repositories.delete_voice_session(guild_id, user_id)
 
 
 async def seed_voice_sessions(guilds: list[discord.Guild]) -> None:
     now = time.time()
     for guild in guilds:
         guild_id = guild.id
-        existing = await db.get_voice_sessions(guild.id)
+        existing = await repositories.get_voice_sessions(guild.id)
         active_ids = set()
         for channel in list(guild.voice_channels) + list(guild.stage_channels):
             for member in channel.members:
@@ -44,7 +44,7 @@ async def seed_voice_sessions(guilds: list[discord.Guild]) -> None:
                 await _start_voice_session(guild_id, user_id, start)
                 active_ids.add(member.id)
         for user_id in set(existing.keys()) - active_ids:
-            await db.delete_voice_session(guild_id, user_id)
+            await repositories.delete_voice_session(guild_id, user_id)
 
 
 async def handle_voice_time_update(
@@ -88,8 +88,8 @@ async def _close_voice_session(
         guild_config = await get_guild_config(member.guild.id)
     start = _voice_sessions.pop(key, None)
     if start is None:
-        start = await db.get_voice_session(member.guild.id, member.id)
-    await db.delete_voice_session(member.guild.id, member.id)
+        start = await repositories.get_voice_session(member.guild.id, member.id)
+    await repositories.delete_voice_session(member.guild.id, member.id)
     if start is None:
         return
     duration = int(now - start)
@@ -97,9 +97,9 @@ async def _close_voice_session(
     if duration < max(0, min_seconds):
         return
 
-    prev_total = await db.get_voice_time_total(member.guild.id, member.id)
+    prev_total = await repositories.get_voice_time_total(member.guild.id, member.id)
     new_total = prev_total + duration
-    await db.add_voice_time(member.guild.id, member.id, duration)
+    await repositories.add_voice_time(member.guild.id, member.id, duration)
     await award_voice_xp(member.guild.id, member.id, duration, guild_config)
 
     channel = await ensure_log_channel(member.guild, LOGS_TEMPO_CALL, guild_config=guild_config)

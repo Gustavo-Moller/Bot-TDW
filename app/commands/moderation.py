@@ -1,11 +1,11 @@
-import time
+﻿import time
 import asyncio
 from datetime import timedelta
 
 import discord
 from discord import app_commands
 
-from app import db
+from db import repositories as db
 import config
 from app.bot_instance import bot
 from app.discord_helpers import (
@@ -1001,3 +1001,4 @@ async def nuke(interaction: discord.Interaction, motivo: str | None = None):
         await interaction.followup.send("Nao consegui apagar o canal antigo.", ephemeral=True)
     except discord.HTTPException:
         await interaction.followup.send("Falha ao apagar o canal antigo.", ephemeral=True)
+

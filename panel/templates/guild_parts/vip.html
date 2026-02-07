@@ -1,0 +1,121 @@
+<div id="sec-vip" class="tab-content hidden animate-in fade-in slide-in-from-bottom-2 duration-300">
+    <div class="glass rounded-xl p-6 space-y-6">
+        <div class="flex items-center gap-3 pb-4 border-b border-slate-800">
+            <div class="p-2 bg-yellow-500/10 rounded-lg text-yellow-500"><i data-lucide="crown" class="w-6 h-6"></i></div>
+            <h2 class="text-lg font-bold text-white">Configuração VIP</h2>
+        </div>
+        
+        <div class="space-y-8">
+            <!-- Global VIP Settings -->
+            <div class="subcard vip-card space-y-4">
+                <div class="flex flex-col md:flex-row justify-between gap-4">
+                     <div>
+                        <h4 class="text-base font-semibold text-white">Cargos VIP</h4>
+                        <p class="text-sm text-muted-foreground">Defina quais cargos podem usar o comando /nectarvip e acessar funcionalidades exclusivas.</p>
+                     </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="space-y-2">
+                        <label class="text-sm font-medium text-slate-300">Cargo Shawty (Destaque)</label>
+                        <select name="shawty_role_id" class="w-full bg-slate-950 border border-slate-800 rounded-lg py-2 px-3 text-white focus:ring-2 focus:ring-primary outline-none">
+                            <option value="0" {% if current.shawty_role_id == 0 %}selected{% endif %}>Não definido</option>
+                            {% for role in roles %}
+                            <option value="{{ role.id }}" {% if current.shawty_role_id == role.id %}selected{% endif %}>{{ role.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                 <div class="role-search-row vip-role-search">
+                    <label class="text-sm font-medium text-slate-300 block mb-2">Adicionar Cargos VIP</label>
+                    <div class="relative">
+                        <i data-lucide="search" class="absolute left-3 top-2.5 w-4 h-4 text-muted-foreground"></i>
+                         <input type="text" class="role-search w-full bg-slate-950 border border-slate-800 rounded-lg py-2 pl-9 pr-3 text-white focus:ring-2 focus:ring-primary outline-none placeholder:text-slate-600" placeholder="Buscar cargo..." data-vip-role-search="true" />
+                    </div>
+                </div>
+
+                <div class="role-grid vip-role-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[400px] overflow-y-auto custom-scrollbar p-1">
+                    {% set positions = roles | map(attribute='position') | list %}
+                     {% set max_pos = positions | max %}
+                     {% set min_pos = positions | min %}
+                     {% set step = ((max_pos - min_pos) / 3) if max_pos != min_pos else 1 %}
+                     {% set high_cut = max_pos - step %}
+                     {% set mid_cut = max_pos - (step * 2) %}
+                     {% set flags = namespace(mid=false, low=false) %}
+                     
+                     {% for role in roles %}
+                        {% if loop.index0 == 0 %}
+                            <div class="role-group-label col-span-full text-xs font-bold text-muted-foreground uppercase tracking-wider mt-2 mb-1 border-b border-slate-800/50 pb-1" data-role-group="high">Alta hierarquia</div>
+                        {% endif %}
+                        {% if (not flags.mid) and role.position <= high_cut %}
+                            <div class="role-group-label col-span-full text-xs font-bold text-muted-foreground uppercase tracking-wider mt-2 mb-1 border-b border-slate-800/50 pb-1" data-role-group="mid">Hierarquia média</div>
+                            {% set flags.mid = true %}
+                        {% endif %}
+                        {% if (not flags.low) and role.position <= mid_cut %}
+                            <div class="role-group-label col-span-full text-xs font-bold text-muted-foreground uppercase tracking-wider mt-2 mb-1 border-b border-slate-800/50 pb-1" data-role-group="low">Hierarquia baixa</div>
+                            {% set flags.low = true %}
+                        {% endif %}
+                        
+                        <label class="role-item flex items-center justify-between p-3 rounded-lg bg-slate-900/50 border border-slate-800 hover:border-yellow-500/50 hover:bg-slate-900 transition-all cursor-pointer select-none group" title="{{ role.name }}" data-role-name="{{ role.name | lower }}">
+                            <span class="role-name font-medium text-slate-300 group-hover:text-white truncate pr-2">{{ role.name }}</span>
+                            <input type="checkbox" name="vip_role_ids" value="{{ role.id }}" {% if role.id in (current.vip_role_ids or []) %}checked{% endif %} class="rounded border-slate-700 text-yellow-500 focus:ring-yellow-500 bg-slate-950 w-4 h-4" />
+                        </label>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- Per-VIP Settings -->
+             <div class="subcard vip-settings-card space-y-4 pt-6 border-t border-slate-800">
+                <div class="flex flex-col md:flex-row justify-between gap-4">
+                    <div>
+                        <h4 class="text-base font-semibold text-white">Configuração por VIP</h4>
+                        <p class="text-sm text-muted-foreground">Personalize as categorias de call e limites de Shawty para cada cargo VIP selecionado.</p>
+                    </div>
+                </div>
+                
+                <div class="vip-settings-list space-y-4">
+                   {% if current.vip_role_ids and (current.vip_role_ids | length) > 0 %}
+                     {% for role in roles if role.id in (current.vip_role_ids or []) %}
+                       {% set role_key = role.id | string %}
+                       {% set cfg = (current.vip_settings or {}).get(role_key, {}) %}
+                       <div class="vip-setting-row bg-slate-950/30 border border-slate-800 rounded-xl p-4 space-y-4">
+                         <div class="vip-setting-title font-bold text-white flex items-center gap-2">
+                            <div class="w-2 h-2 rounded-full bg-yellow-500"></div>
+                            {{ role.name }}
+                         </div>
+                         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                             <div>
+                               <label class="text-xs font-medium text-slate-400 block mb-1.5">Categoria da call</label>
+                               <select name="vip_call_category_{{ role.id }}" class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-primary outline-none">
+                               <option value="0" {% if (cfg.get('call_category_id', 0) or 0) == 0 %}selected{% endif %}>Não definido</option>
+                                 {% for category in categories %}
+                                 <option value="{{ category.id }}" {% if (cfg.get('call_category_id', 0) or 0) == category.id %}selected{% endif %}>
+                                   {{ category.name }}
+                                 </option>
+                                 {% endfor %}
+                               </select>
+                             </div>
+                             <div>
+                               <label class="text-xs font-medium text-slate-400 block mb-1.5">Limite Shawty</label>
+                               <input type="number" name="vip_shawty_limit_{{ role.id }}" min="0" max="50" value="{{ cfg.get('shawty_limit', 0) }}" class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-primary outline-none" />
+                             </div>
+                              <div class="flex items-end pb-2">
+                               <label class="flex items-center gap-2 cursor-pointer select-none">
+                                 <input type="checkbox" name="vip_allow_shawty_{{ role.id }}" {% if cfg.get('allow_shawty') %}checked{% endif %} class="rounded border-slate-700 text-primary focus:ring-primary bg-slate-950 w-4 h-4" />
+                                 <span class="text-sm text-slate-300">Permite Shawty</span>
+                               </label>
+                             </div>
+                         </div>
+                       </div>
+                     {% endfor %}
+                   {% else %}
+                     <div class="py-8 text-center text-muted-foreground bg-slate-900/10 rounded-xl border border-dashed border-slate-800">
+                        Selecione cargos VIP acima para configurar individualmente.
+                     </div>
+                   {% endif %}
+                </div>
+             </div>
+        </div>
+    </div>
+</div>

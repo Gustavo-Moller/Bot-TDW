@@ -1,4 +1,4 @@
-"""
+﻿"""
 Health Check Command
 
 Provides bot status and latency monitoring endpoints.
@@ -11,7 +11,7 @@ from typing import Optional
 import discord
 from discord import app_commands
 
-from app import db
+from db import repositories as db
 from app.bot_instance import bot
 from app.commands.guard_helpers import get_ready_config
 from app.utils import command_logger, safe_defer
@@ -90,3 +90,4 @@ def _build_health_embed(description: str) -> discord.Embed:
         timestamp=discord.utils.utcnow(),
         description=description,
     )
+

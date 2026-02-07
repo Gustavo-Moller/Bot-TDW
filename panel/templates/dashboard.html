@@ -1,42 +1,116 @@
-<!doctype html>
-<html lang="pt-BR">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Painel - Servidores</title>
-    <link rel="stylesheet" href="/static/dashboard.css?v=2" />
-  </head>
-  <body class="page page-dashboard">
-    <div class="backdrop"></div>
-    <header class="topbar">
-      <div class="brand compact">
-        <span class="brand-dot"></span>
-        <div>
-          <h1>Painel</h1>
-          <p>Servidores conectados</p>
-        </div>
-      </div>
-      <div class="actions">
-        <a class="btn ghost" href="/access">Acessos</a>
-        <a class="btn ghost" href="/logout">Sair</a>
-      </div>
-    </header>
+{% extends "base.html" %} {% block title %}Servidores - Painel NÉCTAR{% endblock
+%} {% block content %}
+<div class="space-y-6">
+  <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div>
+      <h1 class="text-3xl font-bold tracking-tight text-white mb-1">
+        Seus Servidores
+      </h1>
+      <p class="text-muted-foreground">
+        Selecione um servidor para gerenciar as configurações do Nectar.
+      </p>
+    </div>    {% if is_portal_admin %}
+    <div class="flex items-center gap-2">
+      <a
+        href="/access"
+        class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-medium transition-colors border border-border"
+      >
+        <i data-lucide="key"></i>
+        Códigos de Acesso
+      </a>
+    </div>
+    {% endif %}
+  </div>
 
-    <main class="container">
-      <section class="card grid-card">
-        <h2>Selecione um servidor</h2>
-        <div class="guild-grid">
-          {% for guild in guilds %}
-          <a class="guild-card" href="/guild/{{ guild.id }}">
-            <div class="guild-name">{{ guild.name }}</div>
-            <div class="guild-meta">ID {{ guild.id }}</div>
-            <div class="guild-meta">Membros {{ guild.member_count or 0 }}</div>
-          </a>
+  <div
+    class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6"
+  >
+    {% for guild in guilds %}
+    <a
+      href="/guild/{{ guild.id }}"
+      class="group relative flex flex-col glass rounded-xl overflow-hidden hover:ring-2 hover:ring-primary/50 transition-all duration-300 hover:-translate-y-1"
+    >
+      {% set guild_banner = guild.banner_url or guild.splash_url or guild.discovery_splash_url %}
+      <div
+        class="h-24 bg-gradient-to-r from-slate-800 to-slate-900 group-hover:from-primary/20 group-hover:to-secondary/20 transition-colors bg-cover bg-center"
+        {% if guild_banner %}
+        style="background-image: linear-gradient(to right, rgba(15,23,42,0.55), rgba(15,23,42,0.75)), url('{{ guild_banner }}');"
+        {% endif %}
+      ></div>
+
+      <div class="p-5 pt-0 flex-1 flex flex-col relative">
+        <div
+          class="w-16 h-16 rounded-2xl bg-slate-800 border-4 border-slate-900/50 shadow-lg -mt-8 mb-3 flex items-center justify-center overflow-hidden shrink-0 group-hover:scale-105 transition-transform duration-300"
+        >
+          {% if guild.icon_url %}
+          <img
+            src="{{ guild.icon_url }}"
+            alt="{{ guild.name }}"
+            class="w-full h-full object-cover"
+          />
           {% else %}
-          <div class="empty-state">Nenhum servidor encontrado.</div>
-          {% endfor %}
+          <span class="text-xl font-bold text-slate-400"
+            >{{ guild.name[:2] }}</span
+          >
+          {% endif %}
         </div>
-      </section>
-    </main>
-  </body>
-</html>
+
+        <h3
+          class="font-bold text-lg text-white mb-1 truncate pr-2 group-hover:text-primary transition-colors"
+        >
+          {{ guild.name }}
+        </h3>
+
+        <div class="flex flex-col gap-1 mt-auto">
+          <div
+            class="flex items-center gap-2 text-xs text-muted-foreground font-mono"
+          >
+            <i data-lucide="hash" class="w-3 h-3"></i>
+            {{ guild.id }}
+          </div>
+          {% if guild.member_count %}
+          <div class="flex items-center gap-2 text-xs text-muted-foreground">
+            <i data-lucide="users" class="w-3 h-3"></i>
+            {{ guild.member_count }} membros
+          </div>
+          {% endif %}
+        </div>
+      </div>
+
+      <div
+        class="absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity"
+      >
+        <span
+          class="bg-primary text-white text-xs font-bold px-2 py-1 rounded-md shadow-lg"
+          >Gerenciar</span
+        >
+      </div>
+    </a>
+    {% else %}
+    <div
+      class="col-span-full flex flex-col items-center justify-center p-12 glass rounded-xl border-dashed border-2 border-slate-700"
+    >
+      <div
+        class="w-16 h-16 rounded-full bg-slate-800/50 flex items-center justify-center mb-4"
+      >
+        <i data-lucide="server-off" class="w-8 h-8 text-muted-foreground"></i>
+      </div>
+      <h3 class="text-xl font-medium text-white mb-2">
+        Nenhum servidor encontrado
+      </h3>
+      <p class="text-muted-foreground text-center max-w-sm">
+        Parece que você não é administrador de nenhum servidor ou o bot não está
+        neles.
+      </p>
+      <a
+        href="https://discord.com/api/oauth2/authorize?client_id={{ config.DISCORD_CLIENT_ID }}&permissions=8&scope=bot"
+        target="_blank"
+        class="mt-6 px-6 py-2 bg-primary hover:bg-primary/90 text-white rounded-lg font-medium transition-colors"
+      >
+        Adicionar Bot
+      </a>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

@@ -1,4 +1,5 @@
-import discord
+﻿import discord
+import inspect
 
 from app.bot_instance import bot
 from app.utils import is_admin, user_tag
@@ -27,13 +28,13 @@ def _parse_support_types(raw: list[str]) -> list[dict]:
 
 def _build_support_embed() -> discord.Embed:
     description = (
-        "Alguém no servidor está te incomodando?\n"
+        "AlguÃ©m no servidor estÃ¡ te incomodando?\n"
         "Utilize esse sistema para reportar um membro ou pedir suporte.\n\n"
         "**Como usar:**\n"
-        "01 Escolha uma das opções abaixo;\n"
-        "02 Preencha o formulário;\n"
+        "01 Escolha uma das opÃ§Ãµes abaixo;\n"
+        "02 Preencha o formulÃ¡rio;\n"
         "03 Aguarde nosso atendimento.\n\n"
-        "Horário de atendimento garantido: 13:00 até as 23:00."
+        "HorÃ¡rio de atendimento garantido: 13:00 atÃ© as 23:00."
     )
     return discord.Embed(
         title="Suporte",
@@ -86,21 +87,112 @@ def _build_staff_mentions(guild: discord.Guild, guild_config) -> str:
     return " ".join(mentions).strip()
 
 
+async def _ensure_thread_participant_can_reply(
+    thread: discord.Thread, member: discord.Member | None
+) -> None:
+    """Ensure a ticket participant can reply inside the private thread.
+
+    Some guild setups deny ``send_messages_in_threads`` at channel level.
+    We try to:
+    1) make sure the user is added to the thread;
+    2) grant per-member ``send_messages_in_threads`` overwrite on parent channel.
+    """
+    if member is None:
+        return
+    try:
+        await thread.add_user(member)
+    except discord.HTTPException:
+        pass
+
+    parent = thread.parent
+    if not isinstance(parent, discord.TextChannel):
+        return
+
+    try:
+        perms = parent.permissions_for(member)
+    except Exception:
+        return
+    if perms.send_messages_in_threads:
+        return
+
+    try:
+        overwrite = parent.overwrites_for(member)
+        overwrite.send_messages_in_threads = True
+        await parent.set_permissions(
+            member,
+            overwrite=overwrite,
+            reason="Garantir resposta no ticket privado",
+        )
+    except discord.HTTPException:
+        pass
+
+
+async def _fetch_thread_members_safe(thread: discord.Thread) -> list[discord.Member]:
+    """Fetch thread members in a version-safe way.
+
+    Discord libraries may expose ``Thread.fetch_members`` as either:
+    - an async iterator, or
+    - a coroutine returning a sequence.
+    """
+    try:
+        fetched = thread.fetch_members()
+        if hasattr(fetched, "__aiter__"):
+            return [member async for member in fetched]
+        if inspect.isawaitable(fetched):
+            fetched = await fetched
+        if fetched is None:
+            return []
+        if hasattr(fetched, "__aiter__"):
+            return [member async for member in fetched]
+        return list(fetched)
+    except (discord.HTTPException, TypeError):
+        return []
+
+
+async def _restrict_closed_thread_to_staff(
+    thread: discord.Thread, guild_config, owner_id: int | None = None
+) -> None:
+    """Remove non-staff participants from closed private thread."""
+    members = await _fetch_thread_members_safe(thread)
+    bot_member = getattr(thread.guild, "me", None)
+    bot_id = int(bot_member.id) if bot_member else 0
+
+    candidate_ids: set[int] = set()
+    if owner_id:
+        candidate_ids.add(int(owner_id))
+    for member in members:
+        member_id = int(getattr(member, "id", 0) or 0)
+        if member_id:
+            candidate_ids.add(member_id)
+
+    for member_id in candidate_ids:
+        if member_id == bot_id:
+            continue
+        guild_member = thread.guild.get_member(member_id)
+        if guild_member and _is_support_staff(guild_member, guild_config):
+            continue
+        try:
+            await thread.remove_user(discord.Object(id=member_id))
+        except discord.HTTPException:
+            pass
+
+
+
 class SupportTicketModal(discord.ui.Modal):
     def __init__(self, support_type: str):
         super().__init__(title=f"Novo ticket: {support_type}")
         self.support_type = support_type
         self.type_field = None
         self.target_field = None
-        if support_type.strip().lower() in {"denúncias", "denuncias", "reportar staff"}:
+        if support_type.strip().lower() in {"denÃºncias", "denuncias", "reportar staff"}:
             self.target_field = discord.ui.TextInput(
-                label="Usuário denunciado (ID ou @)",
+                label="UsuÃ¡rio denunciado (ID ou @)",
                 placeholder="Ex: 1234567890 ou @usuario",
                 required=False,
                 max_length=100,
             )
         self.description_field = discord.ui.TextInput(
-            label="Descrição do problema",
+            label="DescriÃ§Ã£o do problema",
             style=discord.TextStyle.paragraph,
             required=True,
             max_length=1500,
@@ -112,27 +204,27 @@ class SupportTicketModal(discord.ui.Modal):
     async def on_submit(self, interaction: discord.Interaction):
         if interaction.guild is None:
             await interaction.response.send_message(
-                "Comando disponível apenas em servidor.", ephemeral=True
+                "Comando disponÃ­vel apenas em servidor.", ephemeral=True
             )
             return
         guild_config = await get_guild_config(interaction.guild.id)
         channel_id = int(getattr(guild_config, "support_ticket_channel_id", 0) or 0)
         if channel_id <= 0:
             await interaction.response.send_message(
-                "Canal de tickets não configurado no painel.", ephemeral=True
+                "Canal de tickets nÃ£o configurado no painel.", ephemeral=True
             )
             return
         channel = interaction.guild.get_channel(channel_id)
         if not isinstance(channel, discord.TextChannel):
             await interaction.response.send_message(
-                "Canal de tickets inválido.", ephemeral=True
+                "Canal de tickets invÃ¡lido.", ephemeral=True
             )
             return
         user_perms = channel.permissions_for(interaction.user)
         if not user_perms.view_channel:
             await interaction.response.send_message(
-                "Você não tem permissão para ver o canal de tickets. "
-                "Peça para liberarem o acesso ao canal escolhido no painel.",
+                "VocÃª nÃ£o tem permissÃ£o para ver o canal de tickets. "
+                "PeÃ§a para liberarem o acesso ao canal escolhido no painel.",
                 ephemeral=True,
             )
             return
@@ -141,7 +233,7 @@ class SupportTicketModal(discord.ui.Modal):
             perms = channel.permissions_for(me)
             if not perms.create_private_threads or not perms.send_messages:
                 await interaction.response.send_message(
-                    "Bot sem permissão para criar tópico neste canal.",
+                    "Bot sem permissÃ£o para criar tÃ³pico neste canal.",
                     ephemeral=True,
                 )
                 return
@@ -158,7 +250,7 @@ class SupportTicketModal(discord.ui.Modal):
             invitable=False,
             reason="Ticket suporte",
         )
-        await thread.add_user(interaction.user)
+        await _ensure_thread_participant_can_reply(thread, interaction.user)
         embed = discord.Embed(
             title="Ticket de suporte",
             color=discord.Color.gold(),
@@ -177,7 +269,7 @@ class SupportTicketModal(discord.ui.Modal):
                 value=str(self.target_field.value),
                 inline=True,
             )
-        embed.add_field(name="Descrição", value=str(self.description_field.value), inline=False)
+        embed.add_field(name="DescriÃ§Ã£o", value=str(self.description_field.value), inline=False)
         view = SupportTicketActions()
         staff_mentions = _build_staff_mentions(interaction.guild, guild_config)
         if staff_mentions:
@@ -217,7 +309,7 @@ class SupportTicketActions(discord.ui.View):
         _button: discord.ui.Button,
     ):
         if interaction.guild is None or interaction.channel is None:
-            await interaction.response.send_message("Ação inválida.", ephemeral=True)
+            await interaction.response.send_message("AÃ§Ã£o invÃ¡lida.", ephemeral=True)
             return
         guild_config = await get_guild_config(interaction.guild.id)
         if not _is_support_staff(interaction.user, guild_config):
@@ -234,6 +326,10 @@ class SupportTicketActions(discord.ui.View):
                     name=_safe_thread_name("assumido", label, owner_id=owner_id),
                     reason="Ticket assumido",
                 )
+                if owner_id:
+                    await _ensure_thread_participant_can_reply(
+                        thread, interaction.guild.get_member(owner_id)
+                    )
             except discord.HTTPException:
                 pass
         self._claimed_by = interaction.user.id
@@ -261,7 +357,7 @@ class SupportTicketActions(discord.ui.View):
         _button: discord.ui.Button,
     ):
         if interaction.guild is None or interaction.channel is None:
-            await interaction.response.send_message("Ação inválida.", ephemeral=True)
+            await interaction.response.send_message("AÃ§Ã£o invÃ¡lida.", ephemeral=True)
             return
         guild_config = await get_guild_config(interaction.guild.id)
         thread = interaction.channel
@@ -271,10 +367,7 @@ class SupportTicketActions(discord.ui.View):
         is_staff = _is_support_staff(interaction.user, guild_config)
         is_owner = owner_id is not None and interaction.user.id == owner_id
         if isinstance(thread, discord.Thread) and not is_owner:
-            try:
-                members = [m async for m in thread.fetch_members()]
-            except discord.HTTPException:
-                members = []
+            members = await _fetch_thread_members_safe(thread)
             if any(m.id == interaction.user.id for m in members):
                 is_owner = True
         if not is_staff and not is_owner:
@@ -290,6 +383,9 @@ class SupportTicketActions(discord.ui.View):
             await interaction.message.edit(view=self)
         await interaction.response.send_message("Ticket fechado.", ephemeral=True)
         if isinstance(thread, discord.Thread):
+            await _restrict_closed_thread_to_staff(
+                thread, guild_config, owner_id=owner_id
+            )
             try:
                 await thread.send(
                     "Ticket fechado. Obrigado!",
@@ -315,7 +411,7 @@ class SupportTicketActions(discord.ui.View):
                         timestamp=discord.utils.utcnow(),
                     )
                     log_embed.add_field(
-                        name="Tópico",
+                        name="TÃ³pico",
                         value=thread.mention,
                         inline=False,
                     )
@@ -355,7 +451,7 @@ class SupportTicketView(discord.ui.View):
         parsed = _parse_support_types(support_types or [])
         if not parsed:
             options = [
-                discord.SelectOption(label="Suporte não configurado", value="not_configured")
+                discord.SelectOption(label="Suporte nÃ£o configurado", value="not_configured")
             ]
             disabled = True
         else:
@@ -386,7 +482,7 @@ class _SupportTypeSelect(discord.ui.Select):
         value = self.values[0] if self.values else ""
         if not value or value == "not_configured":
             await interaction.response.send_message(
-                "Tipos de suporte não configurados.",
+                "Tipos de suporte nÃ£o configurados.",
                 ephemeral=True,
             )
             return
@@ -402,3 +498,4 @@ async def send_support_form_message(channel: discord.TextChannel, support_types:
 def register_support_view() -> None:
     bot.add_view(SupportTicketView())
     bot.add_view(SupportTicketActions())
+

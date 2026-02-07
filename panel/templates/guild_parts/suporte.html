@@ -1,0 +1,152 @@
+<div
+  id="sec-suporte"
+  class="tab-content hidden animate-in fade-in slide-in-from-bottom-2 duration-300"
+>
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+    <!-- Support Settings -->
+    <div class="glass rounded-xl p-6 space-y-6">
+      <div class="flex items-center gap-3 pb-4 border-b border-slate-800">
+        <div class="p-2 bg-indigo-500/10 rounded-lg text-indigo-500">
+          <i data-lucide="ticket" class="w-6 h-6"></i>
+        </div>
+        <h2 class="text-lg font-bold text-white">Configuração de Suporte</h2>
+      </div>
+
+      <div class="space-y-4">
+        <div class="space-y-2">
+          <label class="text-sm font-medium text-slate-300"
+            >Tipos de Ticket</label
+          >
+          <p class="text-xs text-muted-foreground">
+            Liste as opções que aparecerão no menu, uma por linha ou separadas
+            por vírgula.
+          </p>
+          <textarea
+            name="support_types"
+            rows="6"
+            class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-sm text-white focus:ring-2 focus:ring-primary outline-none resize-none"
+            placeholder="Ex: Denúncia&#10;Dúvida&#10;Compras"
+          >
+{{ (current.support_types or []) | join('\n') }}</textarea
+          >
+        </div>
+
+        <div class="space-y-2">
+          <label class="text-sm font-medium text-slate-300"
+            >Cargos de Staff (Suporte)</label
+          >
+          <p class="text-xs text-muted-foreground">
+            Quem pode ver e responder os tickets.
+          </p>
+          <div
+            class="h-48 overflow-y-auto bg-slate-950 border border-slate-800 rounded-lg p-2 custom-scrollbar"
+          >
+            {% for role in roles %}
+            <label
+              class="flex items-center gap-3 p-2 hover:bg-slate-900 rounded-lg cursor-pointer transition-colors"
+            >
+              <input
+                type="checkbox"
+                name="support_staff_role_ids"
+                value="{{ role.id }}"
+                {%
+                if
+                role.id
+                in
+                (current.support_staff_role_ids
+                or
+                [])
+                %}checked{%
+                endif
+                %}
+                class="w-4 h-4 rounded border-slate-700 bg-slate-900 text-primary focus:ring-offset-slate-950"
+              />
+              <span
+                class="text-sm text-slate-200 inline-flex items-center gap-2"
+              >
+                <span
+                  class="inline-block w-2.5 h-2.5 rounded-full ring-1 ring-white/20"
+                  style="background-color: {{ role.color if role.color != '#000000' else '#64748b' }}"
+                ></span>
+                <span>@{{ role.name }}</span></span
+              >
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Verification Settings -->
+    <div class="glass rounded-xl p-6 space-y-6">
+      <div class="flex items-center gap-3 pb-4 border-b border-slate-800">
+        <div class="p-2 bg-pink-500/10 rounded-lg text-pink-500">
+          <i data-lucide="instagram" class="w-6 h-6"></i>
+        </div>
+        <h2 class="text-lg font-bold text-white">
+          Configuração de Verificação
+        </h2>
+      </div>
+
+      <div class="space-y-4">
+        <div class="space-y-2">
+          <label class="text-sm font-medium text-slate-300"
+            >Cargos de Staff (Verificação)</label
+          >
+          <p class="text-xs text-muted-foreground">
+            Quem pode aprovar/rejeitar verificações.
+          </p>
+          <div
+            class="h-64 overflow-y-auto bg-slate-950 border border-slate-800 rounded-lg p-2 custom-scrollbar"
+          >
+            {% for role in roles %}
+            <label
+              class="flex items-center gap-3 p-2 hover:bg-slate-900 rounded-lg cursor-pointer transition-colors"
+            >
+              <input
+                type="checkbox"
+                name="insta_verification_staff_role_ids"
+                value="{{ role.id }}"
+                {%
+                if
+                role.id
+                in
+                (current.insta_verification_staff_role_ids
+                or
+                [])
+                %}checked{%
+                endif
+                %}
+                class="w-4 h-4 rounded border-slate-700 bg-slate-900 text-primary focus:ring-offset-slate-950"
+              />
+              <span
+                class="text-sm text-slate-200 inline-flex items-center gap-2"
+              >
+                <span
+                  class="inline-block w-2.5 h-2.5 rounded-full ring-1 ring-white/20"
+                  style="background-color: {{ role.color if role.color != '#000000' else '#64748b' }}"
+                ></span>
+                <span>@{{ role.name }}</span></span
+              >
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="p-4 bg-slate-900/50 rounded-lg border border-slate-800">
+          <h4 class="text-sm font-semibold text-white mb-2">Instruções</h4>
+          <ul
+            class="text-xs text-muted-foreground list-disc list-inside space-y-1"
+          >
+            <li>Tickets de verificação exigem envio de foto.</li>
+            <li>Apenas staff selecionada pode ver as fotos.</li>
+            <li>
+              Ao aprovar, o bot remove o ticket e atribui cargos (se
+              configurado).
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

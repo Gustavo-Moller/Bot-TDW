@@ -1,0 +1,66 @@
+<div
+  id="sec-slash"
+  class="tab-content hidden animate-in fade-in slide-in-from-bottom-2 duration-300"
+>
+  <div class="glass rounded-xl p-6 space-y-6">
+    <div class="flex items-center gap-3 pb-4 border-b border-slate-800">
+      <div class="p-2 bg-purple-500/10 rounded-lg text-purple-500">
+        <i data-lucide="terminal-square" class="w-6 h-6"></i>
+      </div>
+      <h2 class="text-lg font-bold text-white">Comandos Slash (/ )</h2>
+    </div>
+
+    <div class="space-y-4">
+      <div
+        class="p-4 bg-slate-900/50 rounded-lg border border-slate-800 text-sm text-muted-foreground flex items-start gap-3"
+      >
+        <i data-lucide="info" class="w-5 h-5 shrink-0 text-blue-400 mt-0.5"></i>
+        <div>
+          <p class="mb-1 text-slate-200 font-medium">Controle de Comandos</p>
+          <p>
+            Marque quais comandos estarão disponíveis como Slash Commands
+            (/nome). Os desmarcados funcionarão apenas com o prefixo. Reinicie o
+            bot após salvar para aplicar no Discord.
+          </p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+        {% if commands and commands|length %} {% for cmd in commands %}
+        <label
+          class="flex items-center gap-3 p-3 rounded-lg bg-slate-900/30 border border-slate-800 hover:border-primary/50 hover:bg-slate-900 transition-all cursor-pointer group select-none"
+        >
+          <div class="flex items-center h-5">
+            <input
+              type="checkbox"
+              name="slash_enabled_commands"
+              value="{{ cmd.name }}"
+              {%
+              if
+              cmd.name
+              in
+              (current.slash_enabled_commands
+              or
+              [])
+              %}checked{%
+              endif
+              %}
+              class="rounded border-slate-700 text-primary focus:ring-primary bg-slate-950 w-4 h-4"
+            />
+          </div>
+          <span class="font-mono text-sm text-slate-300 group-hover:text-white"
+            >/{{ cmd.name }}</span
+          >
+        </label>
+        {% endfor %} {% else %}
+        <div
+          class="col-span-full py-8 text-center text-muted-foreground bg-slate-900/20 rounded-xl border border-dashed border-slate-800"
+        >
+          <i data-lucide="ghost" class="w-8 h-8 mx-auto mb-2 opacity-50"></i>
+          Nenhum comando encontrado.
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>

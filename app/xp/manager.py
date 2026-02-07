@@ -1,7 +1,7 @@
 import time
 
 import config
-from app import db
+from db import repositories
 
 _MESSAGE_COOLDOWN: dict[tuple[int, int], float] = {}
 _MESSAGE_COUNTS: dict[tuple[int, int], int] = {}

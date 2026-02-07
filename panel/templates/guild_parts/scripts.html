@@ -1,0 +1,984 @@
+﻿<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    const guildId = "{{ guild.id }}";
+
+    const csrfToken = "{{ csrf_token }}";
+
+    // --- 1. Tab Navigation System ---
+
+    const links = document.querySelectorAll(".panel-link");
+
+    const sections = document.querySelectorAll(".tab-content");
+
+    const activeInput = document.querySelector('input[name="active_section"]');
+
+    const switchTab = (targetId) => {
+      sections.forEach((sec) => {
+        const isActive = sec.id === targetId;
+        sec.style.display = isActive ? "block" : "none";
+        sec.setAttribute("aria-hidden", isActive ? "false" : "true");
+      });
+
+      links.forEach((link) => {
+        const isActive = link.getAttribute("data-target") === targetId;
+
+        link.classList.toggle("bg-slate-800", isActive);
+
+        link.classList.toggle("text-white", isActive);
+
+        link.classList.toggle("text-slate-400", !isActive);
+
+        const icon = link.querySelector("i");
+
+        if (icon) {
+          icon.classList.toggle("text-primary", isActive);
+        }
+      });
+
+      if (activeInput) activeInput.value = targetId;
+      const params = new URLSearchParams(window.location.search);
+      params.set("tab", targetId.replace("sec-", ""));
+      history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}?${params.toString()}`,
+      );
+    };
+
+    let initial = "sec-basico";
+    const tabFromQuery = new URLSearchParams(window.location.search).get("tab");
+    if (tabFromQuery) {
+      const maybeId = tabFromQuery.startsWith("sec-")
+        ? tabFromQuery
+        : `sec-${tabFromQuery}`;
+      if (document.getElementById(maybeId)) initial = maybeId;
+    } else if (activeInput && activeInput.value) {
+      initial = activeInput.value;
+    } else if (location.hash && document.querySelector(location.hash)) {
+      initial = location.hash.substring(1);
+    }
+    switchTab(initial);
+
+    links.forEach((link) => {
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+
+        const target = link.getAttribute("data-target");
+
+        switchTab(target);
+      });
+    });
+
+    // --- 2. Emoji Picker Logic ---
+
+    const emojiSelects = document.querySelectorAll(".emoji-select");
+
+    emojiSelects.forEach((select) => {
+      const trigger = select.querySelector(".emoji-select-trigger");
+
+      const menu = select.querySelector(".emoji-select-menu");
+
+      const input = select.querySelector('input[type="hidden"]');
+
+      const labelSpan = select.querySelector(".emoji-select-label");
+
+      const options = select.querySelectorAll(".emoji-option");
+
+      if (!trigger || !menu) return;
+
+      trigger.addEventListener("click", (e) => {
+        e.stopPropagation();
+
+        emojiSelects.forEach((s) => {
+          if (s !== select) s.classList.remove("open");
+        });
+
+        select.classList.toggle("open");
+
+        const isOpen = select.classList.contains("open");
+
+        trigger.setAttribute("aria-expanded", isOpen);
+      });
+
+      options.forEach((opt) => {
+        opt.addEventListener("click", () => {
+          const val = opt.getAttribute("data-value");
+
+          const name = opt.getAttribute("data-name");
+
+          const url = opt.getAttribute("data-url");
+
+          const text =
+            opt.getAttribute("data-label") ||
+            opt.querySelector(".emoji-option-label")?.textContent;
+
+          if (input) input.value = val;
+
+          if (url && name) {
+            labelSpan.innerHTML = `
+
+                           <img src="${url}" alt="${name}" loading="lazy" class="w-5 h-5 object-contain" />
+
+                           <span class="text-slate-600">|</span>
+
+                           <span>${name}</span>
+
+                       `;
+
+            labelSpan.classList.remove("text-muted-foreground");
+          } else if (val) {
+            labelSpan.textContent = text || val;
+
+            labelSpan.classList.remove("text-muted-foreground");
+          } else {
+            labelSpan.textContent = "Nenhum";
+
+            labelSpan.classList.add("text-muted-foreground");
+          }
+
+          select.classList.remove("open");
+
+          trigger.setAttribute("aria-expanded", "false");
+        });
+      });
+    });
+
+    document.addEventListener("click", () => {
+      emojiSelects.forEach((s) => {
+        s.classList.remove("open");
+
+        s.querySelector(".emoji-select-trigger")?.setAttribute(
+          "aria-expanded",
+
+          "false",
+        );
+      });
+    });
+
+    // --- 3. Role Search ---
+
+    const setupRoleSearch = (inputSelector, gridSelector, itemSelector) => {
+      const inputs = document.querySelectorAll(inputSelector);
+
+      inputs.forEach((input) => {
+        input.addEventListener("input", () => {
+          const query = input.value.toLowerCase().trim();
+
+          let grid =
+            input.closest(".subcard")?.querySelector(gridSelector) ||
+            input.parentElement?.parentElement?.nextElementSibling ||
+            document.querySelector(gridSelector);
+
+          if (!grid) return;
+
+          const items = grid.querySelectorAll(itemSelector);
+
+          items.forEach((item) => {
+            const name = item.getAttribute("data-role-name") || "";
+
+            if (name.includes(query)) {
+              item.style.display = "";
+            } else {
+              item.style.display = "none";
+            }
+          });
+        });
+      });
+    };
+
+    setupRoleSearch(
+      '[data-admin-role-search="true"]',
+
+      ".admin-role-grid",
+
+      ".role-item",
+    );
+
+    setupRoleSearch(
+      '[data-vip-role-search="true"]',
+
+      ".vip-role-grid",
+
+      ".role-item",
+    );
+
+    setupRoleSearch(
+      '[data-role-search="true"]',
+
+      ".command-role-grid",
+
+      ".role-item",
+    );
+
+    // --- 3.1 Command Role Manager ---
+    const roleCatalogNode = document.getElementById("all-roles-data");
+    let roleCatalog = [];
+    if (roleCatalogNode) {
+      try {
+        const parsed = JSON.parse(roleCatalogNode.textContent || "[]");
+        roleCatalog = Array.isArray(parsed) ? parsed : [];
+      } catch (_err) {
+        roleCatalog = [];
+      }
+    }
+
+    const renderCommandRoles = (card) => {
+      const command = String(card.getAttribute("data-command") || "").trim();
+      if (!command) return;
+      const grid = card.querySelector(".command-role-grid");
+      if (!grid) return;
+
+      const selected = new Set();
+      grid
+        .querySelectorAll(`input[name="command_roles_${command}"]:checked`)
+        .forEach((input) => selected.add(String(input.value)));
+
+      const html = roleCatalog
+        .map((role) => {
+          const roleId = String(role.id || "");
+          const roleName = String(role.name || "");
+          const roleLower = String(role.lower || roleName.toLowerCase());
+          const isChecked = selected.has(roleId) ? "checked" : "";
+          return `
+            <label
+              class="role-item flex items-center justify-between p-2.5 rounded-lg bg-slate-900 border border-slate-800 hover:border-primary/30 cursor-pointer select-none group"
+              title="${roleName.replace(/"/g, "&quot;")}"
+              data-role-name="${roleLower.replace(/"/g, "&quot;")}"
+            >
+              <span class="role-name text-sm text-slate-300 group-hover:text-white truncate pr-2">${roleName}</span>
+              <input
+                type="checkbox"
+                name="command_roles_${command}"
+                value="${roleId}"
+                ${isChecked}
+                class="rounded border-slate-700 text-primary focus:ring-primary bg-slate-950 w-4 h-4"
+              />
+            </label>
+          `;
+        })
+        .join("");
+
+      grid.innerHTML =
+        html ||
+        '<div class="col-span-full py-4 text-center text-sm text-muted-foreground italic">Nenhum cargo encontrado.</div>';
+      grid.setAttribute("data-loaded", "true");
+    };
+
+    document.querySelectorAll("[data-load-roles='true']").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const card = btn.closest(".command-card");
+        if (!card) return;
+
+        const loading = btn.querySelector("[data-role-loading='true']");
+        const original = btn.querySelector("[data-original-text]");
+        if (loading) loading.classList.remove("hidden");
+        if (original) original.classList.add("hidden");
+        btn.disabled = true;
+
+        // small delay to keep visual feedback consistent
+        window.setTimeout(() => {
+          renderCommandRoles(card);
+          if (loading) loading.classList.add("hidden");
+          if (original) {
+            original.classList.remove("hidden");
+            original.textContent = "Cargos Carregados";
+          }
+          btn.disabled = false;
+        }, 120);
+      });
+    });
+
+    document.querySelectorAll("[data-clear-roles='true']").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const card = btn.closest(".command-card");
+        if (!card) return;
+        const command = String(card.getAttribute("data-command") || "").trim();
+        const grid = card.querySelector(".command-role-grid");
+        if (!grid || !command) return;
+        grid
+          .querySelectorAll(`input[name="command_roles_${command}"]`)
+          .forEach((input) => {
+            input.checked = false;
+            input.removeAttribute("checked");
+          });
+
+        grid.innerHTML =
+          '<div class="col-span-full py-4 text-center text-sm text-muted-foreground italic">Apenas administradores. Clique em "Gerenciar Cargos" para adicionar exceções.</div>';
+        grid.setAttribute("data-loaded", "false");
+
+        const search = card.querySelector("[data-role-search='true']");
+        if (search) search.value = "";
+
+        const loadBtn = card.querySelector("[data-load-roles='true']");
+        if (loadBtn) {
+          const original = loadBtn.querySelector("[data-original-text]");
+          if (original) original.textContent = "Gerenciar Cargos";
+        }
+      });
+    });
+
+    // --- 4. Modals (Embed Editor) ---
+
+    const embedModal = document.getElementById("embed-modal");
+
+    const customEmbedModal = document.getElementById("custom-embed-modal");
+    const customEmbedDeleteModal = document.getElementById("custom-embed-delete-modal");
+
+    let currentEmbedKey = null; // To track which embed we are editing (rules, booster, etc.)
+    let currentEmbedButton = null;
+
+    const openModal = (dialog) => {
+      if (dialog) dialog.showModal();
+    };
+
+    const closeModal = (dialog) => {
+      if (dialog) dialog.close();
+    };
+
+    const confirmDeleteCustomEmbed = () =>
+      new Promise((resolve) => {
+        if (!customEmbedDeleteModal) {
+          resolve(true);
+          return;
+        }
+
+        const confirmBtn = customEmbedDeleteModal.querySelector(
+          "[data-custom-embed-delete-confirm]",
+        );
+        const cancelBtn = customEmbedDeleteModal.querySelector(
+          "[data-custom-embed-delete-cancel]",
+        );
+        const closeBtn = customEmbedDeleteModal.querySelector(
+          "[data-custom-embed-delete-close]",
+        );
+
+        const cleanup = () => {
+          confirmBtn?.removeEventListener("click", onConfirm);
+          cancelBtn?.removeEventListener("click", onCancel);
+          closeBtn?.removeEventListener("click", onCancel);
+          customEmbedDeleteModal.removeEventListener("cancel", onCancel);
+          customEmbedDeleteModal.removeEventListener("close", onClose);
+        };
+
+        const onConfirm = () => {
+          cleanup();
+          closeModal(customEmbedDeleteModal);
+          resolve(true);
+        };
+
+        const onCancel = () => {
+          cleanup();
+          closeModal(customEmbedDeleteModal);
+          resolve(false);
+        };
+
+        const onClose = () => {
+          cleanup();
+          resolve(false);
+        };
+
+        confirmBtn?.addEventListener("click", onConfirm, { once: true });
+        cancelBtn?.addEventListener("click", onCancel, { once: true });
+        closeBtn?.addEventListener("click", onCancel, { once: true });
+        customEmbedDeleteModal.addEventListener("cancel", onCancel, { once: true });
+        customEmbedDeleteModal.addEventListener("close", onClose, { once: true });
+        openModal(customEmbedDeleteModal);
+      });
+
+    // --- Default Embeds Edit Logic ---
+
+    document.querySelectorAll("[data-embed-edit]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.getAttribute("data-embed-edit");
+
+        const title = btn.getAttribute("data-embed-title");
+        const colorAttr = String(btn.getAttribute("data-embed-color") || "#5865F2").trim();
+
+        currentEmbedKey = key; // e.g., 'rules'
+        currentEmbedButton = btn;
+
+        // Find hidden inputs
+
+        const textInput = document.querySelector(
+          `input[name="${key}_embed_text"]`,
+        );
+
+        const imgInput = document.querySelector(
+          `input[name="${key}_embed_image_url"]`,
+        );
+
+        // Set Modal Content
+
+        document.getElementById("embed-modal-title").textContent =
+          `Editar Embed: ${title}`;
+
+        document.getElementById("embed-modal-text").value = textInput
+          ? textInput.value
+          : "";
+
+        document.getElementById("embed-modal-image").value = imgInput
+          ? imgInput.value
+          : "";
+
+        document.getElementById("embed-preview-text").textContent = textInput
+          ? textInput.value
+          : "";
+
+        const modalColorInput = document.getElementById("embed-modal-color");
+        if (modalColorInput) {
+          const colorToUse = /^#[0-9a-fA-F]{6}$/.test(colorAttr) ? colorAttr : "#5865F2";
+          modalColorInput.value = colorToUse;
+          syncDefaultColorPreview();
+        }
+
+        const previewImage = document.getElementById("embed-preview-image");
+        if (previewImage) {
+          previewImage.src = imgInput ? imgInput.value : "";
+          previewImage.classList.toggle("hidden", !imgInput?.value);
+        }
+
+        openModal(embedModal);
+      });
+    });
+
+    // Save Default Embed (Closes modal and updates hidden inputs)
+
+    document
+
+      .querySelector("[data-embed-save]")
+
+      ?.addEventListener("click", () => {
+        if (!currentEmbedKey) return;
+
+        const textVal = document.getElementById("embed-modal-text").value;
+
+        const imgVal = document.getElementById("embed-modal-image").value;
+        const colorVal =
+          (document.getElementById("embed-modal-color")?.value || "#5865F2").trim();
+
+        // Update hidden form inputs
+
+        const textInput = document.querySelector(
+          `input[name="${currentEmbedKey}_embed_text"]`,
+        );
+
+        const imgInput = document.querySelector(
+          `input[name="${currentEmbedKey}_embed_image_url"]`,
+        );
+
+        if (textInput) textInput.value = textVal;
+
+        if (imgInput) imgInput.value = imgVal;
+
+        if (currentEmbedButton) {
+          currentEmbedButton.setAttribute("data-embed-color", colorVal);
+          const card = currentEmbedButton.closest(".group");
+          const sidebar = card?.querySelector(".absolute.bottom-0.left-0");
+          if (sidebar) sidebar.style.backgroundColor = colorVal;
+          const colorDot = card?.querySelector("[data-embed-color-chip] > span:first-child");
+          if (colorDot) colorDot.style.backgroundColor = colorVal;
+          const colorLabel = card?.querySelector("[data-embed-color-value]");
+          if (colorLabel) colorLabel.textContent = colorVal.toLowerCase();
+        }
+
+        showToast(
+          'Alterações salvas temporariamente. Clique em "Salvar Alterações" para persistir.',
+
+          "success",
+        );
+
+        closeModal(embedModal);
+      });
+
+    // --- Live Preview Logic ---
+
+    const setupPreview = (textId, imgId, prevTextId, prevImgId) => {
+      const textEl = document.getElementById(textId);
+
+      const imgEl = document.getElementById(imgId);
+
+      const prevText = document.getElementById(prevTextId);
+
+      const prevImg = document.getElementById(prevImgId);
+
+      if (textEl)
+        textEl.addEventListener(
+          "input",
+
+          () => (prevText.textContent = textEl.value),
+        );
+
+      if (imgEl)
+        imgEl.addEventListener("input", () => {
+          prevImg.src = imgEl.value;
+
+          prevImg.classList.toggle("hidden", !imgEl.value);
+        });
+    };
+
+    setupPreview(
+      "embed-modal-text",
+
+      "embed-modal-image",
+
+      "embed-preview-text",
+
+      "embed-preview-image",
+    );
+
+    setupPreview(
+      "custom-embed-text",
+
+      "custom-embed-image",
+
+      "custom-embed-preview-text",
+
+      "custom-embed-preview-image",
+    );
+
+    const defaultColorInput = document.getElementById("embed-modal-color");
+    const defaultColorSwatch = document.getElementById("embed-modal-color-swatch");
+    const defaultColorLabel = document.getElementById("embed-modal-color-label");
+    const defaultPreview = document.getElementById("embed-preview");
+    const syncDefaultColorPreview = () => {
+      if (!defaultColorInput) return;
+      const color = (defaultColorInput.value || "#5865F2").trim();
+      if (defaultColorSwatch) defaultColorSwatch.style.backgroundColor = color;
+      if (defaultColorLabel) defaultColorLabel.textContent = color.toLowerCase();
+      if (defaultPreview) defaultPreview.style.borderLeftColor = color;
+    };
+    if (defaultColorInput) {
+      defaultColorInput.addEventListener("input", syncDefaultColorPreview);
+      syncDefaultColorPreview();
+    }
+
+    const customColorInput = document.getElementById("custom-embed-color");
+    const customColorSwatch = document.getElementById("custom-embed-color-swatch");
+    const customColorLabel = document.getElementById("custom-embed-color-label");
+    const customPreview = document.getElementById("custom-embed-preview");
+    const syncCustomColorPreview = () => {
+      if (!customColorInput) return;
+      const color = (customColorInput.value || "#5865F2").trim();
+      if (customColorSwatch) customColorSwatch.style.backgroundColor = color;
+      if (customColorLabel) customColorLabel.textContent = color.toLowerCase();
+      if (customPreview) customPreview.style.borderLeftColor = color;
+    };
+    if (customColorInput) {
+      customColorInput.addEventListener("input", syncCustomColorPreview);
+      syncCustomColorPreview();
+    }
+
+    // --- Image Upload Logic ---
+
+    const setupUpload = (fileId, urlInputId, statusId, embedKeyForUpload) => {
+      const fileInput = document.getElementById(fileId);
+
+      const urlInput = document.getElementById(urlInputId);
+
+      const statusBox = document.getElementById(statusId);
+
+      if (!fileInput) return;
+
+      fileInput.addEventListener("change", async () => {
+        if (!fileInput.files.length) return;
+
+        const file = fileInput.files[0];
+
+        const uploadData = new FormData();
+
+        uploadData.append("file", file);
+
+        uploadData.append("csrf_token", csrfToken);
+
+        // For default embeds, we use the key. For custom, key is 'custom' or handle properly.
+
+        const key =
+          embedKeyForUpload === "custom"
+            ? "custom"
+            : currentEmbedKey || "custom";
+
+        uploadData.append("embed_key", key);
+
+        statusBox.textContent = "Enviando...";
+
+        statusBox.className = "text-xs text-blue-400";
+
+        try {
+          const res = await fetch(`/guild/${guildId}/embed-upload`, {
+            method: "POST",
+
+            body: uploadData,
+          });
+
+          const json = await res.json();
+
+          if (json.ok) {
+            urlInput.value = json.url;
+
+            urlInput.dispatchEvent(new Event("input")); // Trigger preview
+
+            statusBox.textContent = "Upload concluído!";
+
+            statusBox.className = "text-xs text-green-400";
+          } else {
+            statusBox.textContent = json.error || "Erro no upload";
+
+            statusBox.className = "text-xs text-red-400";
+          }
+        } catch (e) {
+          statusBox.textContent = "Erro de rede";
+
+          statusBox.className = "text-xs text-red-400";
+        }
+      });
+    };
+
+    setupUpload(
+      "embed-modal-file",
+
+      "embed-modal-image",
+
+      "embed-upload-status",
+
+      "dynamic",
+    ); // dynamic uses currentEmbedKey
+
+    setupUpload(
+      "custom-embed-file",
+
+      "custom-embed-image",
+
+      "custom-embed-upload-status",
+
+      "custom",
+    );
+
+    // Custom Embed Create Logic (Already mostly correct in previous partial, ensuring modal open)
+
+    document
+
+      .getElementById("custom-embed-create")
+
+      ?.addEventListener("click", () => {
+        // Clear fields
+
+        const title = document.getElementById("custom-embed-title");
+        if (title) title.textContent = "Nova Embed";
+
+        document.getElementById("custom-embed-id").value = "";
+
+        document.getElementById("custom-embed-name").value = "";
+
+        document.getElementById("custom-embed-channel").value = "0";
+
+        document.getElementById("custom-embed-text").value = "";
+
+        document.getElementById("custom-embed-image").value = "";
+
+        document.getElementById("custom-embed-color").value = "#5865F2";
+        syncCustomColorPreview();
+
+        document.getElementById("custom-embed-preview-text").textContent = "";
+
+        document
+
+          .getElementById("custom-embed-preview-image")
+
+          .classList.add("hidden");
+
+        openModal(customEmbedModal);
+      });
+
+    // Custom Embed Card Actions (edit/send/delete)
+    document.querySelectorAll(".custom-embed-edit").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const item = btn.closest(".custom-embed-item");
+        if (!item) return;
+        const id = String(item.getAttribute("data-embed-id") || "").trim();
+        const name = String(item.getAttribute("data-embed-name") || "").trim();
+        const channel = String(item.getAttribute("data-embed-channel") || "0").trim();
+        const text = String(item.getAttribute("data-embed-text") || "");
+        const image = String(item.getAttribute("data-embed-image") || "");
+        const colorRaw = String(item.getAttribute("data-embed-color") || "#5865F2").trim();
+        const color = /^#[0-9a-fA-F]{6}$/.test(colorRaw) ? colorRaw : "#5865F2";
+
+        document.getElementById("custom-embed-id").value = id;
+        document.getElementById("custom-embed-name").value = name;
+        document.getElementById("custom-embed-channel").value = channel || "0";
+        document.getElementById("custom-embed-text").value = text;
+        document.getElementById("custom-embed-image").value = image;
+        document.getElementById("custom-embed-color").value = color;
+
+        const title = document.getElementById("custom-embed-title");
+        if (title) title.textContent = `Editar Embed: ${name || "Personalizada"}`;
+
+        const previewText = document.getElementById("custom-embed-preview-text");
+        if (previewText) previewText.textContent = text;
+        const previewImage = document.getElementById("custom-embed-preview-image");
+        if (previewImage) {
+          previewImage.src = image;
+          previewImage.classList.toggle("hidden", !image);
+        }
+        syncCustomColorPreview();
+        openModal(customEmbedModal);
+      });
+    });
+
+    document.querySelectorAll(".custom-embed-send").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const item = btn.closest(".custom-embed-item");
+        const embedId = String(item?.getAttribute("data-embed-id") || "").trim();
+        if (!embedId) return;
+
+        btn.disabled = true;
+        try {
+          const payload = new FormData();
+          payload.append("csrf_token", csrfToken);
+          const res = await fetch(`/guild/${guildId}/custom-embeds/${embedId}/send`, {
+            method: "POST",
+            body: payload,
+          });
+          const json = await res.json();
+          if (json.ok) {
+            showToast("Embed enviada com sucesso.", "success");
+          } else {
+            showToast(json.error || "Falha ao enviar embed.", "error");
+          }
+        } catch (_err) {
+          showToast("Erro de conexão ao enviar embed.", "error");
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+
+    document.querySelectorAll(".custom-embed-delete").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const item = btn.closest(".custom-embed-item");
+        const embedId = String(item?.getAttribute("data-embed-id") || "").trim();
+        if (!embedId) return;
+        const confirmed = await confirmDeleteCustomEmbed();
+        if (!confirmed) return;
+
+        btn.disabled = true;
+        try {
+          const payload = new FormData();
+          payload.append("csrf_token", csrfToken);
+          const res = await fetch(`/guild/${guildId}/custom-embeds/${embedId}/delete`, {
+            method: "POST",
+            body: payload,
+          });
+          const json = await res.json();
+          if (json.ok) {
+            showToast("Embed excluída com sucesso.", "success");
+            item?.remove();
+          } else {
+            showToast(json.error || "Falha ao excluir embed.", "error");
+          }
+        } catch (_err) {
+          showToast("Erro de conexão ao excluir embed.", "error");
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+
+    // Close Buttons
+
+    document
+
+      .querySelectorAll(
+        "[data-embed-close], [data-embed-cancel], [data-custom-embed-close], [data-custom-embed-cancel]",
+      )
+
+      .forEach((btn) => {
+        btn.addEventListener("click", () => {
+          closeModal(embedModal);
+
+          closeModal(customEmbedModal);
+        });
+      });
+
+    // --- Custom Embed Save (AJAX immediately) ---
+
+    document
+
+      .querySelector("[data-custom-embed-save]")
+
+      ?.addEventListener("click", async (e) => {
+        const btn = e.target;
+
+        const originalText = btn.textContent;
+
+        btn.disabled = true;
+
+        btn.textContent = "Salvando...";
+
+        const payload = new FormData();
+
+        payload.append("csrf_token", csrfToken);
+
+        payload.append(
+          "embed_id",
+
+          document.getElementById("custom-embed-id").value,
+        );
+
+        payload.append(
+          "name",
+
+          document.getElementById("custom-embed-name").value,
+        );
+
+        payload.append(
+          "channel_id",
+
+          document.getElementById("custom-embed-channel").value,
+        );
+
+        payload.append(
+          "description",
+
+          document.getElementById("custom-embed-text").value,
+        );
+
+        payload.append(
+          "image_url",
+
+          document.getElementById("custom-embed-image").value,
+        );
+
+        payload.append(
+          "color",
+
+          document.getElementById("custom-embed-color").value,
+        );
+
+        try {
+          const res = await fetch(`/guild/${guildId}/custom-embeds/save`, {
+            method: "POST",
+
+            body: payload,
+          });
+
+          const json = await res.json();
+
+          if (json.ok) {
+            showToast("Embed personalizada salva!", "success");
+
+            closeModal(customEmbedModal);
+
+            setTimeout(() => location.reload(), 1000); // Reload to show in list
+          } else {
+            showToast(json.error || "Erro ao salvar.", "error");
+          }
+        } catch (err) {
+          showToast("Erro de conexão.", "error");
+        } finally {
+          btn.disabled = false;
+
+          btn.textContent = originalText;
+        }
+      });
+
+    // --- 5. Form Submit (AJAX, sem reload) ---
+    const form = document.querySelector("form.form");
+    if (form) {
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const btn = form.querySelector('button[type="submit"]');
+        if (!btn) return;
+        const originalText = btn.innerHTML;
+        const submitter = e.submitter || document.activeElement;
+
+        if (activeInput) {
+          const tab = new URLSearchParams(window.location.search).get("tab");
+          const tabId = tab ? (tab.startsWith("sec-") ? tab : `sec-${tab}`) : "";
+          if (tabId && document.getElementById(tabId)) {
+            activeInput.value = tabId;
+          }
+        }
+
+        btn.disabled = true;
+        btn.innerHTML =
+          '<i data-lucide="loader-2" class="w-5 h-5 animate-spin"></i> Salvando...';
+        lucide.createIcons();
+
+        try {
+          const payload = new FormData(form);
+          if (submitter && submitter.name) {
+            payload.append(submitter.name, submitter.value || "1");
+          }
+
+          const res = await fetch(form.action, {
+            method: "POST",
+            headers: {
+              "x-requested-with": "fetch",
+              accept: "application/json",
+            },
+            body: payload,
+            credentials: "same-origin",
+          });
+
+          let json = null;
+          try {
+            json = await res.json();
+          } catch (_err) {
+            json = null;
+          }
+
+          if (res.ok && json && json.ok) {
+            showToast("Alterações salvas com sucesso.", "success");
+            return;
+          }
+
+          const msg =
+            (json &&
+              (json.error ||
+                (Array.isArray(json.errors) ? json.errors.join(" | ") : ""))) ||
+            "Falha ao salvar alterações.";
+          showToast(msg, "error");
+        } catch (_err) {
+          showToast("Erro de conexão ao salvar.", "error");
+        } finally {
+          btn.disabled = false;
+          btn.innerHTML = originalText;
+          lucide.createIcons();
+        }
+      });
+    }
+
+    const showToast = (msg, type = "success") => {
+      const toast = document.createElement("div");
+
+      toast.className = `fixed top-6 right-6 z-50 p-4 rounded-lg shadow-lg border animate-in slide-in-from-right-full fade-in duration-300 flex items-center gap-3 ${
+        type === "error"
+          ? "bg-red-950/90 border-red-500/50 text-red-100"
+          : "bg-green-950/90 border-green-500/50 text-green-100"
+      }`;
+
+      toast.innerHTML = `
+
+                <i data-lucide="${type === "error" ? "alert-circle" : "check-circle"}" class="w-5 h-5"></i>
+
+                <span class="font-medium text-sm">${msg}</span>
+
+            `;
+
+      document.body.appendChild(toast);
+
+      lucide.createIcons();
+
+      setTimeout(() => {
+        toast.classList.add("slide-out-to-right-full", "fade-out");
+
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    };
+  });
+</script>
+
+
+
+
+

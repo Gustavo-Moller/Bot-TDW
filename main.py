@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 import config
-from app import db
+from db import migrations
 from app.bot_instance import bot
 from utils.logger import get_logger
 
@@ -228,7 +228,7 @@ def main() -> None:
     
     # Inicializar componentes críticos
     logger.info("Inicializando banco de dados...")
-    db.init_db()
+    migrations.init_db()
     
     logger.info("Configurando logging...")
     _configure_logging()

@@ -2,11 +2,12 @@ import asyncio
 import discord
 
 import config
-from app import db
+from db import repositories
 from app.bot_instance import bot
 from app.discord_helpers import (
     LOGS_BOOST,
     LOGS_CARGOS,
+    LOGS_VIP,
     LOGS_ENTRADA,
     LOGS_BANS,
     LOGS_BOT_ADD,
@@ -21,6 +22,7 @@ from app.events.member_helpers import (
     record_invite_delete,
     resolve_inviter,
 )
+from app.vip import revoke_vip_benefits
 from app.utils import account_age_days, format_roles, get_inviter_text, get_welcome_channel, user_tag
 from db.repositories import get_guild_config
 from utils.audit import can_view_audit_log
@@ -43,6 +45,37 @@ def _excluded_role_ids(guild_config) -> set[int]:
     if notifications_role_id:
         role_ids.add(notifications_role_id)
     return {rid for rid in role_ids if rid}
+
+
+def _member_has_vip_role(member: discord.Member, guild_config) -> bool:
+    vip_ids = {int(role_id) for role_id in (getattr(guild_config, "vip_role_ids", []) or []) if int(role_id)}
+    if not vip_ids:
+        return False
+    return any(role.id in vip_ids for role in member.roles)
+
+
+def _split_vip_roles(roles: list[discord.Role], guild_config) -> tuple[list[discord.Role], list[discord.Role]]:
+    vip_ids = {int(role_id) for role_id in (getattr(guild_config, "vip_role_ids", []) or []) if int(role_id)}
+    vip_roles: list[discord.Role] = []
+    common_roles: list[discord.Role] = []
+    for role in roles:
+        if role.id in vip_ids:
+            vip_roles.append(role)
+        else:
+            common_roles.append(role)
+    return vip_roles, common_roles
+
+
+async def _maybe_revoke_vip_benefits(before: discord.Member, after: discord.Member, guild_config) -> None:
+    if before.bot or after.bot:
+        return
+    if _member_has_vip_role(before, guild_config) and not _member_has_vip_role(after, guild_config):
+        await revoke_vip_benefits(
+            after.guild,
+            after.id,
+            reason="VIP removido/expirado",
+            guild_config=guild_config,
+        )
 
 
 def _welcome_message(member: discord.Member, guild_config) -> str:
@@ -222,8 +255,8 @@ async def on_member_join(member: discord.Member):
 
     joins = 1
     fakes = 1 if created_days < 7 else 0
-    await db.increment_counters(member.guild.id, member.id, joins=joins, fakes=fakes)
-    counter = await db.get_counter_values(member.guild.id, member.id)
+    await repositories.increment_counters(member.guild.id, member.id, joins=joins, fakes=fakes)
+    counter = await repositories.get_counter_values(member.guild.id, member.id)
 
     await _send_member_counter_log(
         member.guild,
@@ -272,8 +305,8 @@ async def on_member_remove(member: discord.Member):
     if audit_entry and member.guild.me and audit_entry.user and audit_entry.user.id == member.guild.me.id:
         return
     await update_member_topic(member.guild, guild_config=guild_config)
-    await db.increment_counters(member.guild.id, member.id, leaves=1)
-    counter = await db.get_counter_values(member.guild.id, member.id)
+    await repositories.increment_counters(member.guild.id, member.id, leaves=1)
+    counter = await repositories.get_counter_values(member.guild.id, member.id)
 
     await _send_member_counter_log(
         member.guild,
@@ -336,6 +369,7 @@ async def on_member_update(before: discord.Member, after: discord.Member):
     if before.roles == after.roles:
         return
     guild_config = await get_guild_config(after.guild.id)
+    await _maybe_revoke_vip_benefits(before, after, guild_config)
     if not module_enabled(guild_config, "logs"):
         return
     excluded_role_ids = _excluded_role_ids(guild_config)
@@ -351,10 +385,8 @@ async def on_member_update(before: discord.Member, after: discord.Member):
     ]
     if not added and not removed:
         return
-
-    channel_logs = await ensure_log_channel(after.guild, LOGS_CARGOS, guild_config=guild_config)
-    if channel_logs is None:
-        return
+    vip_added, common_added = _split_vip_roles(added, guild_config)
+    vip_removed, common_removed = _split_vip_roles(removed, guild_config)
 
     moderator = None
     if can_view_audit_log(after.guild):
@@ -362,27 +394,56 @@ async def on_member_update(before: discord.Member, after: discord.Member):
         moderator = await find_role_moderator(after.guild, after.id, cache_ttl_seconds=audit_cache)
     moderator_text = _moderator_text(moderator)
 
-    if added:
+    channel_roles = None
+    if common_added or common_removed:
+        channel_roles = await ensure_log_channel(after.guild, LOGS_CARGOS, guild_config=guild_config)
+    channel_vip = None
+    if vip_added or vip_removed:
+        channel_vip = await ensure_log_channel(after.guild, LOGS_VIP, guild_config=guild_config)
+
+    if common_added and channel_roles:
         embed = _build_role_change_embed(
             "Cargo adicionado",
             discord.Color.green(),
             after,
-            added,
+            common_added,
             "Cargos adicionados:",
             moderator_text,
         )
-        await channel_logs.send(embed=embed)
+        await channel_roles.send(embed=embed)
 
-    if removed:
+    if common_removed and channel_roles:
         embed = _build_role_change_embed(
             "Cargo removido",
             discord.Color.red(),
             after,
-            removed,
+            common_removed,
             "Cargos removidos:",
             moderator_text,
         )
-        await channel_logs.send(embed=embed)
+        await channel_roles.send(embed=embed)
+
+    if vip_added and channel_vip:
+        embed = _build_role_change_embed(
+            "VIP adicionado",
+            discord.Color.green(),
+            after,
+            vip_added,
+            "Cargos VIP adicionados:",
+            moderator_text,
+        )
+        await channel_vip.send(embed=embed)
+
+    if vip_removed and channel_vip:
+        embed = _build_role_change_embed(
+            "VIP removido",
+            discord.Color.red(),
+            after,
+            vip_removed,
+            "Cargos VIP removidos:",
+            moderator_text,
+        )
+        await channel_vip.send(embed=embed)
 
     if before.premium_since is None and after.premium_since is not None:
         await _send_boost_log(

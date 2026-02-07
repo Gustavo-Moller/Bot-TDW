@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="pt-BR" class="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{% block title %}Painel NÉCTAR{% endblock %}</title>
+
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Tailwind CSS (CDN) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ["Inter", "sans-serif"],
+            },
+            colors: {
+              border: "hsl(var(--border))",
+              input: "hsl(var(--input))",
+              ring: "hsl(var(--ring))",
+              background: "hsl(var(--background))",
+              foreground: "hsl(var(--foreground))",
+              primary: {
+                DEFAULT: "hsl(var(--primary))",
+                foreground: "hsl(var(--primary-foreground))",
+              },
+              secondary: {
+                DEFAULT: "hsl(var(--secondary))",
+                foreground: "hsl(var(--secondary-foreground))",
+              },
+              destructive: {
+                DEFAULT: "hsl(var(--destructive))",
+                foreground: "hsl(var(--destructive-foreground))",
+              },
+              muted: {
+                DEFAULT: "hsl(var(--muted))",
+                foreground: "hsl(var(--muted-foreground))",
+              },
+              accent: {
+                DEFAULT: "hsl(var(--accent))",
+                foreground: "hsl(var(--accent-foreground))",
+              },
+              popover: {
+                DEFAULT: "hsl(var(--popover))",
+                foreground: "hsl(var(--popover-foreground))",
+              },
+              card: {
+                DEFAULT: "hsl(var(--card))",
+                foreground: "hsl(var(--card-foreground))",
+              },
+            },
+          },
+        },
+      };
+    </script>
+    <style type="text/tailwindcss">
+      @layer base {
+        :root {
+          --background: 222.2 84% 4.9%;
+          --foreground: 210 40% 98%;
+
+          --card: 222.2 84% 4.9%;
+          --card-foreground: 210 40% 98%;
+
+          --popover: 222.2 84% 4.9%;
+          --popover-foreground: 210 40% 98%;
+
+          --primary: 263.4 70% 50.4%; /* Violet 600 */
+          --primary-foreground: 210 40% 98%;
+
+          --secondary: 217.2 32.6% 17.5%;
+          --secondary-foreground: 210 40% 98%;
+
+          --muted: 217.2 32.6% 17.5%;
+          --muted-foreground: 215 20.2% 65.1%;
+
+          --accent: 217.2 32.6% 17.5%;
+          --accent-foreground: 210 40% 98%;
+
+          --destructive: 0 62.8% 30.6%;
+          --destructive-foreground: 210 40% 98%;
+
+          --border: 217.2 32.6% 17.5%;
+          --input: 217.2 32.6% 17.5%;
+          --ring: 263.4 70% 50.4%;
+        }
+
+        body {
+          @apply bg-background text-foreground antialiased;
+        }
+
+        /* Glassmorphism Utilities */
+        .glass {
+          @apply bg-slate-900/60 backdrop-blur-md border border-white/10;
+        }
+
+        .glass-hover {
+          @apply hover:bg-slate-800/60 transition-colors duration-200;
+        }
+
+        /* Scrollbar styling */
+        ::-webkit-scrollbar {
+          width: 8px;
+          height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+          @apply bg-slate-950;
+        }
+        ::-webkit-scrollbar-thumb {
+          @apply bg-slate-800 rounded-full hover:bg-slate-700;
+        }
+      }
+    </style>
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    {% block head %}{% endblock %}
+  </head>
+  <body
+    class="min-h-screen flex flex-col md:flex-row bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-slate-950 to-black"
+  >
+    <!-- Mobile Header -->
+    <header
+      class="md:hidden flex items-center justify-between p-4 border-b border-border bg-slate-950/80 backdrop-blur sticky top-0 z-50"
+    >
+      <div class="flex items-center gap-2 font-bold text-lg">
+        <div
+          class="w-8 h-8 rounded-lg bg-primary flex items-center justify-center text-primary-foreground"
+        >
+          <i data-lucide="bot"></i>
+        </div>
+        <span>Painel NÉCTAR</span>
+      </div>
+      <button
+        id="menu-toggle"
+        class="p-2 -mr-2 text-muted-foreground hover:text-foreground"
+      >
+        <i data-lucide="menu"></i>
+      </button>
+    </header>
+
+    <!-- Sidebar Overlay -->
+    <div
+      id="sidebar-overlay"
+      class="fixed inset-0 bg-black/80 backdrop-blur-sm z-40 hidden md:hidden transition-opacity opacity-0"
+    ></div>
+
+    <!-- Sidebar -->
+    <aside
+      id="sidebar"
+      class="fixed inset-y-0 left-0 z-50 w-72 bg-slate-950/95 md:bg-transparent border-r border-border transform -translate-x-full md:translate-x-0 transition-transform duration-300 ease-in-out md:relative flex flex-col"
+    >
+      <div
+        class="p-6 hidden md:flex items-center gap-3 font-bold text-xl tracking-tight"
+      >
+        <div
+          class="w-10 h-10 rounded-xl bg-primary flex items-center justify-center text-primary-foreground shadow-lg shadow-primary/20"
+        >
+          <i data-lucide="hexagon" class="fill-current"></i>
+        </div>
+        <div>
+          <span class="block text-white">NÉCTAR</span>
+          <span class="block text-xs font-medium text-muted-foreground"
+            >Painel de Controle</span
+          >
+        </div>
+      </div>
+
+      <nav class="flex-1 px-4 py-4 space-y-1">
+        <div
+          class="px-2 mb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider"
+        >
+          Menu
+        </div>
+
+        <a
+          href="/dashboard"
+          class="flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg {% if request.path == '/dashboard' or request.path == '/' %}bg-primary/10 text-primary{% else %}text-muted-foreground hover:bg-slate-900 hover:text-foreground{% endif %} transition-all group"
+        >
+          <i
+            data-lucide="layout-grid"
+            class="w-5 h-5 {% if request.path == '/dashboard' or request.path == '/' %}text-primary{% else %}text-muted-foreground group-hover:text-foreground{% endif %}"
+          ></i>
+          Servidores
+        </a>
+
+        <!-- Add more global links here if needed -->
+      </nav>
+
+      {% if request.session.get("auth") %}
+      <div class="p-4 border-t border-border bg-slate-950/50">
+        <div class="flex items-center gap-3">
+          <div
+            class="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center overflow-hidden border border-slate-700"
+          >
+            {% if user and user.avatar %}
+            <img
+              src="{{ user.avatar }}"
+              alt="User"
+              class="w-full h-full object-cover"
+            />
+            {% else %}
+            <i data-lucide="user" class="w-5 h-5 text-muted-foreground"></i>
+            {% endif %}
+          </div>
+          <div class="flex-1 min-w-0">
+            <p class="text-sm font-medium truncate text-white">
+              {{ user.username if user else 'Usuário' }}
+            </p>
+            <p class="text-xs text-muted-foreground truncate">Logado</p>
+          </div>
+          <a
+            href="/logout"
+            class="p-2 text-muted-foreground hover:text-red-400 hover:bg-red-400/10 rounded-md transition-colors"
+            title="Sair"
+          >
+            <i data-lucide="log-out" class="w-5 h-5"></i>
+          </a>
+        </div>
+      </div>
+      {% endif %}
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <div class="flex-1 overflow-y-auto p-4 md:p-8 custom-scrollbar">
+        <div
+          class="max-w-6xl mx-auto w-full animate-in fade-in slide-in-from-bottom-4 duration-500"
+        >
+          {% block content %}{% endblock %}
+        </div>
+      </div>
+    </main>
+
+    <script>
+      // Initialize Lucide Icons
+      lucide.createIcons();
+
+      // Mobile Menu Logic
+      const menuToggle = document.getElementById("menu-toggle");
+      const sidebar = document.getElementById("sidebar");
+      const overlay = document.getElementById("sidebar-overlay");
+      let isMenuOpen = false;
+
+      function toggleMenu() {
+        isMenuOpen = !isMenuOpen;
+        if (isMenuOpen) {
+          sidebar.classList.remove("-translate-x-full");
+          overlay.classList.remove("hidden");
+          // small delay to allow display:block to apply before opacity transition
+          setTimeout(() => overlay.classList.remove("opacity-0"), 10);
+        } else {
+          sidebar.classList.add("-translate-x-full");
+          overlay.classList.add("opacity-0");
+          setTimeout(() => overlay.classList.add("hidden"), 300);
+        }
+      }
+
+      if (menuToggle) {
+        menuToggle.addEventListener("click", toggleMenu);
+        overlay.addEventListener("click", toggleMenu);
+      }
+    </script>
+    {% block scripts %}{% endblock %}
+  </body>
+</html>

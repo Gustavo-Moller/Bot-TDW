@@ -13,7 +13,7 @@ from typing import Optional
 import discord
 from discord.ext import commands
 
-from app import db
+from db import repositories
 from app.bot_instance import bot
 from app.commands.call_time import _build_call_embed
 from app.commands.profile import _build_profile_embed, _get_banner_url
@@ -107,7 +107,7 @@ async def tempo_call_prefix(ctx: commands.Context) -> None:
     guild_config = await _ensure_prefix_ready(ctx, "utilities")
     if guild_config is None:
         return
-    total_seconds = await db.get_voice_time_total(ctx.guild.id, ctx.author.id)
+    total_seconds = await repositories.get_voice_time_total(ctx.guild.id, ctx.author.id)
     total_text = format_duration(total_seconds)
     min_seconds = int(getattr(guild_config, "voice_call_min_seconds", 0) or 0)
     min_minutes = max(0, int(min_seconds // 60))
@@ -129,7 +129,7 @@ async def top_call_prefix(ctx: commands.Context) -> None:
     guild_config = await _ensure_prefix_ready(ctx, "utilities")
     if guild_config is None:
         return
-    rows = await db.get_top_voice_time(ctx.guild.id, limit=5)
+    rows = await repositories.get_top_voice_time(ctx.guild.id, limit=5)
     if not rows:
         await _send_transient(ctx, "Ainda nao ha dados de tempo em call.")
         return
@@ -159,7 +159,7 @@ async def reset_call_prefix(ctx: commands.Context, usuario: Optional[discord.Mem
         await _send_transient(ctx, "Sem permissao para resetar tempo em call.")
         return
     target = usuario or ctx.author
-    await db.reset_voice_time(ctx.guild.id, target.id)
+    await repositories.reset_voice_time(ctx.guild.id, target.id)
     await reset_voice_tracking(target)
     await _send_transient(ctx, f"Tempo em call de {target.mention} resetado.")
 
@@ -176,7 +176,7 @@ async def rank_prefix(ctx: commands.Context, usuario: Optional[discord.Member] =
     if guild_config is None:
         return
     member = usuario or ctx.author
-    total_xp = await db.get_xp_total(ctx.guild.id, member.id)
+    total_xp = await repositories.get_xp_total(ctx.guild.id, member.id)
     bonus_xp = await _voice_bonus_xp(member, guild_config)
     embed = _build_rank_embed(member, total_xp, bonus_xp)
     await _send_transient(ctx, embed=embed, delay_seconds=0)
@@ -192,7 +192,7 @@ async def top_xp_prefix(ctx: commands.Context) -> None:
     guild_config = await _ensure_prefix_ready(ctx, "utilities")
     if guild_config is None:
         return
-    rows = await db.get_top_xp(ctx.guild.id, limit=10)
+    rows = await repositories.get_top_xp(ctx.guild.id, limit=10)
     if not rows:
         await _send_transient(ctx, "Ainda nao ha XP registrado.")
         return
@@ -221,7 +221,7 @@ async def reset_xp_prefix(ctx: commands.Context, usuario: Optional[discord.Membe
         await _send_transient(ctx, "Sem permissao para resetar XP.")
         return
     target = usuario or ctx.author
-    await db.reset_xp(ctx.guild.id, target.id)
+    await repositories.reset_xp(ctx.guild.id, target.id)
     await _send_transient(ctx, f"XP de {target.mention} resetado.")
 
 
@@ -259,7 +259,7 @@ async def health_prefix(ctx: commands.Context, usar_db: bool = True) -> None:
     db_ms = None
     if usar_db and ctx.guild:
         db_start = time.perf_counter()
-        await db.get_counter_values(ctx.guild.id, ctx.author.id)
+        await repositories.get_counter_values(ctx.guild.id, ctx.author.id)
         db_ms = (time.perf_counter() - db_start) * 1000
     total_ms = (time.perf_counter() - start) * 1000
     latency_ms = bot.latency * 1000

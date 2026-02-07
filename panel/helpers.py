@@ -1,7 +1,9 @@
 import discord
+import logging
 
 from app.bot_instance import bot
 
+logger = logging.getLogger("panel.helpers")
 
 MODULE_OPTIONS = [
     {"id": "moderation", "label": "Moderacao"},
@@ -136,14 +138,20 @@ def parse_valid_role_ids(guild: discord.Guild, values) -> list[int]:
     for rid in values or []:
         raw = _strip_text(rid)
         if not _is_digit_text(raw):
+            logger.debug("parse_valid_role_ids invalid digit=%s", raw)
             continue
-        role = guild.get_role(int(raw))
+        role_id = int(raw)
+        role = guild.get_role(role_id)
         if role:
-            role_id = int(role.id)
             if role_id in seen:
                 continue
             seen.add(role_id)
             ids.append(role_id)
+        else:
+            logger.debug("parse_valid_role_ids role_not_in_cache role_id=%s", role_id)
+            if role_id not in seen:
+                seen.add(role_id)
+                ids.append(role_id)
     return ids
 
 
@@ -164,6 +172,33 @@ def parse_csv_ids(raw) -> list[int]:
         seen.add(parsed)
         ids.append(parsed)
     return ids
+
+
+def parse_domain_list(raw) -> list[str]:
+    text = _strip_text(raw)
+    if not text:
+        return []
+    items = text.replace(",", "\n").splitlines()
+    domains = []
+    seen = set()
+    for item in items:
+        domain = str(item or "").strip().lower()
+        if domain.startswith("http://"):
+            domain = domain[7:]
+        elif domain.startswith("https://"):
+            domain = domain[8:]
+        domain = domain.strip().strip("/")
+        if "/" in domain:
+            domain = domain.split("/", 1)[0].strip()
+        if domain.startswith("www."):
+            domain = domain[4:]
+        if not domain or "." not in domain:
+            continue
+        if domain in seen:
+            continue
+        seen.add(domain)
+        domains.append(domain)
+    return domains
 
 
 def parse_emoji_ids(values, allowed_ids: set[int]) -> list[int]:
@@ -272,7 +307,32 @@ def prioritize_selected_emojis(catalog: list[dict], selected_ids) -> list[dict]:
 
 
 def template_context(request, **extra):
-    context = {"request": request}
+    session = getattr(request, "session", {}) or {}
+    provider = str(session.get("oauth_provider") or "").strip().lower()
+    oauth_user = session.get("oauth_user") or {}
+    username = str(
+        oauth_user.get("username")
+        or oauth_user.get("name")
+        or oauth_user.get("global_name")
+        or "Usuário"
+    ).strip()
+    avatar = str(oauth_user.get("avatar") or "").strip()
+    user_id = str(oauth_user.get("id") or "").strip()
+    avatar_url = ""
+    if avatar:
+        if avatar.startswith("http://") or avatar.startswith("https://"):
+            avatar_url = avatar
+        elif provider == "discord" and user_id:
+            ext = "gif" if avatar.startswith("a_") else "png"
+            avatar_url = f"https://cdn.discordapp.com/avatars/{user_id}/{avatar}.{ext}?size=128"
+    context = {
+        "request": request,
+        "user": {
+            "id": user_id,
+            "username": username or "Usuário",
+            "avatar": avatar_url,
+        },
+    }
     context.update(extra)
     return context
 
