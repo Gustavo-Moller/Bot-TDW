@@ -10,7 +10,6 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.status import HTTP_303_SEE_OTHER
 
 import config
-from app.bot_instance import bot
 from app.events.messages import NotificationsRoleView
 from app.commands.support_tickets import SupportTicketView
 from app.commands.insta_verification import InstaVerificationView
@@ -52,14 +51,10 @@ from panel.helpers import (
     list_commands,
     parse_category_id,
     parse_channel_id,
-    parse_csv_ids,
     parse_domain_list,
     parse_digit_emoji_map,
     parse_enabled_modules,
-    parse_emoji_ids,
-    parse_limited_float,
     parse_limited_int,
-    parse_role_id,
     parse_selected_commands,
     parse_valid_role_ids,
     parse_time_hhmm,
@@ -67,17 +62,12 @@ from panel.helpers import (
 
 from .guild_helpers import (
     _parse_channel_field,
-    _parse_category_field,
-    _parse_role_field,
-    _parse_int_field,
-    _parse_float_field,
     _parse_channel_fields,
     _parse_category_fields,
     _parse_role_fields,
     _parse_int_fields,
     _parse_float_fields,
     _fix_mojibake,
-    _coerce_embed_text,
     _coerce_embed_image_url,
     _default_rules_text,
     _default_booster_text,
@@ -173,6 +163,581 @@ def _format_ts(ts: float | None) -> str:
         return datetime.fromtimestamp(float(ts), tz=timezone.utc).strftime("%d/%m/%Y %H:%M UTC")
     except (TypeError, ValueError, OSError):
         return "-"
+
+
+GUILD_CHANNEL_FIELD_NAMES = [
+    "log_channel_id",
+    "command_channel_id",
+    "welcome_channel_id",
+    "rules_channel_id",
+    "booster_channel_id",
+    "influencer_channel_id",
+    "notifications_channel_id",
+    "support_form_channel_id",
+    "support_ticket_channel_id",
+    "support_ticket_log_channel_id",
+    "insta_verification_form_channel_id",
+    "insta_verification_ticket_channel_id",
+    "insta_verification_log_channel_id",
+    "insta_boys_channel_id",
+    "insta_girls_channel_id",
+    "member_topic_channel_id",
+]
+
+GUILD_ROLE_FIELD_NAMES = [
+    "castigo_role_id",
+    "muted_role_id",
+    "notifications_role_id",
+    "shawty_role_id",
+]
+
+GUILD_INT_FIELD_SPECS = [
+    ("welcome_delete_seconds", 0, 86400),
+    ("command_delete_seconds", 0, 86400),
+    ("default_timeout_minutes", 0, 10080),
+    ("invites_fetch_cooldown_seconds", 0, 3600),
+    ("audit_log_cache_seconds", 0, 3600),
+    ("channel_audit_cache_seconds", 0, 3600),
+    ("voice_audit_delay_seconds", 0, 60),
+    ("voice_audit_max_age_seconds", 0, 120),
+    ("voice_call_min_seconds", 0, 86400),
+    ("clear_purge_limit", 0, 10000),
+    ("clear_purge_batch_size", 1, 100),
+    ("clear_purge_batch_delay_seconds", 0, 30),
+    ("call_time_delete_seconds", 0, 86400),
+    ("top_call_delete_seconds", 0, 86400),
+    ("member_topic_cooldown_seconds", 0, 3600),
+    ("anti_spam_message_limit", 2, 50),
+    ("anti_spam_window_seconds", 2, 120),
+    ("anti_spam_timeout_minutes", 0, 1440),
+    ("anti_link_timeout_minutes", 0, 1440),
+    ("anti_role_delete_limit", 1, 50),
+    ("anti_role_delete_window_minutes", 1, 120),
+    ("anti_kick_limit", 1, 50),
+    ("anti_kick_window_minutes", 1, 120),
+    ("anti_ban_limit", 1, 50),
+    ("anti_ban_window_minutes", 1, 120),
+    ("anti_channel_delete_limit", 1, 50),
+    ("anti_channel_delete_window_minutes", 1, 120),
+    ("min_account_age_days", 0, 3650),
+    ("xp_message_points", 0, 1000),
+    ("xp_message_batch_size", 1, 1000),
+    ("xp_message_batch_points", 0, 1000),
+    ("xp_message_cooldown_seconds", 0, 3600),
+    ("xp_voice_points_per_hour", 0, 10000),
+]
+
+
+def _normalize_protection_action(raw_value: object, default: str = "remove_roles") -> str:
+    value = str(raw_value or "").strip().lower()
+    allowed = {"none", "remove_roles", "kick", "ban", "timeout"}
+    if value in allowed:
+        return value
+    return default
+
+
+def _preserve_or_current(config_obj, name: str, value):
+    if value is None:
+        return getattr(config_obj, name, None)
+    return value
+
+
+def _preserve_mapping(config_obj, data: dict[str, object]) -> dict[str, object]:
+    return {key: _preserve_or_current(config_obj, key, value) for key, value in data.items()}
+
+
+def _parse_vip_settings(
+    *,
+    guild: discord.Guild,
+    form,
+    vip_role_ids: list[int],
+    errors: list[str],
+) -> dict[str, dict[str, object]]:
+    vip_settings: dict[str, dict[str, object]] = {}
+    for role_id in vip_role_ids:
+        role_key = str(role_id)
+        call_category_id, err = parse_category_id(
+            guild,
+            form.get(f"vip_call_category_{role_id}"),
+            f"vip_call_category_{role_id}",
+        )
+        if err:
+            errors.append(err)
+            call_category_id = 0
+        raw_limit = form.get(f"vip_shawty_limit_{role_id}")
+        if raw_limit in {None, ""}:
+            shawty_limit = 0
+        else:
+            shawty_limit, err = parse_limited_int(raw_limit, 0, 50)
+            if err:
+                errors.append(f"vip_shawty_limit_{role_id}: {err}")
+                shawty_limit = 0
+        allow_shawty = bool(form.get(f"vip_allow_shawty_{role_id}"))
+        vip_settings[role_key] = {
+            "call_category_id": int(call_category_id or 0),
+            "shawty_limit": int(shawty_limit or 0),
+            "allow_shawty": bool(allow_shawty),
+        }
+    return vip_settings
+
+
+def _parse_boolean_fields(form, field_names: list[str]) -> dict[str, bool]:
+    return {name: bool(form.get(name)) for name in field_names}
+
+
+def _parse_command_role_ids(guild: discord.Guild, form, commands: list[dict]) -> dict[str, list[int]]:
+    command_role_ids: dict[str, list[int]] = {}
+    for cmd in commands:
+        key = f"command_roles_{cmd['name']}"
+        selected = parse_valid_role_ids(guild, form.getlist(key))
+        if selected:
+            command_role_ids[cmd["name"]] = selected
+    return command_role_ids
+
+
+def _parse_support_types(raw_value: object) -> list[str]:
+    return [
+        item.strip()
+        for item in str(raw_value or "").replace(",", "\n").splitlines()
+        if item.strip()
+    ]
+
+
+def _parse_role_and_module_selections(guild: discord.Guild, form) -> dict[str, object]:
+    return {
+        "admin_user_ids": [],
+        "admin_role_ids": parse_valid_role_ids(guild, form.getlist("admin_role_ids")),
+        "support_staff_role_ids": parse_valid_role_ids(
+            guild, form.getlist("support_staff_role_ids")
+        ),
+        "insta_verification_staff_role_ids": parse_valid_role_ids(
+            guild, form.getlist("insta_verification_staff_role_ids")
+        ),
+        "vip_role_ids": parse_valid_role_ids(guild, form.getlist("vip_role_ids")),
+        "enabled_modules": parse_enabled_modules(form.getlist("enabled_modules"), ALLOWED_MODULES),
+    }
+
+
+def _parse_policy_fields(form, errors: list[str]) -> dict[str, object]:
+    anti_link_allowed_domains = parse_domain_list(form.get("anti_link_allowed_domains"))
+    anti_role_delete_action = _normalize_protection_action(form.get("anti_role_delete_action"))
+    anti_kick_action = _normalize_protection_action(form.get("anti_kick_action"))
+    anti_ban_action = _normalize_protection_action(form.get("anti_ban_action"))
+    anti_channel_delete_action = _normalize_protection_action(form.get("anti_channel_delete_action"))
+    voice_chat_cleanup_time, err = parse_time_hhmm(
+        form.get("voice_chat_cleanup_time"),
+        config.DEFAULT_VOICE_CHAT_CLEANUP_TIME,
+    )
+    if err:
+        errors.append(f"voice_chat_cleanup_time: {err}")
+    return {
+        "anti_link_allowed_domains": anti_link_allowed_domains,
+        "anti_role_delete_action": anti_role_delete_action,
+        "anti_kick_action": anti_kick_action,
+        "anti_ban_action": anti_ban_action,
+        "anti_channel_delete_action": anti_channel_delete_action,
+        "voice_chat_cleanup_time": voice_chat_cleanup_time,
+    }
+
+
+def _parse_embed_form_fields(form) -> dict[str, str]:
+    return {
+        "rules_embed_text": _safe_text(form.get("rules_embed_text"), 4000, ""),
+        "rules_embed_image_url": _safe_text(form.get("rules_embed_image_url"), 500, ""),
+        "booster_embed_text": _safe_text(form.get("booster_embed_text"), 4000, ""),
+        "booster_embed_image_url": _safe_text(form.get("booster_embed_image_url"), 500, ""),
+        "influencer_embed_text": _safe_text(form.get("influencer_embed_text"), 4000, ""),
+        "influencer_embed_image_url": _safe_text(form.get("influencer_embed_image_url"), 500, ""),
+        "notifications_embed_text": _safe_text(form.get("notifications_embed_text"), 4000, ""),
+        "notifications_embed_image_url": _safe_text(form.get("notifications_embed_image_url"), 500, ""),
+        "support_embed_text": _safe_text(form.get("support_embed_text"), 4000, ""),
+        "support_embed_image_url": _safe_text(form.get("support_embed_image_url"), 500, ""),
+        "insta_verification_embed_text": _safe_text(form.get("insta_verification_embed_text"), 4000, ""),
+        "insta_verification_embed_image_url": _safe_text(form.get("insta_verification_embed_image_url"), 500, ""),
+    }
+
+
+def _build_basic_payload(
+    *,
+    prefix: str,
+    language: str,
+    welcome_message_text: str,
+    welcome_message_prefix: str,
+    member_topic_template: str,
+) -> dict[str, object]:
+    return {
+        "prefix": prefix,
+        "language": language,
+        "welcome_message_text": welcome_message_text,
+        "welcome_message_prefix": welcome_message_prefix,
+        "member_topic_template": member_topic_template,
+    }
+
+
+def _parse_and_preserve_core_fields(
+    *,
+    guild: discord.Guild,
+    form,
+    config_obj,
+    errors: list[str],
+) -> dict[str, object]:
+    channel_fields = _parse_channel_fields(guild, form, GUILD_CHANNEL_FIELD_NAMES, errors)
+    role_fields = _parse_role_fields(guild, form, GUILD_ROLE_FIELD_NAMES, errors)
+    category_fields = _parse_category_fields(guild, form, ["log_category_id"], errors)
+    anti_role_delete_log_channel_id = _parse_channel_field(
+        guild, form, "anti_role_delete_log_channel_id", errors
+    )
+    anti_kick_log_channel_id = _parse_channel_field(
+        guild, form, "anti_kick_log_channel_id", errors
+    )
+    anti_ban_log_channel_id = _parse_channel_field(
+        guild, form, "anti_ban_log_channel_id", errors
+    )
+    anti_channel_delete_log_channel_id = _parse_channel_field(
+        guild, form, "anti_channel_delete_log_channel_id", errors
+    )
+    int_fields = _parse_int_fields(form, GUILD_INT_FIELD_SPECS, errors)
+    float_fields = _parse_float_fields(form, [], errors)
+
+    return {
+        "channel_fields": _preserve_mapping(config_obj, channel_fields),
+        "role_fields": _preserve_mapping(config_obj, role_fields),
+        "category_fields": _preserve_mapping(config_obj, category_fields),
+        "int_fields": _preserve_mapping(config_obj, int_fields),
+        "float_fields": _preserve_mapping(config_obj, float_fields),
+        "anti_role_delete_log_channel_id": _preserve_or_current(
+            config_obj,
+            "anti_role_delete_log_channel_id",
+            anti_role_delete_log_channel_id,
+        ),
+        "anti_kick_log_channel_id": _preserve_or_current(
+            config_obj,
+            "anti_kick_log_channel_id",
+            anti_kick_log_channel_id,
+        ),
+        "anti_ban_log_channel_id": _preserve_or_current(
+            config_obj,
+            "anti_ban_log_channel_id",
+            anti_ban_log_channel_id,
+        ),
+        "anti_channel_delete_log_channel_id": _preserve_or_current(
+            config_obj,
+            "anti_channel_delete_log_channel_id",
+            anti_channel_delete_log_channel_id,
+        ),
+    }
+
+
+def _parse_member_topic_digit_emoji_ids(
+    *,
+    form,
+    guild_emoji_ids: set[int],
+    errors: list[str],
+) -> dict[str, str]:
+    member_topic_digit_emoji_ids: dict[str, str] = {}
+    has_digit_select_fields = False
+    for digit in range(10):
+        field_name = f"member_topic_digit_emoji_{digit}"
+        raw_value = form.get(field_name)
+        if raw_value is None:
+            continue
+        has_digit_select_fields = True
+        value = str(raw_value).strip()
+        if not value:
+            continue
+        if not value.isdigit():
+            errors.append(f"{field_name}: valor invalido")
+            continue
+        emoji_id = int(value)
+        if emoji_id not in guild_emoji_ids:
+            errors.append(f"{field_name}: emoji nao encontrado neste servidor")
+            continue
+        member_topic_digit_emoji_ids[str(digit)] = str(emoji_id)
+    if has_digit_select_fields:
+        return member_topic_digit_emoji_ids
+
+    parsed_map, err = parse_digit_emoji_map(form.get("member_topic_digit_emoji_ids"))
+    if err:
+        errors.append(f"member_topic_digit_emoji_ids: {err}")
+        return {}
+    return parsed_map
+
+
+def _log_guild_save_payload(
+    *,
+    request: Request,
+    guild: discord.Guild,
+    active_section: str,
+    prefix: str,
+    language: str,
+    role_fields: dict[str, object],
+    channel_fields: dict[str, object],
+    form,
+) -> None:
+    logger.info(
+        json.dumps(
+            {
+                "event": "guild.save.payload",
+                "request_id": str(getattr(request.state, "request_id", "") or ""),
+                "guild_id": int(guild.id),
+                "active_section": active_section,
+                "prefix": prefix,
+                "language": language,
+                "castigo_role_id": role_fields.get("castigo_role_id"),
+                "muted_role_id": role_fields.get("muted_role_id"),
+                "log_channel_id": channel_fields.get("log_channel_id"),
+                "command_channel_id": channel_fields.get("command_channel_id"),
+                "form_keys_count": len(list(form.keys())),
+            },
+            ensure_ascii=True,
+        )
+    )
+
+
+def _log_guild_save_updates(*, request: Request, guild: discord.Guild, updates: dict[str, object]) -> None:
+    logger.info(
+        json.dumps(
+            {
+                "event": "guild.save.updates",
+                "request_id": str(getattr(request.state, "request_id", "") or ""),
+                "guild_id": int(guild.id),
+                "updates_keys_count": len(updates.keys()),
+                "updates_has_prefix": "prefix" in updates,
+                "updates_has_language": "language" in updates,
+                "updates_has_castigo_role_id": "castigo_role_id" in updates,
+                "updates_has_log_channel_id": "log_channel_id" in updates,
+            },
+            ensure_ascii=True,
+        )
+    )
+
+
+def _log_guild_save_readback(*, request: Request, guild: discord.Guild, readback) -> None:
+    logger.info(
+        json.dumps(
+            {
+                "event": "guild.save.readback",
+                "request_id": str(getattr(request.state, "request_id", "") or ""),
+                "guild_id": int(guild.id),
+                "prefix": str(getattr(readback, "prefix", "") or ""),
+                "language": str(getattr(readback, "language", "") or ""),
+                "castigo_role_id": int(getattr(readback, "castigo_role_id", 0) or 0),
+                "muted_role_id": int(getattr(readback, "muted_role_id", 0) or 0),
+                "log_channel_id": int(getattr(readback, "log_channel_id", 0) or 0),
+                "command_channel_id": int(getattr(readback, "command_channel_id", 0) or 0),
+            },
+            ensure_ascii=True,
+        )
+    )
+
+
+def _build_security_payload(
+    *,
+    anti_role_delete_log_channel_id: int,
+    anti_kick_log_channel_id: int,
+    anti_ban_log_channel_id: int,
+    anti_channel_delete_log_channel_id: int,
+    anti_spam_enabled: bool,
+    anti_spam_delete_messages: bool,
+    anti_spam_log: bool,
+    anti_link_enabled: bool,
+    anti_link_delete_messages: bool,
+    anti_link_log: bool,
+    anti_link_allowed_domains: list[str],
+    anti_crash_enabled: bool,
+    anti_crash_log: bool,
+    anti_role_delete_enabled: bool,
+    anti_kick_enabled: bool,
+    anti_ban_enabled: bool,
+    anti_channel_delete_enabled: bool,
+    anti_role_delete_action: str,
+    anti_kick_action: str,
+    anti_ban_action: str,
+    anti_channel_delete_action: str,
+    min_account_age_enabled: bool,
+    voice_chat_cleanup_enabled: bool,
+    voice_chat_cleanup_time: str,
+    xp_enabled: bool,
+    slash_enabled_commands: list[str],
+    command_role_ids: dict[str, list[int]],
+) -> dict[str, object]:
+    return {
+        "anti_role_delete_log_channel_id": anti_role_delete_log_channel_id,
+        "anti_kick_log_channel_id": anti_kick_log_channel_id,
+        "anti_ban_log_channel_id": anti_ban_log_channel_id,
+        "anti_channel_delete_log_channel_id": anti_channel_delete_log_channel_id,
+        "anti_spam_enabled": anti_spam_enabled,
+        "anti_spam_delete_messages": anti_spam_delete_messages,
+        "anti_spam_log": anti_spam_log,
+        "anti_link_enabled": anti_link_enabled,
+        "anti_link_delete_messages": anti_link_delete_messages,
+        "anti_link_log": anti_link_log,
+        "anti_link_allowed_domains": anti_link_allowed_domains,
+        "anti_crash_enabled": anti_crash_enabled,
+        "anti_crash_log": anti_crash_log,
+        "anti_role_delete_enabled": anti_role_delete_enabled,
+        "anti_kick_enabled": anti_kick_enabled,
+        "anti_ban_enabled": anti_ban_enabled,
+        "anti_channel_delete_enabled": anti_channel_delete_enabled,
+        "anti_role_delete_action": anti_role_delete_action,
+        "anti_kick_action": anti_kick_action,
+        "anti_ban_action": anti_ban_action,
+        "anti_channel_delete_action": anti_channel_delete_action,
+        "min_account_age_enabled": min_account_age_enabled,
+        "voice_chat_cleanup_enabled": voice_chat_cleanup_enabled,
+        "voice_chat_cleanup_time": voice_chat_cleanup_time,
+        "xp_enabled": xp_enabled,
+        "slash_enabled_commands": slash_enabled_commands,
+        "command_role_ids": command_role_ids,
+    }
+
+
+def _build_guild_form_data(
+    *,
+    config_obj,
+    basic_payload: dict[str, object],
+    channel_fields: dict[str, object],
+    role_fields: dict[str, object],
+    category_fields: dict[str, object],
+    int_fields: dict[str, object],
+    float_fields: dict[str, object],
+    admin_user_ids: list[int],
+    admin_role_ids: list[int],
+    enabled_modules: list[str],
+    embed_fields: dict[str, str],
+    voice_audit_strict: bool,
+    voice_audit_allow_multi_disconnect: bool,
+    member_topic_use_emoji: bool,
+    member_topic_digit_emoji_ids: dict[str, str],
+    support_staff_role_ids: list[int],
+    insta_verification_staff_role_ids: list[int],
+    support_types: list[str],
+    vip_role_ids: list[int],
+    vip_settings: dict[str, dict[str, object]],
+    security_payload: dict[str, object],
+) -> dict[str, object]:
+    return {
+        **basic_payload,
+        **channel_fields,
+        **role_fields,
+        **category_fields,
+        **int_fields,
+        **float_fields,
+        "admin_user_ids": admin_user_ids,
+        "admin_role_ids": admin_role_ids,
+        "enabled_modules": enabled_modules,
+        **embed_fields,
+        "voice_audit_strict": voice_audit_strict,
+        "voice_audit_allow_multi_disconnect": voice_audit_allow_multi_disconnect,
+        "member_topic_use_emoji": member_topic_use_emoji,
+        "member_topic_digit_emoji_ids": member_topic_digit_emoji_ids,
+        "support_staff_role_ids": support_staff_role_ids,
+        "insta_verification_staff_role_ids": insta_verification_staff_role_ids,
+        "support_types": support_types,
+        "vip_role_ids": vip_role_ids,
+        "vip_settings": vip_settings,
+        "vip_call_limit": int(getattr(config_obj, "vip_call_limit", 1) or 1),
+        **security_payload,
+    }
+
+
+async def _run_post_save_actions(
+    *,
+    form,
+    guild: discord.Guild,
+    form_data: dict[str, object],
+    config_obj,
+) -> str | None:
+    if form.get("send_rules"):
+        rules_channel_id = int(form_data.get("rules_channel_id") or 0)
+        err = await _send_rules_embed(guild, rules_channel_id, config_obj)
+        if err:
+            return err
+
+    if form.get("send_booster"):
+        booster_channel_id = int(form_data.get("booster_channel_id") or 0)
+        err = await _send_booster_embed(guild, booster_channel_id, config_obj)
+        if err:
+            return err
+
+    if form.get("send_influencer"):
+        influencer_channel_id = int(form_data.get("influencer_channel_id") or 0)
+        err = await _send_influencer_embed(guild, influencer_channel_id, config_obj)
+        if err:
+            return err
+
+    if form.get("send_notifications"):
+        notifications_channel_id = int(form_data.get("notifications_channel_id") or 0)
+        err = await _send_notifications_embed(guild, notifications_channel_id, config_obj)
+        if err:
+            return err
+
+    if form.get("send_support_form"):
+        support_form_channel_id = int(form_data.get("support_form_channel_id") or 0)
+        err = await _send_support_form_message(guild, support_form_channel_id, config_obj)
+        if err:
+            return err
+
+    if form.get("send_insta_verification"):
+        verification_channel_id = int(form_data.get("insta_verification_form_channel_id") or 0)
+        err = await _send_insta_verification_message(guild, verification_channel_id, config_obj)
+        if err:
+            return err
+    return None
+
+
+def _infer_redirect_tab(active_section: str, form, updates: dict[str, object]) -> str:
+    final_tab = _section_slug(active_section)
+    if final_tab != "canais":
+        return final_tab
+    if str(form.get("active_section") or "").strip():
+        return final_tab
+    if "vip_role_ids" in updates or "vip_call_limit" in updates:
+        return "vip"
+    if "xp_enabled" in updates:
+        return "modulos"
+    if "anti_spam_enabled" in updates:
+        return "seguranca"
+    if "prefix" in updates:
+        return "basico"
+    return final_tab
+
+
+async def _render_guild_validation_errors(
+    *,
+    request: Request,
+    wants_json: bool,
+    errors: list[str],
+    guild: discord.Guild,
+    config_obj,
+    commands: list[dict],
+    form_data: dict[str, object],
+    active_section: str,
+):
+    if wants_json:
+        return JSONResponse({"ok": False, "errors": errors}, status_code=400)
+
+    channels, categories, roles, emoji_catalog, _ = _build_guild_context(
+        guild,
+        config_obj,
+        commands=commands,
+    )
+    vip_members_data = await _load_vip_members_panel_data(request, guild, config_obj)
+    return _render_guild_page(
+        request,
+        guild=guild,
+        config_obj=config_obj,
+        channels=channels,
+        categories=categories,
+        roles=roles,
+        emoji_catalog=emoji_catalog,
+        errors=errors,
+        form_data=form_data,
+        saved=False,
+        commands=commands,
+        active_section=active_section,
+        vip_members_data=vip_members_data,
+    )
 
 
 async def _load_vip_members_panel_data(request: Request, guild: discord.Guild, guild_config) -> dict:
@@ -827,14 +1392,19 @@ async def guild_vip_members_remove(request: Request, guild_id: int):
         return _render_guild_error(request, "Usuario invalido.")
     user_id = int(raw_user_id)
     cfg = await get_guild_config(guild.id)
-    _, err = await run_in_bot_loop_safe(
+    revoke_result, err = await run_in_bot_loop_safe(
         revoke_vip_benefits(guild, user_id, reason="removido via painel", guild_config=cfg)
     )
-    await deactivate_vip_member(guild.id, user_id, source="painel_remove")
     if err:
         if _wants_json_response(request):
             return JSONResponse({"ok": False, "error": err}, status_code=400)
         return _render_guild_error(request, err)
+    if isinstance(revoke_result, dict) and not bool(revoke_result.get("ok", True)):
+        errors = revoke_result.get("errors") or []
+        detail = str(errors[0]) if errors else "Falha ao remover VIP."
+        if _wants_json_response(request):
+            return JSONResponse({"ok": False, "error": detail}, status_code=400)
+        return _render_guild_error(request, detail)
     if _wants_json_response(request):
         return JSONResponse({"ok": True, "removed_user_id": user_id})
     return RedirectResponse(f"/guild/{guild.id}?saved=1&tab=vip", status_code=HTTP_303_SEE_OTHER)
@@ -1048,483 +1618,212 @@ async def guild_config_update(request: Request, guild_id: int):
     prefix = _safe_text(form.get("prefix"), 32, config.DEFAULT_PREFIX)
     language = _safe_text(form.get("language"), 16, config.DEFAULT_LANGUAGE)
 
-    channel_fields = _parse_channel_fields(
-        guild,
+    core_fields = _parse_and_preserve_core_fields(
+        guild=guild,
+        form=form,
+        config_obj=config_obj,
+        errors=errors,
+    )
+    channel_fields = core_fields["channel_fields"]
+    role_fields = core_fields["role_fields"]
+    category_fields = core_fields["category_fields"]
+    int_fields = core_fields["int_fields"]
+    float_fields = core_fields["float_fields"]
+    anti_role_delete_log_channel_id = core_fields["anti_role_delete_log_channel_id"]
+    anti_kick_log_channel_id = core_fields["anti_kick_log_channel_id"]
+    anti_ban_log_channel_id = core_fields["anti_ban_log_channel_id"]
+    anti_channel_delete_log_channel_id = core_fields["anti_channel_delete_log_channel_id"]
+
+    member_topic_digit_emoji_ids = _parse_member_topic_digit_emoji_ids(
+        form=form,
+        guild_emoji_ids=guild_emoji_ids,
+        errors=errors,
+    )
+
+    bool_flags = _parse_boolean_fields(
         form,
         [
-            "log_channel_id",
-            "command_channel_id",
-            "welcome_channel_id",
-            "rules_channel_id",
-            "booster_channel_id",
-            "influencer_channel_id",
-            "notifications_channel_id",
-            "support_form_channel_id",
-            "support_ticket_channel_id",
-            "support_ticket_log_channel_id",
-            "insta_verification_form_channel_id",
-            "insta_verification_ticket_channel_id",
-            "insta_verification_log_channel_id",
-            "insta_boys_channel_id",
-            "insta_girls_channel_id",
-            "member_topic_channel_id",
+            "anti_spam_enabled",
+            "anti_spam_delete_messages",
+            "anti_spam_log",
+            "anti_link_enabled",
+            "anti_link_delete_messages",
+            "anti_link_log",
+            "anti_crash_enabled",
+            "anti_crash_log",
+            "anti_role_delete_enabled",
+            "anti_kick_enabled",
+            "anti_ban_enabled",
+            "anti_channel_delete_enabled",
+            "min_account_age_enabled",
+            "voice_chat_cleanup_enabled",
+            "xp_enabled",
+            "voice_audit_strict",
+            "voice_audit_allow_multi_disconnect",
+            "member_topic_use_emoji",
         ],
-        errors,
     )
-    role_fields = _parse_role_fields(
-        guild,
-        form,
-        [
-            "castigo_role_id",
-            "muted_role_id",
-            "notifications_role_id",
-            "shawty_role_id",
-        ],
-        errors,
-    )
-    category_fields = _parse_category_fields(guild, form, ["log_category_id"], errors)
-    anti_role_delete_log_channel_id = _parse_channel_field(
-        guild, form, "anti_role_delete_log_channel_id", errors
-    )
-    anti_kick_log_channel_id = _parse_channel_field(
-        guild, form, "anti_kick_log_channel_id", errors
-    )
-    anti_ban_log_channel_id = _parse_channel_field(
-        guild, form, "anti_ban_log_channel_id", errors
-    )
-    anti_channel_delete_log_channel_id = _parse_channel_field(
-        guild, form, "anti_channel_delete_log_channel_id", errors
-    )
-    int_fields = _parse_int_fields(
-        form,
-        [
-            ("welcome_delete_seconds", 0, 86400),
-            ("command_delete_seconds", 0, 86400),
-            ("default_timeout_minutes", 0, 10080),
-            ("invites_fetch_cooldown_seconds", 0, 3600),
-            ("audit_log_cache_seconds", 0, 3600),
-            ("channel_audit_cache_seconds", 0, 3600),
-            ("voice_audit_delay_seconds", 0, 60),
-            ("voice_audit_max_age_seconds", 0, 120),
-            ("voice_call_min_seconds", 0, 86400),
-            ("clear_purge_limit", 0, 10000),
-            ("clear_purge_batch_size", 1, 100),
-            ("clear_purge_batch_delay_seconds", 0, 30),
-            ("call_time_delete_seconds", 0, 86400),
-            ("top_call_delete_seconds", 0, 86400),
-            ("member_topic_cooldown_seconds", 0, 3600),
-            ("anti_spam_message_limit", 2, 50),
-            ("anti_spam_window_seconds", 2, 120),
-            ("anti_spam_timeout_minutes", 0, 1440),
-            ("anti_link_timeout_minutes", 0, 1440),
-            ("anti_role_delete_limit", 1, 50),
-            ("anti_role_delete_window_minutes", 1, 120),
-            ("anti_kick_limit", 1, 50),
-            ("anti_kick_window_minutes", 1, 120),
-            ("anti_ban_limit", 1, 50),
-            ("anti_ban_window_minutes", 1, 120),
-            ("anti_channel_delete_limit", 1, 50),
-            ("anti_channel_delete_window_minutes", 1, 120),
-            ("min_account_age_days", 0, 3650),
-            ("xp_message_points", 0, 1000),
-            ("xp_message_batch_size", 1, 1000),
-            ("xp_message_batch_points", 0, 1000),
-            ("xp_message_cooldown_seconds", 0, 3600),
-            ("xp_voice_points_per_hour", 0, 10000),
-        ],
-        errors,
-    )
-    float_fields = _parse_float_fields(form, [], errors)
-
-    def _preserve_current(name: str, value):
-        if value is None:
-            return getattr(config_obj, name, None)
-        return value
-
-    channel_fields = {k: _preserve_current(k, v) for k, v in channel_fields.items()}
-    role_fields = {k: _preserve_current(k, v) for k, v in role_fields.items()}
-    category_fields = {k: _preserve_current(k, v) for k, v in category_fields.items()}
-    int_fields = {k: _preserve_current(k, v) for k, v in int_fields.items()}
-    float_fields = {k: _preserve_current(k, v) for k, v in float_fields.items()}
-    anti_role_delete_log_channel_id = _preserve_current(
-        "anti_role_delete_log_channel_id", anti_role_delete_log_channel_id
-    )
-    anti_kick_log_channel_id = _preserve_current(
-        "anti_kick_log_channel_id", anti_kick_log_channel_id
-    )
-    anti_ban_log_channel_id = _preserve_current(
-        "anti_ban_log_channel_id", anti_ban_log_channel_id
-    )
-    anti_channel_delete_log_channel_id = _preserve_current(
-        "anti_channel_delete_log_channel_id", anti_channel_delete_log_channel_id
-    )
-
-    member_topic_digit_emoji_ids = {}
-    has_digit_select_fields = False
-    for digit in range(10):
-        field_name = f"member_topic_digit_emoji_{digit}"
-        raw_value = form.get(field_name)
-        if raw_value is None:
-            continue
-        has_digit_select_fields = True
-        value = str(raw_value).strip()
-        if not value:
-            continue
-        if not value.isdigit():
-            errors.append(f"{field_name}: valor invalido")
-            continue
-        emoji_id = int(value)
-        if emoji_id not in guild_emoji_ids:
-            errors.append(f"{field_name}: emoji nao encontrado neste servidor")
-            continue
-        member_topic_digit_emoji_ids[str(digit)] = str(emoji_id)
-    if not has_digit_select_fields:
-        member_topic_digit_emoji_ids, err = parse_digit_emoji_map(
-            form.get("member_topic_digit_emoji_ids")
-        )
-        if err:
-            errors.append(f"member_topic_digit_emoji_ids: {err}")
-
-    anti_spam_enabled = bool(form.get("anti_spam_enabled"))
-    anti_spam_delete_messages = bool(form.get("anti_spam_delete_messages"))
-    anti_spam_log = bool(form.get("anti_spam_log"))
-    anti_link_enabled = bool(form.get("anti_link_enabled"))
-    anti_link_delete_messages = bool(form.get("anti_link_delete_messages"))
-    anti_link_log = bool(form.get("anti_link_log"))
-    anti_link_allowed_domains = parse_domain_list(form.get("anti_link_allowed_domains"))
-    anti_crash_enabled = bool(form.get("anti_crash_enabled"))
-    anti_crash_log = bool(form.get("anti_crash_log"))
-    anti_role_delete_enabled = bool(form.get("anti_role_delete_enabled"))
-    anti_kick_enabled = bool(form.get("anti_kick_enabled"))
-    anti_ban_enabled = bool(form.get("anti_ban_enabled"))
-    anti_channel_delete_enabled = bool(form.get("anti_channel_delete_enabled"))
-    anti_role_delete_action = str(form.get("anti_role_delete_action") or "").strip().lower()
-    if anti_role_delete_action not in {"none", "remove_roles", "kick", "ban", "timeout"}:
-        anti_role_delete_action = "remove_roles"
-    anti_kick_action = str(form.get("anti_kick_action") or "").strip().lower()
-    if anti_kick_action not in {"none", "remove_roles", "kick", "ban", "timeout"}:
-        anti_kick_action = "remove_roles"
-    anti_ban_action = str(form.get("anti_ban_action") or "").strip().lower()
-    if anti_ban_action not in {"none", "remove_roles", "kick", "ban", "timeout"}:
-        anti_ban_action = "remove_roles"
-    anti_channel_delete_action = str(form.get("anti_channel_delete_action") or "").strip().lower()
-    if anti_channel_delete_action not in {"none", "remove_roles", "kick", "ban", "timeout"}:
-        anti_channel_delete_action = "remove_roles"
-    min_account_age_enabled = bool(form.get("min_account_age_enabled"))
-    voice_chat_cleanup_enabled = bool(form.get("voice_chat_cleanup_enabled"))
-    voice_chat_cleanup_time, err = parse_time_hhmm(
-        form.get("voice_chat_cleanup_time"),
-        config.DEFAULT_VOICE_CHAT_CLEANUP_TIME,
-    )
-    if err:
-        errors.append(f"voice_chat_cleanup_time: {err}")
-    xp_enabled = bool(form.get("xp_enabled"))
-    command_role_ids = {}
-    for cmd in commands:
-        key = f"command_roles_{cmd['name']}"
-        selected = parse_valid_role_ids(guild, form.getlist(key))
-        if selected:
-            command_role_ids[cmd["name"]] = selected
+    anti_spam_enabled = bool_flags["anti_spam_enabled"]
+    anti_spam_delete_messages = bool_flags["anti_spam_delete_messages"]
+    anti_spam_log = bool_flags["anti_spam_log"]
+    anti_link_enabled = bool_flags["anti_link_enabled"]
+    anti_link_delete_messages = bool_flags["anti_link_delete_messages"]
+    anti_link_log = bool_flags["anti_link_log"]
+    anti_crash_enabled = bool_flags["anti_crash_enabled"]
+    anti_crash_log = bool_flags["anti_crash_log"]
+    anti_role_delete_enabled = bool_flags["anti_role_delete_enabled"]
+    anti_kick_enabled = bool_flags["anti_kick_enabled"]
+    anti_ban_enabled = bool_flags["anti_ban_enabled"]
+    anti_channel_delete_enabled = bool_flags["anti_channel_delete_enabled"]
+    policy_fields = _parse_policy_fields(form, errors)
+    anti_link_allowed_domains = policy_fields["anti_link_allowed_domains"]
+    anti_role_delete_action = policy_fields["anti_role_delete_action"]
+    anti_kick_action = policy_fields["anti_kick_action"]
+    anti_ban_action = policy_fields["anti_ban_action"]
+    anti_channel_delete_action = policy_fields["anti_channel_delete_action"]
+    min_account_age_enabled = bool_flags["min_account_age_enabled"]
+    voice_chat_cleanup_enabled = bool_flags["voice_chat_cleanup_enabled"]
+    voice_chat_cleanup_time = policy_fields["voice_chat_cleanup_time"]
+    xp_enabled = bool_flags["xp_enabled"]
+    command_role_ids = _parse_command_role_ids(guild, form, commands)
     slash_enabled_commands = parse_selected_commands(
         form.getlist("slash_enabled_commands"),
         commands,
     )
 
-    admin_user_ids = []
-    admin_role_ids = parse_valid_role_ids(guild, form.getlist("admin_role_ids"))
-    support_staff_role_ids = parse_valid_role_ids(
-        guild, form.getlist("support_staff_role_ids")
-    )
-    insta_verification_staff_role_ids = parse_valid_role_ids(
-        guild, form.getlist("insta_verification_staff_role_ids")
-    )
-    vip_role_ids = parse_valid_role_ids(guild, form.getlist("vip_role_ids"))
-    enabled_modules = parse_enabled_modules(form.getlist("enabled_modules"), ALLOWED_MODULES)
+    selections = _parse_role_and_module_selections(guild, form)
+    admin_user_ids = selections["admin_user_ids"]
+    admin_role_ids = selections["admin_role_ids"]
+    support_staff_role_ids = selections["support_staff_role_ids"]
+    insta_verification_staff_role_ids = selections["insta_verification_staff_role_ids"]
+    vip_role_ids = selections["vip_role_ids"]
+    enabled_modules = selections["enabled_modules"]
 
     welcome_message_text = _safe_text(form.get("welcome_message_text"), 800, "")
     welcome_message_prefix = _safe_text(form.get("welcome_message_prefix"), 64, "")
     member_topic_template = _safe_text(form.get("member_topic_template"), 200, "")
-    support_types = [
-        item.strip()
-        for item in str(form.get("support_types") or "").replace(",", "\n").splitlines()
-        if item.strip()
-    ]
-    rules_embed_text = _safe_text(form.get("rules_embed_text"), 4000, "")
-    rules_embed_image_url = _safe_text(form.get("rules_embed_image_url"), 500, "")
-    booster_embed_text = _safe_text(form.get("booster_embed_text"), 4000, "")
-    booster_embed_image_url = _safe_text(form.get("booster_embed_image_url"), 500, "")
-    influencer_embed_text = _safe_text(form.get("influencer_embed_text"), 4000, "")
-    influencer_embed_image_url = _safe_text(form.get("influencer_embed_image_url"), 500, "")
-    notifications_embed_text = _safe_text(form.get("notifications_embed_text"), 4000, "")
-    notifications_embed_image_url = _safe_text(
-        form.get("notifications_embed_image_url"),
-        500,
-        "",
-    )
-    support_embed_text = _safe_text(form.get("support_embed_text"), 4000, "")
-    support_embed_image_url = _safe_text(form.get("support_embed_image_url"), 500, "")
-    insta_verification_embed_text = _safe_text(
-        form.get("insta_verification_embed_text"),
-        4000,
-        "",
-    )
-    insta_verification_embed_image_url = _safe_text(
-        form.get("insta_verification_embed_image_url"),
-        500,
-        "",
-    )
-    voice_audit_strict = bool(form.get("voice_audit_strict"))
-    voice_audit_allow_multi_disconnect = bool(form.get("voice_audit_allow_multi_disconnect"))
-    member_topic_use_emoji = bool(form.get("member_topic_use_emoji"))
+    support_types = _parse_support_types(form.get("support_types"))
+    embed_fields = _parse_embed_form_fields(form)
+    voice_audit_strict = bool_flags["voice_audit_strict"]
+    voice_audit_allow_multi_disconnect = bool_flags["voice_audit_allow_multi_disconnect"]
+    member_topic_use_emoji = bool_flags["member_topic_use_emoji"]
 
-    vip_settings = {}
-    for role_id in vip_role_ids:
-        role_key = str(role_id)
-        call_category_id, err = parse_category_id(
-            guild,
-            form.get(f"vip_call_category_{role_id}"),
-            f"vip_call_category_{role_id}",
-        )
-        if err:
-            errors.append(err)
-            call_category_id = 0
-        raw_limit = form.get(f"vip_shawty_limit_{role_id}")
-        if raw_limit in {None, ""}:
-            shawty_limit = 0
-        else:
-            shawty_limit, err = parse_limited_int(raw_limit, 0, 50)
-            if err:
-                errors.append(f"vip_shawty_limit_{role_id}: {err}")
-                shawty_limit = 0
-        allow_shawty = bool(form.get(f"vip_allow_shawty_{role_id}"))
-        vip_settings[role_key] = {
-            "call_category_id": int(call_category_id or 0),
-            "shawty_limit": int(shawty_limit or 0),
-            "allow_shawty": bool(allow_shawty),
-        }
+    vip_settings = _parse_vip_settings(
+        guild=guild,
+        form=form,
+        vip_role_ids=vip_role_ids,
+        errors=errors,
+    )
 
-    form_data = {
-        "prefix": prefix,
-        "language": language,
-        **channel_fields,
-        **role_fields,
-        **category_fields,
-        **int_fields,
-        **float_fields,
-        "anti_role_delete_log_channel_id": anti_role_delete_log_channel_id,
-        "anti_kick_log_channel_id": anti_kick_log_channel_id,
-        "anti_ban_log_channel_id": anti_ban_log_channel_id,
-        "anti_channel_delete_log_channel_id": anti_channel_delete_log_channel_id,
-        "admin_user_ids": admin_user_ids,
-        "admin_role_ids": admin_role_ids,
-        "enabled_modules": enabled_modules,
-        "welcome_message_text": welcome_message_text,
-        "welcome_message_prefix": welcome_message_prefix,
-        "rules_embed_text": rules_embed_text,
-        "rules_embed_image_url": rules_embed_image_url,
-        "booster_embed_text": booster_embed_text,
-        "booster_embed_image_url": booster_embed_image_url,
-        "influencer_embed_text": influencer_embed_text,
-        "influencer_embed_image_url": influencer_embed_image_url,
-        "notifications_embed_text": notifications_embed_text,
-        "notifications_embed_image_url": notifications_embed_image_url,
-        "support_embed_text": support_embed_text,
-        "support_embed_image_url": support_embed_image_url,
-        "insta_verification_embed_text": insta_verification_embed_text,
-        "insta_verification_embed_image_url": insta_verification_embed_image_url,
-        "voice_audit_strict": voice_audit_strict,
-        "voice_audit_allow_multi_disconnect": voice_audit_allow_multi_disconnect,
-        "member_topic_template": member_topic_template,
-        "member_topic_use_emoji": member_topic_use_emoji,
-        "member_topic_digit_emoji_ids": member_topic_digit_emoji_ids,
-        "support_staff_role_ids": support_staff_role_ids,
-        "insta_verification_staff_role_ids": insta_verification_staff_role_ids,
-        "support_types": support_types,
-        "vip_role_ids": vip_role_ids,
-        "vip_settings": vip_settings,
-        "vip_call_limit": int(getattr(config_obj, "vip_call_limit", 1) or 1),
-        "anti_spam_enabled": anti_spam_enabled,
-        "anti_spam_delete_messages": anti_spam_delete_messages,
-        "anti_spam_log": anti_spam_log,
-        "anti_link_enabled": anti_link_enabled,
-        "anti_link_delete_messages": anti_link_delete_messages,
-        "anti_link_log": anti_link_log,
-        "anti_link_allowed_domains": anti_link_allowed_domains,
-        "anti_crash_enabled": anti_crash_enabled,
-        "anti_crash_log": anti_crash_log,
-        "anti_role_delete_enabled": anti_role_delete_enabled,
-        "anti_kick_enabled": anti_kick_enabled,
-        "anti_ban_enabled": anti_ban_enabled,
-        "anti_channel_delete_enabled": anti_channel_delete_enabled,
-        "anti_role_delete_action": anti_role_delete_action,
-        "anti_kick_action": anti_kick_action,
-        "anti_ban_action": anti_ban_action,
-        "anti_channel_delete_action": anti_channel_delete_action,
-        "min_account_age_enabled": min_account_age_enabled,
-        "voice_chat_cleanup_enabled": voice_chat_cleanup_enabled,
-        "voice_chat_cleanup_time": voice_chat_cleanup_time,
-        "xp_enabled": xp_enabled,
-        "slash_enabled_commands": slash_enabled_commands,
-        "command_role_ids": command_role_ids,
-    }
+    security_payload = _build_security_payload(
+        anti_role_delete_log_channel_id=anti_role_delete_log_channel_id,
+        anti_kick_log_channel_id=anti_kick_log_channel_id,
+        anti_ban_log_channel_id=anti_ban_log_channel_id,
+        anti_channel_delete_log_channel_id=anti_channel_delete_log_channel_id,
+        anti_spam_enabled=anti_spam_enabled,
+        anti_spam_delete_messages=anti_spam_delete_messages,
+        anti_spam_log=anti_spam_log,
+        anti_link_enabled=anti_link_enabled,
+        anti_link_delete_messages=anti_link_delete_messages,
+        anti_link_log=anti_link_log,
+        anti_link_allowed_domains=anti_link_allowed_domains,
+        anti_crash_enabled=anti_crash_enabled,
+        anti_crash_log=anti_crash_log,
+        anti_role_delete_enabled=anti_role_delete_enabled,
+        anti_kick_enabled=anti_kick_enabled,
+        anti_ban_enabled=anti_ban_enabled,
+        anti_channel_delete_enabled=anti_channel_delete_enabled,
+        anti_role_delete_action=anti_role_delete_action,
+        anti_kick_action=anti_kick_action,
+        anti_ban_action=anti_ban_action,
+        anti_channel_delete_action=anti_channel_delete_action,
+        min_account_age_enabled=min_account_age_enabled,
+        voice_chat_cleanup_enabled=voice_chat_cleanup_enabled,
+        voice_chat_cleanup_time=voice_chat_cleanup_time,
+        xp_enabled=xp_enabled,
+        slash_enabled_commands=slash_enabled_commands,
+        command_role_ids=command_role_ids,
+    )
 
-    logger.info(
-        json.dumps(
-            {
-                "event": "guild.save.payload",
-                "request_id": str(getattr(request.state, "request_id", "") or ""),
-                "guild_id": int(guild.id),
-                "active_section": active_section,
-                "prefix": prefix,
-                "language": language,
-                "castigo_role_id": role_fields.get("castigo_role_id"),
-                "muted_role_id": role_fields.get("muted_role_id"),
-                "log_channel_id": channel_fields.get("log_channel_id"),
-                "command_channel_id": channel_fields.get("command_channel_id"),
-                "form_keys_count": len(list(form.keys())),
-            },
-            ensure_ascii=True,
-        )
+    basic_payload = _build_basic_payload(
+        prefix=prefix,
+        language=language,
+        welcome_message_text=welcome_message_text,
+        welcome_message_prefix=welcome_message_prefix,
+        member_topic_template=member_topic_template,
+    )
+
+    form_data = _build_guild_form_data(
+        config_obj=config_obj,
+        basic_payload=basic_payload,
+        channel_fields=channel_fields,
+        role_fields=role_fields,
+        category_fields=category_fields,
+        int_fields=int_fields,
+        float_fields=float_fields,
+        admin_user_ids=admin_user_ids,
+        admin_role_ids=admin_role_ids,
+        enabled_modules=enabled_modules,
+        embed_fields=embed_fields,
+        voice_audit_strict=voice_audit_strict,
+        voice_audit_allow_multi_disconnect=voice_audit_allow_multi_disconnect,
+        member_topic_use_emoji=member_topic_use_emoji,
+        member_topic_digit_emoji_ids=member_topic_digit_emoji_ids,
+        support_staff_role_ids=support_staff_role_ids,
+        insta_verification_staff_role_ids=insta_verification_staff_role_ids,
+        support_types=support_types,
+        vip_role_ids=vip_role_ids,
+        vip_settings=vip_settings,
+        security_payload=security_payload,
+    )
+
+    _log_guild_save_payload(
+        request=request,
+        guild=guild,
+        active_section=active_section,
+        prefix=prefix,
+        language=language,
+        role_fields=role_fields,
+        channel_fields=channel_fields,
+        form=form,
     )
 
     # Validacao de erros antes de salvar
     if errors:
-        if wants_json:
-            return JSONResponse({"ok": False, "errors": errors}, status_code=400)
-    
-        # Reconstruir contexto para renderizar pagina com erro
-        (
-            channels,
-            categories,
-            roles,
-            emoji_catalog,
-            _,
-        ) = _build_guild_context(
-            guild,
-            config_obj,
-            commands=commands,
-        )
-        vip_members_data = await _load_vip_members_panel_data(request, guild, config_obj)
-        return _render_guild_page(
-            request,
+        return await _render_guild_validation_errors(
+            request=request,
+            wants_json=wants_json,
+            errors=errors,
             guild=guild,
             config_obj=config_obj,
-            channels=channels,
-            categories=categories,
-            roles=roles,
-            emoji_catalog=emoji_catalog,
-            errors=errors,
-            form_data=form_data,
-            saved=False,
             commands=commands,
+            form_data=form_data,
             active_section=active_section,
-            vip_members_data=vip_members_data,
         )
 
     updates = dict(form_data)
-    logger.info(
-        json.dumps(
-            {
-                "event": "guild.save.updates",
-                "request_id": str(getattr(request.state, "request_id", "") or ""),
-                "guild_id": int(guild.id),
-                "updates_keys_count": len(updates.keys()),
-                "updates_has_prefix": "prefix" in updates,
-                "updates_has_language": "language" in updates,
-                "updates_has_castigo_role_id": "castigo_role_id" in updates,
-                "updates_has_log_channel_id": "log_channel_id" in updates,
-            },
-            ensure_ascii=True,
-        )
-    )
+    _log_guild_save_updates(request=request, guild=guild, updates=updates)
 
     config_obj = await update_guild_config(guild.id, updates)
     form_data = updates
     readback = await get_guild_config(guild.id)
-    logger.info(
-        json.dumps(
-            {
-                "event": "guild.save.readback",
-                "request_id": str(getattr(request.state, "request_id", "") or ""),
-                "guild_id": int(guild.id),
-                "prefix": str(getattr(readback, "prefix", "") or ""),
-                "language": str(getattr(readback, "language", "") or ""),
-                "castigo_role_id": int(getattr(readback, "castigo_role_id", 0) or 0),
-                "muted_role_id": int(getattr(readback, "muted_role_id", 0) or 0),
-                "log_channel_id": int(getattr(readback, "log_channel_id", 0) or 0),
-                "command_channel_id": int(getattr(readback, "command_channel_id", 0) or 0),
-            },
-            ensure_ascii=True,
-        )
+    _log_guild_save_readback(request=request, guild=guild, readback=readback)
+
+    post_save_error = await _run_post_save_actions(
+        form=form,
+        guild=guild,
+        form_data=form_data,
+        config_obj=config_obj,
     )
-
-    if form.get("send_rules"):
-        rules_channel_id = int(form_data.get("rules_channel_id") or 0)
-        err = await _send_rules_embed(guild, rules_channel_id, config_obj)
-        if err:
-            if wants_json:
-                return JSONResponse({"ok": False, "error": err}, status_code=400)
-            return _render_guild_error(request, err)
-
-    if form.get("send_booster"):
-        booster_channel_id = int(form_data.get("booster_channel_id") or 0)
-        err = await _send_booster_embed(guild, booster_channel_id, config_obj)
-        if err:
-            if wants_json:
-                return JSONResponse({"ok": False, "error": err}, status_code=400)
-            return _render_guild_error(request, err)
-
-    if form.get("send_influencer"):
-        influencer_channel_id = int(form_data.get("influencer_channel_id") or 0)
-        err = await _send_influencer_embed(guild, influencer_channel_id, config_obj)
-        if err:
-            if wants_json:
-                return JSONResponse({"ok": False, "error": err}, status_code=400)
-            return _render_guild_error(request, err)
-
-    if form.get("send_notifications"):
-        notifications_channel_id = int(form_data.get("notifications_channel_id") or 0)
-        err = await _send_notifications_embed(guild, notifications_channel_id, config_obj)
-        if err:
-            if wants_json:
-                return JSONResponse({"ok": False, "error": err}, status_code=400)
-            return _render_guild_error(request, err)
-
-    if form.get("send_support_form"):
-        support_form_channel_id = int(form_data.get("support_form_channel_id") or 0)
-        err = await _send_support_form_message(guild, support_form_channel_id, config_obj)
-        if err:
-            if wants_json:
-                return JSONResponse({"ok": False, "error": err}, status_code=400)
-            return _render_guild_error(request, err)
-
-    if form.get("send_insta_verification"):
-        verification_channel_id = int(
-            form_data.get("insta_verification_form_channel_id") or 0
-        )
-        err = await _send_insta_verification_message(
-            guild, verification_channel_id, config_obj
-        )
-        if err:
-            if wants_json:
-                return JSONResponse({"ok": False, "error": err}, status_code=400)
-            return _render_guild_error(request, err)
+    if post_save_error:
+        if wants_json:
+            return JSONResponse({"ok": False, "error": post_save_error}, status_code=400)
+        return _render_guild_error(request, post_save_error)
 
     if wants_json:
         return JSONResponse({"ok": True, "saved": True})
     
-    # Robustez no redirecionamento
-    final_tab = _section_slug(active_section)
-    if final_tab == "canais" and (form.get("active_section") or "").strip() == "":
-        # Se nao veio nada no form e caiu no default "canais", tentar inferir
-        if "vip_role_ids" in updates or "vip_call_limit" in updates:
-            final_tab = "vip"
-        elif "xp_enabled" in updates:
-            final_tab = "modulos"
-        elif "anti_spam_enabled" in updates:
-            final_tab = "seguranca"
-        elif "prefix" in updates:
-            final_tab = "basico"
+    final_tab = _infer_redirect_tab(active_section, form, updates)
 
     return RedirectResponse(
         f"/guild/{guild.id}?saved=1&tab={final_tab}",

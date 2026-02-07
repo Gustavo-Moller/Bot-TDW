@@ -227,6 +227,52 @@ def test_vip_sync_is_idempotent(monkeypatch):
     ]
 
 
+def test_vip_remove_returns_ok_on_success(monkeypatch):
+    fake_guild = _FakeGuild(
+        id=7005,
+        roles=[],
+        member_map={},
+    )
+    monkeypatch.setattr(guild_route, "run_in_bot_loop_safe", lambda coro: _noop_with_result(coro, {"ok": True}))
+    monkeypatch.setattr(guild_route, "revoke_vip_benefits", lambda *_args, **_kwargs: _sleep0())
+
+    client = _build_client(monkeypatch, fake_guild)
+    response = client.post(
+        "/guild/7005/vip-members/remove",
+        data={"csrf_token": "csrf-test", "user_id": "42"},
+        headers={"x-requested-with": "fetch", "accept": "application/json"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["ok"] is True
+    assert payload["removed_user_id"] == 42
+
+
+def test_vip_remove_returns_error_when_revoke_fails(monkeypatch):
+    fake_guild = _FakeGuild(
+        id=7006,
+        roles=[],
+        member_map={},
+    )
+    monkeypatch.setattr(
+        guild_route,
+        "run_in_bot_loop_safe",
+        lambda coro: _noop_with_result(coro, {"ok": False, "errors": ["hierarquia de cargo"]}),
+    )
+    monkeypatch.setattr(guild_route, "revoke_vip_benefits", lambda *_args, **_kwargs: _sleep0())
+
+    client = _build_client(monkeypatch, fake_guild)
+    response = client.post(
+        "/guild/7006/vip-members/remove",
+        data={"csrf_token": "csrf-test", "user_id": "77"},
+        headers={"x-requested-with": "fetch", "accept": "application/json"},
+    )
+    assert response.status_code == 400
+    payload = response.json()
+    assert payload["ok"] is False
+    assert "hierarquia" in payload["error"]
+
+
 async def _fake_list_cfg():
     return SimpleNamespace(vip_role_ids=[1001, 3001, 3002, 4001])
 
@@ -241,6 +287,14 @@ async def _noop(coro):
     except Exception:
         pass
     return None, None
+
+
+async def _noop_with_result(coro, result):
+    try:
+        coro.close()
+    except Exception:
+        pass
+    return result, None
 
 
 async def _empty_custom_roles(*_args, **_kwargs):
