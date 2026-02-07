@@ -1,7 +1,7 @@
 import discord
 
 from app.bot_instance import bot
-from app.discord_helpers import LOGS_CANAIS, ensure_log_channel
+from app.discord_helpers import LOGS_CANAIS, LOGS_VIP, ensure_log_channel
 from app.events.channel_helpers import (
     channel_changes,
     channel_type_label,
@@ -21,8 +21,37 @@ def _build_channel_embed(title: str, color: discord.Color) -> discord.Embed:
     )
 
 
+def _vip_call_category_ids(guild_config) -> set[int]:
+    raw_settings = getattr(guild_config, "vip_settings", {}) or {}
+    if not isinstance(raw_settings, dict):
+        return set()
+    category_ids: set[int] = set()
+    for cfg in raw_settings.values():
+        if not isinstance(cfg, dict):
+            continue
+        try:
+            cid = int(cfg.get("call_category_id") or 0)
+        except (TypeError, ValueError):
+            cid = 0
+        if cid > 0:
+            category_ids.add(cid)
+    return category_ids
+
+
+def _is_vip_channel(channel: discord.abc.GuildChannel, guild_config) -> bool:
+    category_id = int(getattr(channel, "category_id", 0) or 0)
+    if category_id <= 0:
+        return False
+    return category_id in _vip_call_category_ids(guild_config)
+
+
 async def _get_channel_logs(guild: discord.Guild, guild_config):
     return await ensure_log_channel(guild, LOGS_CANAIS, guild_config=guild_config)
+
+
+async def _get_log_target(channel: discord.abc.GuildChannel, guild_config):
+    log_name = LOGS_VIP if _is_vip_channel(channel, guild_config) else LOGS_CANAIS
+    return await ensure_log_channel(channel.guild, log_name, guild_config=guild_config)
 
 
 def _get_channel_audit_cache_seconds(guild_config) -> int:
@@ -51,7 +80,7 @@ def _add_channel_info_fields(
 async def on_guild_channel_create(channel: discord.abc.GuildChannel):
     mark_channel_created(channel.id)
     guild_config = await get_guild_config(channel.guild.id)
-    channel_logs = await _get_channel_logs(channel.guild, guild_config)
+    channel_logs = await _get_log_target(channel, guild_config)
     if channel_logs is None:
         return
     audit_cache = _get_channel_audit_cache_seconds(guild_config)

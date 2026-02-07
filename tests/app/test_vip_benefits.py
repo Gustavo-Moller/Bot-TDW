@@ -146,9 +146,22 @@ def test_member_update_triggers_vip_revoke_on_vip_loss(monkeypatch):
 def test_split_vip_roles_routes_vip_roles_to_vip_log_group():
     vip_role = SimpleNamespace(id=101)
     normal_role = SimpleNamespace(id=202)
-    cfg = SimpleNamespace(vip_role_ids=[101])
+    vip_ids = {101}
 
-    vip_roles, common_roles = members_event._split_vip_roles([vip_role, normal_role], cfg)
+    vip_roles, common_roles = members_event._split_vip_roles([vip_role, normal_role], vip_ids)
 
     assert vip_roles == [vip_role]
     assert common_roles == [normal_role]
+
+
+def test_vip_role_id_set_includes_custom_vip_roles(monkeypatch):
+    cfg = SimpleNamespace(vip_role_ids=[101])
+    monkeypatch.setattr(
+        members_event.repositories,
+        "list_vip_custom_role_ids",
+        lambda *_: asyncio.sleep(0, result=[202, 303]),
+    )
+
+    role_ids = asyncio.run(members_event._vip_role_id_set(1, cfg))
+
+    assert role_ids == {101, 202, 303}

@@ -1,9 +1,15 @@
 {% extends "base.html" %} {% block title %}Configurar {{ guild.name }} - Painel
 NÉCTAR{% endblock %} {% block content %}
-<div class="flex flex-col lg:flex-row gap-6 min-h-[calc(100vh-8rem)] items-start">
+<style>
+  .tab-pane {
+    margin-top: 0;
+    padding-top: 0;
+  }
+</style>
+<div class="flex flex-col lg:flex-row gap-6 items-start">
   <!-- Sidebar Navigation -->
-  <aside class="w-full lg:w-64 shrink-0">
-    <div class="glass rounded-xl overflow-hidden sticky top-2">
+  <aside class="w-full lg:w-64 shrink-0 lg:sticky lg:top-0 lg:self-start lg:max-h-[calc(100vh-2rem)]">
+    <div class="glass rounded-xl overflow-hidden lg:h-full lg:flex lg:flex-col">
       {% set guild_banner = guild_banner_url or guild_splash_url or guild_discovery_splash_url %}
       <div
         class="h-14 sm:h-16 lg:h-20 bg-gradient-to-r from-slate-800 to-slate-900 bg-cover bg-center"
@@ -12,8 +18,8 @@ NÉCTAR{% endblock %} {% block content %}
         {% endif %}
       ></div>
 
-      <div class="p-4 pt-0">
-        <div class="flex items-center gap-3 mb-4 px-1 -mt-4 sm:-mt-5 lg:-mt-6">
+      <div class="p-4 pt-0 lg:flex-1 lg:flex lg:flex-col lg:min-h-0">
+        <div class="flex items-center gap-3 mb-4 px-1 -mt-4">
           {% if guild_icon_url %}
           <img
             src="{{ guild_icon_url }}"
@@ -38,7 +44,7 @@ NÉCTAR{% endblock %} {% block content %}
         </div>
 
         <nav
-          class="space-y-1 custom-scrollbar overflow-y-auto max-h-[60vh] lg:max-h-[calc(100vh-20rem)] pr-2"
+          class="space-y-1 custom-scrollbar overflow-y-auto max-h-[60vh] lg:max-h-none lg:flex-1 lg:min-h-0 pr-2"
         >
         {% set nav_items = [ ('sec-basico', 'settings-2', 'Básico'),
         ('sec-canais', 'hash', 'Canais'), ('sec-boas', 'party-popper',
@@ -77,7 +83,7 @@ NÉCTAR{% endblock %} {% block content %}
   </aside>
 
   <!-- Main Content -->
-  <main class="flex-1 min-w-0 overflow-y-auto custom-scrollbar pb-20 pr-2">
+  <main class="flex-1 min-w-0 pb-20 pr-2">
     <form
       method="post"
       action="/guild/{{ guild.id }}"

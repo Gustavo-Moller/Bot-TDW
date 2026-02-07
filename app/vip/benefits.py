@@ -104,6 +104,7 @@ async def revoke_vip_benefits(
                 errors.append(f"falha_remover_shawty_{int(target_id)}: {exc}")
         await repositories.remove_shawty_target(guild.id, uid, int(target_id))
     await repositories.clear_shawty_targets(guild.id, uid)
+    await repositories.deactivate_vip_member(guild.id, uid, source=str(reason or "automatico"))
 
     await _log_vip_revoke(guild, uid, reason, actions, errors, cfg)
     return {

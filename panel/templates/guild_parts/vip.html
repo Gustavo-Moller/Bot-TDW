@@ -1,4 +1,4 @@
-<div id="sec-vip" class="tab-content hidden animate-in fade-in slide-in-from-bottom-2 duration-300">
+<div id="sec-vip" class="tab-content tab-pane hidden animate-in fade-in slide-in-from-bottom-2 duration-300">
     <div class="glass rounded-xl p-6 space-y-6">
         <div class="flex items-center gap-3 pb-4 border-b border-slate-800">
             <div class="p-2 bg-yellow-500/10 rounded-lg text-yellow-500"><i data-lucide="crown" class="w-6 h-6"></i></div>
@@ -117,5 +117,223 @@
                 </div>
              </div>
         </div>
+
+        <div class="subcard vip-members-card space-y-4 pt-6 border-t border-slate-800">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                <div>
+                    <h4 class="text-base font-semibold text-white">Membros VIP</h4>
+                    <p class="text-sm text-muted-foreground">Lista persistida no painel com status e origem.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <input
+                        id="vip-members-q"
+                        type="text"
+                        value="{{ vip_members_q or '' }}"
+                        placeholder="Buscar por ID/origem..."
+                        class="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white placeholder:text-slate-600"
+                    />
+                    <select
+                        id="vip-members-status"
+                        class="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white"
+                    >
+                        <option value="active" {% if (vip_members_status or 'active') == 'active' %}selected{% endif %}>Ativos</option>
+                        <option value="inactive" {% if (vip_members_status or 'active') == 'inactive' %}selected{% endif %}>Inativos</option>
+                        <option value="all" {% if (vip_members_status or 'active') == 'all' %}selected{% endif %}>Todos</option>
+                    </select>
+                    <button
+                        type="button"
+                        id="vip-members-search-btn"
+                        class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-medium text-white"
+                    >
+                        Buscar
+                    </button>
+                    <button
+                        type="submit"
+                        formaction="/guild/{{ guild.id }}/vip-members/sync"
+                        formmethod="post"
+                        class="px-3 py-2 rounded-lg bg-yellow-500/80 hover:bg-yellow-500 text-black text-sm font-semibold"
+                    >
+                        Sincronizar VIPs
+                    </button>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto rounded-lg border border-slate-800">
+                <table class="w-full text-sm text-left">
+                    <thead class="bg-slate-900/50 text-muted-foreground uppercase text-xs tracking-wider border-b border-slate-800">
+                        <tr>
+                            <th class="px-3 py-2">Usuário</th>
+                            <th class="px-3 py-2">Cargo VIP</th>
+                            <th class="px-3 py-2">Status</th>
+                            <th class="px-3 py-2">Origem</th>
+                            <th class="px-3 py-2">Atualizado</th>
+                            <th class="px-3 py-2">Expira</th>
+                            <th class="px-3 py-2">Ação</th>
+                        </tr>
+                    </thead>
+                    <tbody id="vip-members-tbody" class="divide-y divide-slate-800/50">
+                        {% if vip_members and (vip_members|length) > 0 %}
+                            {% for item in vip_members %}
+                            <tr class="hover:bg-slate-800/20 transition-colors">
+                                <td class="px-3 py-2 text-white">{{ item.user_label }}</td>
+                                <td class="px-3 py-2">{{ item.role_label }}</td>
+                                <td class="px-3 py-2">
+                                    {% if item.active %}
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs bg-green-500/10 text-green-400 border border-green-500/20">Ativo</span>
+                                    {% else %}
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs bg-slate-700 text-slate-300 border border-slate-600">Inativo</span>
+                                    {% endif %}
+                                </td>
+                                <td class="px-3 py-2 text-slate-300">{{ item.source }}</td>
+                                <td class="px-3 py-2 text-slate-300">{{ item.updated_at_text }}</td>
+                                <td class="px-3 py-2 text-slate-300">{{ item.expires_at_text }}</td>
+                                <td class="px-3 py-2">
+                                    {% if item.active %}
+                                    <button
+                                        type="submit"
+                                        formaction="/guild/{{ guild.id }}/vip-members/remove"
+                                        formmethod="post"
+                                        name="user_id"
+                                        value="{{ item.user_id }}"
+                                        class="px-2 py-1 rounded-md bg-red-600/80 hover:bg-red-600 text-white text-xs font-semibold"
+                                    >
+                                        Remover VIP
+                                    </button>
+                                    {% else %}
+                                    <span class="text-xs text-slate-500">-</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr>
+                                <td colspan="7" class="px-3 py-6 text-center text-slate-400">Nenhum registro VIP encontrado.</td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="flex items-center justify-between text-xs text-slate-400">
+                <span id="vip-members-total">Total: {{ vip_members_total or 0 }}</span>
+                <div class="flex items-center gap-2">
+                    {% set prev_page = (vip_members_page or 1) - 1 %}
+                    {% set next_page = (vip_members_page or 1) + 1 %}
+                    <a
+                        id="vip-members-prev"
+                        href="/guild/{{ guild.id }}?tab=vip&vip_page={{ prev_page if prev_page > 0 else 1 }}&vip_q={{ vip_members_q or '' }}&vip_status={{ vip_members_status or 'active' }}"
+                        class="px-2 py-1 rounded border border-slate-700 hover:bg-slate-800 {% if (vip_members_page or 1) <= 1 %}pointer-events-none opacity-40{% endif %}"
+                    >
+                        Anterior
+                    </a>
+                    <span id="vip-members-page">Página {{ vip_members_page or 1 }}/{{ vip_members_pages or 1 }}</span>
+                    <a
+                        id="vip-members-next"
+                        href="/guild/{{ guild.id }}?tab=vip&vip_page={{ next_page if next_page <= (vip_members_pages or 1) else (vip_members_pages or 1) }}&vip_q={{ vip_members_q or '' }}&vip_status={{ vip_members_status or 'active' }}"
+                        class="px-2 py-1 rounded border border-slate-700 hover:bg-slate-800 {% if (vip_members_page or 1) >= (vip_members_pages or 1) %}pointer-events-none opacity-40{% endif %}"
+                    >
+                        Próxima
+                    </a>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
+
+<script>
+    document.addEventListener("DOMContentLoaded", () => {
+        const btn = document.getElementById("vip-members-search-btn");
+        const qInput = document.getElementById("vip-members-q");
+        const statusSelect = document.getElementById("vip-members-status");
+        const tbody = document.getElementById("vip-members-tbody");
+        const total = document.getElementById("vip-members-total");
+        const page = document.getElementById("vip-members-page");
+        const prev = document.getElementById("vip-members-prev");
+        const next = document.getElementById("vip-members-next");
+        if (!btn || !qInput || !statusSelect || !tbody || !total || !page || !prev || !next) return;
+
+        let currentPage = {{ vip_members_page or 1 }};
+        let currentPages = {{ vip_members_pages or 1 }};
+
+        const escapeHtml = (value) => String(value ?? "")
+            .replaceAll("&", "&amp;")
+            .replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;")
+            .replaceAll('"', "&quot;")
+            .replaceAll("'", "&#39;");
+
+        const updatePager = (payload) => {
+            currentPage = payload.page || 1;
+            currentPages = payload.pages || 1;
+            total.textContent = `Total: ${payload.total || 0}`;
+            page.textContent = `Página ${currentPage}/${currentPages}`;
+
+            const disablePrev = currentPage <= 1;
+            const disableNext = currentPage >= currentPages;
+            prev.classList.toggle("pointer-events-none", disablePrev);
+            prev.classList.toggle("opacity-40", disablePrev);
+            next.classList.toggle("pointer-events-none", disableNext);
+            next.classList.toggle("opacity-40", disableNext);
+        };
+
+        const renderRows = (items) => {
+            if (!items || items.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="7" class="px-3 py-6 text-center text-slate-400">Nenhum registro VIP encontrado.</td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = items.map((item) => `
+                <tr class="hover:bg-slate-800/20 transition-colors">
+                    <td class="px-3 py-2 text-white">${escapeHtml(item.user_label)}</td>
+                    <td class="px-3 py-2">${escapeHtml(item.role_label)}</td>
+                    <td class="px-3 py-2">
+                        ${item.active
+                            ? '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs bg-green-500/10 text-green-400 border border-green-500/20">Ativo</span>'
+                            : '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs bg-slate-700 text-slate-300 border border-slate-600">Inativo</span>'}
+                    </td>
+                    <td class="px-3 py-2 text-slate-300">${escapeHtml(item.source)}</td>
+                    <td class="px-3 py-2 text-slate-300">${escapeHtml(item.updated_at_text)}</td>
+                    <td class="px-3 py-2 text-slate-300">${escapeHtml(item.expires_at_text)}</td>
+                    <td class="px-3 py-2">
+                        ${item.active
+                            ? `<button type="submit" formaction="/guild/{{ guild.id }}/vip-members/remove" formmethod="post" name="user_id" value="${escapeHtml(item.user_id)}" class="px-2 py-1 rounded-md bg-red-600/80 hover:bg-red-600 text-white text-xs font-semibold">Remover VIP</button>`
+                            : '<span class="text-xs text-slate-500">-</span>'}
+                    </td>
+                </tr>
+            `).join("");
+        };
+
+        const fetchRows = async (targetPage) => {
+            const q = encodeURIComponent(qInput.value || "");
+            const status = encodeURIComponent(statusSelect.value || "active");
+            const url = `/guild/{{ guild.id }}/vip-members?vip_q=${q}&vip_status=${status}&vip_page=${targetPage}`;
+            const response = await fetch(url, { headers: { "accept": "application/json" } });
+            if (!response.ok) return;
+            const payload = await response.json();
+            if (!payload.ok) return;
+            renderRows(payload.items || []);
+            updatePager(payload);
+        };
+
+        btn.addEventListener("click", async (event) => {
+            event.preventDefault();
+            await fetchRows(1);
+        });
+
+        prev.addEventListener("click", async (event) => {
+            event.preventDefault();
+            if (currentPage <= 1) return;
+            await fetchRows(currentPage - 1);
+        });
+
+        next.addEventListener("click", async (event) => {
+            event.preventDefault();
+            if (currentPage >= currentPages) return;
+            await fetchRows(currentPage + 1);
+        });
+    });
+</script>

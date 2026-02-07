@@ -54,8 +54,17 @@ def _member_has_vip_role(member: discord.Member, guild_config) -> bool:
     return any(role.id in vip_ids for role in member.roles)
 
 
-def _split_vip_roles(roles: list[discord.Role], guild_config) -> tuple[list[discord.Role], list[discord.Role]]:
+async def _vip_role_id_set(guild_id: int, guild_config) -> set[int]:
     vip_ids = {int(role_id) for role_id in (getattr(guild_config, "vip_role_ids", []) or []) if int(role_id)}
+    try:
+        custom_ids = await repositories.list_vip_custom_role_ids(guild_id)
+    except Exception:
+        custom_ids = []
+    vip_ids.update(int(role_id) for role_id in custom_ids if int(role_id))
+    return vip_ids
+
+
+def _split_vip_roles(roles: list[discord.Role], vip_ids: set[int]) -> tuple[list[discord.Role], list[discord.Role]]:
     vip_roles: list[discord.Role] = []
     common_roles: list[discord.Role] = []
     for role in roles:
@@ -64,6 +73,13 @@ def _split_vip_roles(roles: list[discord.Role], guild_config) -> tuple[list[disc
         else:
             common_roles.append(role)
     return vip_roles, common_roles
+
+
+def _current_member_vip_role_id(member: discord.Member, vip_ids: set[int]) -> int | None:
+    for role in sorted(member.roles, key=lambda r: r.position, reverse=True):
+        if role.id in vip_ids:
+            return int(role.id)
+    return None
 
 
 async def _maybe_revoke_vip_benefits(before: discord.Member, after: discord.Member, guild_config) -> None:
@@ -385,8 +401,24 @@ async def on_member_update(before: discord.Member, after: discord.Member):
     ]
     if not added and not removed:
         return
-    vip_added, common_added = _split_vip_roles(added, guild_config)
-    vip_removed, common_removed = _split_vip_roles(removed, guild_config)
+    vip_ids = await _vip_role_id_set(after.guild.id, guild_config)
+    vip_added, common_added = _split_vip_roles(added, vip_ids)
+    vip_removed, common_removed = _split_vip_roles(removed, vip_ids)
+    if vip_added or vip_removed:
+        current_vip_role_id = _current_member_vip_role_id(after, vip_ids)
+        if current_vip_role_id:
+            await repositories.upsert_vip_member(
+                after.guild.id,
+                after.id,
+                current_vip_role_id,
+                source="automatico",
+            )
+        else:
+            await repositories.deactivate_vip_member(
+                after.guild.id,
+                after.id,
+                source="automatico",
+            )
 
     moderator = None
     if can_view_audit_log(after.guild):
