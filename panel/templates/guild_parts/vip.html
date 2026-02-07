@@ -151,6 +151,7 @@
                         type="submit"
                         formaction="/guild/{{ guild.id }}/vip-members/sync"
                         formmethod="post"
+                        formnovalidate
                         class="px-3 py-2 rounded-lg bg-yellow-500/80 hover:bg-yellow-500 text-black text-sm font-semibold"
                     >
                         Sincronizar VIPs
@@ -193,6 +194,8 @@
                                         type="submit"
                                         formaction="/guild/{{ guild.id }}/vip-members/remove"
                                         formmethod="post"
+                                        formnovalidate
+                                        data-vip-remove="1"
                                         name="user_id"
                                         value="{{ item.user_id }}"
                                         class="px-2 py-1 rounded-md bg-red-600/80 hover:bg-red-600 text-white text-xs font-semibold"
@@ -300,7 +303,7 @@
                     <td class="px-3 py-2 text-slate-300">${escapeHtml(item.expires_at_text)}</td>
                     <td class="px-3 py-2">
                         ${item.active
-                            ? `<button type="submit" formaction="/guild/{{ guild.id }}/vip-members/remove" formmethod="post" name="user_id" value="${escapeHtml(item.user_id)}" class="px-2 py-1 rounded-md bg-red-600/80 hover:bg-red-600 text-white text-xs font-semibold">Remover VIP</button>`
+                            ? `<button type="submit" formaction="/guild/{{ guild.id }}/vip-members/remove" formmethod="post" formnovalidate data-vip-remove="1" name="user_id" value="${escapeHtml(item.user_id)}" class="px-2 py-1 rounded-md bg-red-600/80 hover:bg-red-600 text-white text-xs font-semibold">Remover VIP</button>`
                             : '<span class="text-xs text-slate-500">-</span>'}
                     </td>
                 </tr>
@@ -334,6 +337,35 @@
             event.preventDefault();
             if (currentPage >= currentPages) return;
             await fetchRows(currentPage + 1);
+        });
+
+        tbody.addEventListener("click", async (event) => {
+            const removeBtn = event.target.closest("button[data-vip-remove='1']");
+            if (!removeBtn) return;
+            event.preventDefault();
+            const userId = String(removeBtn.value || "").trim();
+            if (!userId) return;
+            removeBtn.disabled = true;
+            try {
+                const formData = new FormData();
+                const csrfInput = document.querySelector("input[name='csrf_token']");
+                formData.append("csrf_token", String(csrfInput?.value || ""));
+                formData.append("user_id", userId);
+                const response = await fetch(`/guild/{{ guild.id }}/vip-members/remove`, {
+                    method: "POST",
+                    headers: {
+                        "accept": "application/json",
+                        "x-requested-with": "fetch",
+                    },
+                    body: formData,
+                });
+                if (!response.ok) return;
+                const payload = await response.json();
+                if (!payload.ok) return;
+                await fetchRows(currentPage);
+            } finally {
+                removeBtn.disabled = false;
+            }
         });
     });
 </script>
