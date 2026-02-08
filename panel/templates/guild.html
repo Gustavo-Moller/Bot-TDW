@@ -5,10 +5,28 @@ NÉCTAR{% endblock %} {% block content %}
     margin-top: 0;
     padding-top: 0;
   }
+  .tab-pane > .glass {
+    margin-top: 0;
+  }
+  .vip-mini-card {
+    background: linear-gradient(180deg, rgba(15, 23, 42, 0.55), rgba(15, 23, 42, 0.2));
+    border: 1px solid rgba(51, 65, 85, 0.6);
+  }
+  .vip-table-row:nth-child(even) {
+    background-color: rgba(15, 23, 42, 0.22);
+  }
+  .vip-action-group button,
+  .vip-action-group select,
+  .vip-action-group input {
+    transition: all 140ms ease;
+  }
+  .vip-action-group button:hover {
+    transform: translateY(-1px);
+  }
 </style>
-<div class="flex flex-col lg:flex-row gap-6 items-start">
+<div class="flex flex-col lg:flex-row gap-4 items-start">
   <!-- Sidebar Navigation -->
-  <aside class="w-full lg:w-64 shrink-0 lg:sticky lg:top-0 lg:self-start lg:max-h-[calc(100vh-2rem)]">
+  <aside class="w-full lg:w-72 shrink-0 lg:sticky lg:top-0 lg:self-start lg:max-h-[calc(100vh-2rem)]">
     <div class="glass rounded-xl overflow-hidden lg:h-full lg:flex lg:flex-col">
       {% set guild_banner = guild_banner_url or guild_splash_url or guild_discovery_splash_url %}
       <div

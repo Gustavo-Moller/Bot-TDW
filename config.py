@@ -373,6 +373,7 @@ SHAWTY_ROLE_ID: int = _env_int("SHAWTY_ROLE_ID", 0)
 """ID do cargo VIP especial."""
 
 VIP_CALL_LIMIT: int = _env_int("VIP_CALL_LIMIT", 1)
+VIP_EXPIRATION_WATCH_INTERVAL_SECONDS: int = _env_int("VIP_EXPIRATION_WATCH_INTERVAL_SECONDS", 300)
 """Limite de calls simultâneas para VIP."""
 
 

@@ -13,7 +13,7 @@ import config
 from app.events.messages import NotificationsRoleView
 from app.commands.support_tickets import SupportTicketView
 from app.commands.insta_verification import InstaVerificationView
-from app.vip import revoke_vip_benefits
+from app.vip import revoke_vip_benefits, reconcile_vip_benefits
 
 from db.repositories import (
     get_custom_embed,
@@ -27,8 +27,14 @@ from db.repositories import (
     count_vip_members,
     upsert_vip_member,
     deactivate_vip_member,
+    delete_vip_member,
     list_active_vip_member_user_ids,
     list_vip_custom_roles,
+    get_vip_member,
+    extend_vip_member_expiration,
+    reduce_vip_member_expiration,
+    backfill_active_vip_expirations,
+    list_vip_custom_role_ids,
 )
 from panel.auth import require_login
 from panel.dependencies import (
@@ -163,6 +169,16 @@ def _format_ts(ts: float | None) -> str:
         return datetime.fromtimestamp(float(ts), tz=timezone.utc).strftime("%d/%m/%Y %H:%M UTC")
     except (TypeError, ValueError, OSError):
         return "-"
+
+
+def _parse_extend_days(raw: object) -> int | None:
+    text = str(raw or "").strip()
+    if not text or not text.isdigit():
+        return None
+    value = int(text)
+    if value < 1 or value > 3650:
+        return None
+    return value
 
 
 GUILD_CHANNEL_FIELD_NAMES = [
@@ -741,6 +757,18 @@ async def _render_guild_validation_errors(
 
 
 async def _load_vip_members_panel_data(request: Request, guild: discord.Guild, guild_config) -> dict:
+    filled = await backfill_active_vip_expirations(guild.id)
+    if filled:
+        logger.info(
+            json.dumps(
+                {
+                    "event": "vip.backfill_expiration",
+                    "guild_id": int(guild.id),
+                    "filled": int(filled),
+                },
+                ensure_ascii=True,
+            )
+        )
     q = str(request.query_params.get("vip_q") or "").strip()
     status = str(request.query_params.get("vip_status") or "active").strip().lower()
     if status not in {"active", "inactive", "all"}:
@@ -760,6 +788,7 @@ async def _load_vip_members_panel_data(request: Request, guild: discord.Guild, g
     vip_ids = {int(role_id) for role_id in (getattr(guild_config, "vip_role_ids", []) or []) if int(role_id)}
     custom_role_map = {int(owner_id): int(role_id) for owner_id, role_id in (await list_vip_custom_roles(guild.id))}
     items = []
+    cleaned_invalid = 0
     for row in rows:
         user_id = int(row["user_id"])
         member = guild.get_member(user_id)
@@ -770,17 +799,39 @@ async def _load_vip_members_panel_data(request: Request, guild: discord.Guild, g
         role_id = int(row["vip_role_id"])
         is_valid_role = (role_id in vip_ids) or (custom_role_map.get(user_id) == role_id)
         effective_active = bool(is_active and is_valid_role)
+        if not is_valid_role:
+            if is_active:
+                await deactivate_vip_member(guild.id, user_id, source="painel_cleanup")
+            else:
+                await delete_vip_member(guild.id, user_id)
+            cleaned_invalid += 1
+            continue
         items.append(
             {
                 **row,
                 "user_label": user_name or "Usuario indisponivel",
-                "role_label": (role_name or "Cargo indisponivel") if effective_active else "-",
+                "role_label": (role_name or "Cargo indisponivel") if effective_active else "Sem cargo VIP",
                 "active": effective_active,
                 "created_at_text": _format_ts(row.get("created_at")),
                 "updated_at_text": _format_ts(row.get("updated_at")),
                 "expires_at_text": _format_ts(row.get("expires_at")),
             }
         )
+    if cleaned_invalid:
+        logger.info(
+            json.dumps(
+                {
+                    "event": "vip.cleanup.invalid_rows",
+                    "guild_id": int(guild.id),
+                    "cleaned": int(cleaned_invalid),
+                },
+                ensure_ascii=True,
+            )
+        )
+        total = await count_vip_members(guild.id, q=q, status=status)
+        pages = max(1, (total + page_size - 1) // page_size)
+        if page > pages:
+            page = pages
     return {
         "items": items,
         "page": page,
@@ -815,12 +866,34 @@ def _best_member_vip_role_id(member: discord.Member, vip_ids: set[int], position
     return best_role_id
 
 
-async def _collect_current_vips(guild: discord.Guild, vip_ids: set[int]) -> tuple[dict[int, int], dict[str, int]]:
+def _merge_member_candidates(
+    current: dict[int, int],
+    members: list[discord.Member],
+    vip_ids: set[int],
+    positions: dict[int, int],
+) -> int:
+    hits = 0
+    for member in members:
+        best_role_id = _best_member_vip_role_id(member, vip_ids, positions)
+        if best_role_id is None:
+            continue
+        hits += 1
+        uid = int(member.id)
+        current[uid] = _pick_higher_role(current.get(uid), best_role_id, positions)
+    return hits
+
+
+async def _collect_current_vips(
+    guild: discord.Guild,
+    vip_ids: set[int],
+    fetched_members: list[discord.Member] | None = None,
+) -> tuple[dict[int, int], dict[str, int]]:
     positions = _role_positions(guild)
     current: dict[int, int] = {}
     role_hits = 0
     missing_roles = 0
     role_member_counts: dict[str, int] = {}
+    role_member_user_ids: set[int] = set()
 
     for role_id in vip_ids:
         role = guild.get_role(int(role_id))
@@ -831,26 +904,141 @@ async def _collect_current_vips(guild: discord.Guild, vip_ids: set[int]) -> tupl
         for member in role.members:
             role_hits += 1
             uid = int(member.id)
+            role_member_user_ids.add(uid)
             current[uid] = _pick_higher_role(current.get(uid), int(role.id), positions)
 
-    member_scan_hits = 0
-    for member in guild.members:
-        best_role_id = _best_member_vip_role_id(member, vip_ids, positions)
-        if best_role_id is None:
-            continue
-        member_scan_hits += 1
-        uid = int(member.id)
-        current[uid] = _pick_higher_role(current.get(uid), best_role_id, positions)
+    member_scan_hits = _merge_member_candidates(current, list(guild.members), vip_ids, positions)
+    fetched_scan_hits = _merge_member_candidates(current, list(fetched_members or []), vip_ids, positions)
+    missing_from_current_ids = sorted(role_member_user_ids.difference(set(current.keys())))
 
     metrics = {
         "vip_roles_total": len(vip_ids),
+        "vip_role_ids": sorted(int(role_id) for role_id in vip_ids),
         "missing_vip_roles": int(missing_roles),
         "role_member_hits": int(role_hits),
         "member_scan_hits": int(member_scan_hits),
+        "fetched_scan_hits": int(fetched_scan_hits),
         "unique_vips_found": len(current),
         "role_member_counts": role_member_counts,
+        "missing_from_current_total": len(missing_from_current_ids),
+        "missing_from_current_ids_sample": missing_from_current_ids[:20],
     }
     return current, metrics
+
+
+async def _fetch_all_members(guild: discord.Guild) -> tuple[list[discord.Member], str | None]:
+    if not hasattr(guild, "fetch_members"):
+        return [], None
+
+    async def _run():
+        result: list[discord.Member] = []
+        async for member in guild.fetch_members(limit=None):
+            result.append(member)
+        return result
+
+    fetched_members, fetch_err = await run_in_bot_loop_safe(_run())
+    if fetch_err:
+        return [], str(fetch_err)
+    return list(fetched_members or []), None
+
+
+async def _collect_current_vips_http(
+    guild: discord.Guild,
+    vip_ids: set[int],
+) -> tuple[dict[int, int], str | None, int]:
+    if not vip_ids:
+        return {}, None, 0
+    state = getattr(guild, "_state", None)
+    http_client = getattr(state, "http", None)
+    if http_client is None or not hasattr(http_client, "get_members"):
+        return {}, "http_members_unavailable", 0
+    positions = _role_positions(guild)
+
+    async def _run():
+        result: dict[int, int] = {}
+        after = 0
+        scanned = 0
+        while True:
+            batch = await http_client.get_members(int(guild.id), limit=1000, after=after)
+            if not batch:
+                break
+            for payload in batch:
+                user_obj = payload.get("user") or {}
+                user_id = int(user_obj.get("id") or 0)
+                if not user_id:
+                    continue
+                scanned += 1
+                best_role_id: int | None = None
+                for raw_role_id in payload.get("roles", []) or []:
+                    try:
+                        role_id = int(raw_role_id)
+                    except (TypeError, ValueError):
+                        continue
+                    if role_id in vip_ids:
+                        best_role_id = _pick_higher_role(best_role_id, role_id, positions)
+                if best_role_id is not None:
+                    result[user_id] = _pick_higher_role(result.get(user_id), best_role_id, positions)
+                after = max(after, user_id)
+            if len(batch) < 1000:
+                break
+        return result, scanned
+
+    data, err = await run_in_bot_loop_safe(_run())
+    if err:
+        return {}, str(err), 0
+    if not isinstance(data, tuple) or len(data) != 2:
+        return {}, "http_members_invalid_result", 0
+    current_map, scanned = data
+    return dict(current_map or {}), None, int(scanned or 0)
+
+
+def _can_deactivate_stale_vips(
+    *,
+    guild: discord.Guild,
+    fetch_err: str | None,
+    fetched_members: list[discord.Member],
+    http_err: str | None,
+) -> tuple[bool, str]:
+    if fetch_err:
+        if http_err:
+            return False, "fetch_members_failed"
+        return True, ""
+    if http_err:
+        return False, "http_members_failed"
+    if not fetched_members:
+        try:
+            expected = int(getattr(guild, "member_count", 0) or 0)
+            cached = int(len(getattr(guild, "members", []) or []))
+            if expected > 0 and cached > 0 and cached < expected:
+                return False, "partial_member_cache"
+        except Exception:
+            return False, "member_cache_check_failed"
+    return True, ""
+
+
+async def _ensure_vip_member_by_id(guild: discord.Guild, guild_config, user_id: int) -> tuple[bool, int | None, str]:
+    vip_ids = {int(role_id) for role_id in (getattr(guild_config, "vip_role_ids", []) or []) if int(role_id)}
+    try:
+        custom_ids = await list_vip_custom_role_ids(guild.id)
+    except Exception:
+        custom_ids = []
+    vip_ids.update(int(role_id) for role_id in custom_ids if int(role_id))
+    if not vip_ids:
+        return False, None, "Nenhum cargo VIP configurado."
+
+    member = guild.get_member(int(user_id))
+    if member is None and hasattr(guild, "fetch_member"):
+        member, fetch_err = await run_in_bot_loop_safe(guild.fetch_member(int(user_id)))
+        if fetch_err:
+            return False, None, str(fetch_err)
+    if member is None:
+        return False, None, "Membro não encontrado no servidor."
+
+    role_id = _best_member_vip_role_id(member, vip_ids, _role_positions(guild))
+    if role_id is None:
+        return False, None, "Membro não possui cargo VIP válido."
+    await upsert_vip_member(guild.id, int(user_id), int(role_id), source="painel_probe")
+    return True, int(role_id), ""
 
 
 # ============================================================================
@@ -1294,6 +1482,9 @@ async def guild_vip_members_sync(request: Request, guild_id: int):
 
     cfg = await get_guild_config(guild.id)
     vip_ids = {int(role_id) for role_id in (getattr(cfg, "vip_role_ids", []) or []) if int(role_id)}
+    fetched_members: list[discord.Member] = []
+    chunk_err: str | None = None
+    fetch_err: str | None = None
     if vip_ids and hasattr(guild, "chunk"):
         _, chunk_err = await run_in_bot_loop_safe(guild.chunk(cache=True))
         if chunk_err:
@@ -1307,14 +1498,8 @@ async def guild_vip_members_sync(request: Request, guild_id: int):
                     ensure_ascii=True,
                 )
             )
-    if vip_ids and hasattr(guild, "fetch_members"):
-        async def _fetch_all_members_count():
-            count = 0
-            async for _member in guild.fetch_members(limit=None):
-                count += 1
-            return count
-
-        fetched_count, fetch_err = await run_in_bot_loop_safe(_fetch_all_members_count())
+    if vip_ids:
+        fetched_members, fetch_err = await _fetch_all_members(guild)
         if fetch_err:
             logger.debug(
                 json.dumps(
@@ -1332,20 +1517,53 @@ async def guild_vip_members_sync(request: Request, guild_id: int):
                     {
                         "event": "vip.sync.fetch_members_ok",
                         "guild_id": int(guild.id),
-                        "fetched_members": int(fetched_count or 0),
+                        "fetched_members": int(len(fetched_members)),
                     },
                     ensure_ascii=True,
                 )
             )
-    current, metrics = await _collect_current_vips(guild, vip_ids)
+    current, metrics = await _collect_current_vips(guild, vip_ids, fetched_members=fetched_members)
+    http_current: dict[int, int] = {}
+    http_err: str | None = None
+    http_scanned = 0
+    if vip_ids:
+        http_current, http_err, http_scanned = await _collect_current_vips_http(guild, vip_ids)
+        positions = _role_positions(guild)
+        for user_id, role_id in http_current.items():
+            current[int(user_id)] = _pick_higher_role(current.get(int(user_id)), int(role_id), positions)
+        metrics["http_scan_hits"] = int(len(http_current))
+        metrics["http_members_scanned"] = int(http_scanned)
+        if http_err:
+            metrics["http_error"] = str(http_err)
 
     for user_id, role_id in current.items():
         await upsert_vip_member(guild.id, int(user_id), int(role_id), source="painel_sync")
 
     active_ids = set(await list_active_vip_member_user_ids(guild.id))
     stale_ids = active_ids.difference(set(current.keys()))
-    for stale_id in stale_ids:
-        await deactivate_vip_member(guild.id, int(stale_id), source="painel_sync")
+    can_deactivate, skip_reason = _can_deactivate_stale_vips(
+        guild=guild,
+        fetch_err=fetch_err,
+        fetched_members=fetched_members,
+        http_err=http_err,
+    )
+    deactivated_total = 0
+    if can_deactivate:
+        for stale_id in stale_ids:
+            await deactivate_vip_member(guild.id, int(stale_id), source="painel_sync")
+        deactivated_total = len(stale_ids)
+    elif stale_ids:
+        logger.warning(
+            json.dumps(
+                {
+                    "event": "vip.sync.skip_stale_deactivation",
+                    "guild_id": int(guild.id),
+                    "reason": str(skip_reason or "unknown"),
+                    "stale_candidates": int(len(stale_ids)),
+                },
+                ensure_ascii=True,
+            )
+        )
 
     logger.debug(
         json.dumps(
@@ -1353,9 +1571,19 @@ async def guild_vip_members_sync(request: Request, guild_id: int):
                 "event": "vip.sync.summary",
                 "guild_id": int(guild.id),
                 "vip_ids_count": len(vip_ids),
+                "vip_ids": sorted(int(role_id) for role_id in vip_ids),
+                "chunk_error": str(chunk_err) if chunk_err else "",
+                "fetch_error": str(fetch_err) if fetch_err else "",
+                "http_error": str(http_err) if http_err else "",
+                "fetched_members_total": int(len(fetched_members)),
+                "http_synced_total": int(len(http_current)),
+                "http_members_scanned": int(http_scanned),
                 "synced_total": len(current),
-                "deactivated_total": len(stale_ids),
-                "discarded_total": int(metrics.get("missing_vip_roles", 0)),
+                "deactivated_total": int(deactivated_total),
+                "stale_deactivation_skipped": bool(not can_deactivate and bool(stale_ids)),
+                "stale_skip_reason": str(skip_reason or ""),
+                "discarded_total": int(metrics.get("missing_vip_roles", 0))
+                + int(metrics.get("missing_from_current_total", 0)),
                 "metrics": metrics,
             },
             ensure_ascii=True,
@@ -1367,7 +1595,9 @@ async def guild_vip_members_sync(request: Request, guild_id: int):
             {
                 "ok": True,
                 "synced": len(current),
-                "deactivated": len(active_ids.difference(set(current.keys()))),
+                "deactivated": int(deactivated_total),
+                "fetch_error": str(fetch_err or ""),
+                "metrics": metrics,
             }
         )
     return RedirectResponse(f"/guild/{guild.id}?saved=1&tab=vip", status_code=HTTP_303_SEE_OTHER)
@@ -1407,6 +1637,214 @@ async def guild_vip_members_remove(request: Request, guild_id: int):
         return _render_guild_error(request, detail)
     if _wants_json_response(request):
         return JSONResponse({"ok": True, "removed_user_id": user_id})
+    return RedirectResponse(f"/guild/{guild.id}?saved=1&tab=vip", status_code=HTTP_303_SEE_OTHER)
+
+
+@router.post("/guild/{guild_id}/vip-members/ensure", response_class=JSONResponse)
+async def guild_vip_members_ensure(request: Request, guild_id: int):
+    redirect = require_login(request)
+    if redirect:
+        return JSONResponse({"ok": False, "error": "Nao autorizado."}, status_code=401)
+    guild, error_response = _get_guild_or_error(request, guild_id)
+    if error_response:
+        return JSONResponse({"ok": False, "error": "Servidor invalido."}, status_code=404)
+    form = await request.form()
+    csrf_token = request.session.get("csrf_token")
+    if not csrf_token or not secrets.compare_digest(str(form.get("csrf_token") or ""), csrf_token):
+        return JSONResponse({"ok": False, "error": "Sessao expirada. Recarregue a pagina."}, status_code=400)
+    raw_user_id = str(form.get("user_id") or "").strip()
+    if not raw_user_id.isdigit():
+        return JSONResponse({"ok": False, "error": "user_id invalido"}, status_code=400)
+    user_id = int(raw_user_id)
+    cfg = await get_guild_config(guild.id)
+    ensured, role_id, err = await _ensure_vip_member_by_id(guild, cfg, user_id)
+    if not ensured:
+        return JSONResponse({"ok": False, "error": err or "Falha ao validar VIP."}, status_code=400)
+    return JSONResponse({"ok": True, "user_id": user_id, "vip_role_id": int(role_id or 0)})
+
+
+@router.post("/guild/{guild_id}/vip-members/extend", response_class=HTMLResponse)
+async def guild_vip_members_extend(request: Request, guild_id: int):
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    guild, error_response = _get_guild_or_error(request, guild_id)
+    if error_response:
+        return error_response
+    form = await request.form()
+    csrf_token = request.session.get("csrf_token")
+    if not csrf_token or not secrets.compare_digest(str(form.get("csrf_token") or ""), csrf_token):
+        return _render_guild_error(request, "Sessao expirada. Recarregue a pagina.")
+
+    raw_user_id = str(form.get("user_id") or "").strip()
+    raw_days = form.get("days")
+    if not raw_user_id.isdigit():
+        if _wants_json_response(request):
+            return JSONResponse({"ok": False, "error": "user_id invalido"}, status_code=400)
+        return _render_guild_error(request, "Usuario invalido.")
+    days = _parse_extend_days(raw_days)
+    if days is None:
+        if _wants_json_response(request):
+            return JSONResponse({"ok": False, "error": "dias invalidos"}, status_code=400)
+        return _render_guild_error(request, "Quantidade de dias invalida.")
+
+    user_id = int(raw_user_id)
+    new_expiry = await extend_vip_member_expiration(guild.id, user_id, days)
+    if new_expiry is None:
+        if _wants_json_response(request):
+            return JSONResponse({"ok": False, "error": "VIP nao encontrado"}, status_code=404)
+        return _render_guild_error(request, "Registro VIP nao encontrado.")
+
+    logger.info(
+        json.dumps(
+            {
+                "event": "vip.extend",
+                "guild_id": int(guild.id),
+                "user_id": int(user_id),
+                "days": int(days),
+                "new_expires_at": float(new_expiry),
+            },
+            ensure_ascii=True,
+        )
+    )
+    if _wants_json_response(request):
+        return JSONResponse({"ok": True, "user_id": user_id, "expires_at": float(new_expiry)})
+    return RedirectResponse(f"/guild/{guild.id}?saved=1&tab=vip", status_code=HTTP_303_SEE_OTHER)
+
+
+@router.post("/guild/{guild_id}/vip-members/reduce", response_class=HTMLResponse)
+async def guild_vip_members_reduce(request: Request, guild_id: int):
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    guild, error_response = _get_guild_or_error(request, guild_id)
+    if error_response:
+        return error_response
+    form = await request.form()
+    csrf_token = request.session.get("csrf_token")
+    if not csrf_token or not secrets.compare_digest(str(form.get("csrf_token") or ""), csrf_token):
+        return _render_guild_error(request, "Sessao expirada. Recarregue a pagina.")
+
+    raw_user_id = str(form.get("user_id") or "").strip()
+    raw_days = form.get("days")
+    if not raw_user_id.isdigit():
+        if _wants_json_response(request):
+            return JSONResponse({"ok": False, "error": "user_id invalido"}, status_code=400)
+        return _render_guild_error(request, "Usuario invalido.")
+    days = _parse_extend_days(raw_days)
+    if days is None:
+        if _wants_json_response(request):
+            return JSONResponse({"ok": False, "error": "dias invalidos"}, status_code=400)
+        return _render_guild_error(request, "Quantidade de dias invalida.")
+
+    user_id = int(raw_user_id)
+    new_expiry = await reduce_vip_member_expiration(guild.id, user_id, days)
+    if new_expiry is None:
+        if _wants_json_response(request):
+            return JSONResponse({"ok": False, "error": "VIP nao encontrado"}, status_code=404)
+        return _render_guild_error(request, "Registro VIP nao encontrado.")
+
+    # Se reduziu e ja expirou, revoga imediatamente.
+    if float(new_expiry) <= float(time.time()):
+        cfg = await get_guild_config(guild.id)
+        await run_in_bot_loop_safe(
+            revoke_vip_benefits(guild, user_id, reason="expirado (reduzido via painel)", guild_config=cfg)
+        )
+
+    logger.info(
+        json.dumps(
+            {
+                "event": "vip.reduce",
+                "guild_id": int(guild.id),
+                "user_id": int(user_id),
+                "days": int(days),
+                "new_expires_at": float(new_expiry),
+            },
+            ensure_ascii=True,
+        )
+    )
+    if _wants_json_response(request):
+        return JSONResponse({"ok": True, "user_id": user_id, "expires_at": float(new_expiry)})
+    return RedirectResponse(f"/guild/{guild.id}?saved=1&tab=vip", status_code=HTTP_303_SEE_OTHER)
+
+
+@router.post("/guild/{guild_id}/vip-members/switch", response_class=HTMLResponse)
+async def guild_vip_members_switch(request: Request, guild_id: int):
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    guild, error_response = _get_guild_or_error(request, guild_id)
+    if error_response:
+        return error_response
+    form = await request.form()
+    csrf_token = request.session.get("csrf_token")
+    if not csrf_token or not secrets.compare_digest(str(form.get("csrf_token") or ""), csrf_token):
+        return _render_guild_error(request, "Sessao expirada. Recarregue a pagina.")
+
+    raw_user_id = str(form.get("user_id") or "").strip()
+    raw_role_id = str(form.get("new_role_id") or "").strip()
+    if not raw_user_id.isdigit() or not raw_role_id.isdigit():
+        if _wants_json_response(request):
+            return JSONResponse({"ok": False, "error": "dados invalidos"}, status_code=400)
+        return _render_guild_error(request, "Dados invalidos.")
+
+    user_id = int(raw_user_id)
+    new_role_id = int(raw_role_id)
+    cfg = await get_guild_config(guild.id)
+    vip_ids = {int(role_id) for role_id in (getattr(cfg, "vip_role_ids", []) or []) if int(role_id)}
+    if new_role_id not in vip_ids:
+        if _wants_json_response(request):
+            return JSONResponse({"ok": False, "error": "cargo VIP invalido"}, status_code=400)
+        return _render_guild_error(request, "Cargo VIP nao permitido.")
+
+    current = await get_vip_member(guild.id, user_id)
+    if not current:
+        if _wants_json_response(request):
+            return JSONResponse({"ok": False, "error": "VIP nao encontrado"}, status_code=404)
+        return _render_guild_error(request, "Registro VIP nao encontrado.")
+    old_role_id = int(current.get("vip_role_id") or 0)
+
+    reconcile_result, err = await run_in_bot_loop_safe(
+        reconcile_vip_benefits(
+            guild,
+            user_id,
+            old_role_id=old_role_id,
+            new_role_id=new_role_id,
+            guild_config=cfg,
+        )
+    )
+    if err:
+        if _wants_json_response(request):
+            return JSONResponse({"ok": False, "error": err}, status_code=400)
+        return _render_guild_error(request, err)
+    if isinstance(reconcile_result, dict) and not bool(reconcile_result.get("ok", True)):
+        errors = reconcile_result.get("errors") or []
+        detail = str(errors[0]) if errors else "Falha na troca de VIP."
+        if _wants_json_response(request):
+            return JSONResponse({"ok": False, "error": detail}, status_code=400)
+        return _render_guild_error(request, detail)
+
+    await upsert_vip_member(
+        guild.id,
+        user_id,
+        new_role_id,
+        source="painel_switch",
+    )
+    logger.info(
+        json.dumps(
+            {
+                "event": "vip.switch",
+                "guild_id": int(guild.id),
+                "user_id": int(user_id),
+                "old_role_id": int(old_role_id),
+                "new_role_id": int(new_role_id),
+            },
+            ensure_ascii=True,
+        )
+    )
+
+    if _wants_json_response(request):
+        return JSONResponse({"ok": True, "user_id": user_id, "new_role_id": new_role_id})
     return RedirectResponse(f"/guild/{guild.id}?saved=1&tab=vip", status_code=HTTP_303_SEE_OTHER)
 
 @router.post("/guild/{guild_id}/embed-upload", response_class=JSONResponse)

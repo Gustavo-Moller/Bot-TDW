@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime, timezone
 import discord
 
 import config
@@ -404,6 +405,7 @@ async def on_member_update(before: discord.Member, after: discord.Member):
     vip_ids = await _vip_role_id_set(after.guild.id, guild_config)
     vip_added, common_added = _split_vip_roles(added, vip_ids)
     vip_removed, common_removed = _split_vip_roles(removed, vip_ids)
+    vip_record = None
     if vip_added or vip_removed:
         current_vip_role_id = _current_member_vip_role_id(after, vip_ids)
         if current_vip_role_id:
@@ -413,6 +415,7 @@ async def on_member_update(before: discord.Member, after: discord.Member):
                 current_vip_role_id,
                 source="automatico",
             )
+            vip_record = await repositories.get_vip_member(after.guild.id, after.id)
         else:
             await repositories.deactivate_vip_member(
                 after.guild.id,
@@ -464,6 +467,15 @@ async def on_member_update(before: discord.Member, after: discord.Member):
             "Cargos VIP adicionados:",
             moderator_text,
         )
+        if vip_record and vip_record.get("expires_at"):
+            try:
+                expira_text = discord.utils.format_dt(
+                    datetime.fromtimestamp(float(vip_record["expires_at"]), tz=timezone.utc),
+                    style="f",
+                )
+            except (TypeError, ValueError, OSError):
+                expira_text = "-"
+            embed.add_field(name="Expira em", value=expira_text, inline=False)
         await channel_vip.send(embed=embed)
 
     if vip_removed and channel_vip:

@@ -180,26 +180,102 @@ async def clear_shawty_targets(guild_id: int, owner_id: int):
 # VIP Members Registry (Panel + Sync)
 # ============================================================================
 
+VIP_DEFAULT_DURATION_SECONDS = 30 * 24 * 60 * 60
+
+
+def _normalize_expiry(value: float | None) -> float | None:
+    if value is None:
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _serialize_vip_member_row(row):
+    if not row:
+        return None
+    return {
+        "guild_id": int(row[0]),
+        "user_id": int(row[1]),
+        "vip_role_id": int(row[2]),
+        "source": str(row[3] or ""),
+        "created_at": float(row[4] or 0.0),
+        "updated_at": float(row[5] or 0.0),
+        "expires_at": float(row[6]) if row[6] is not None else None,
+        "active": bool(int(row[7] or 0)),
+    }
+
+
+def _get_vip_member(guild_id: int, user_id: int):
+    row = database.fetchone(
+        """
+        SELECT guild_id, user_id, vip_role_id, source, created_at, updated_at, expires_at, active
+        FROM vip_members
+        WHERE guild_id = ? AND user_id = ?
+        """,
+        (int(guild_id), int(user_id)),
+    )
+    return _serialize_vip_member_row(row)
+
+
+async def get_vip_member(guild_id: int, user_id: int):
+    return await asyncio.to_thread(_get_vip_member, guild_id, user_id)
+
+
+def _default_vip_expiration(now: float | None = None) -> float:
+    base = float(now if now is not None else time.time())
+    return base + float(VIP_DEFAULT_DURATION_SECONDS)
+
+
 def _upsert_vip_member(
     guild_id: int,
     user_id: int,
     vip_role_id: int,
     source: str = "automatico",
     expires_at: float | None = None,
+    reset_expiration: bool = False,
 ):
     now = time.time()
+    normalized_expiry = _normalize_expiry(expires_at)
+    existing = _get_vip_member(guild_id, user_id)
+    if existing:
+        if normalized_expiry is not None:
+            final_expiry = normalized_expiry
+        elif reset_expiration:
+            final_expiry = _default_vip_expiration(now)
+        elif not bool(existing.get("active")):
+            final_expiry = _default_vip_expiration(now)
+        else:
+            final_expiry = _normalize_expiry(existing.get("expires_at")) or _default_vip_expiration(now)
+        database.execute(
+            """
+            UPDATE vip_members
+            SET vip_role_id = ?,
+                source = ?,
+                updated_at = ?,
+                expires_at = ?,
+                active = 1
+            WHERE guild_id = ? AND user_id = ?
+            """,
+            (
+                int(vip_role_id),
+                str(source or "automatico"),
+                float(now),
+                final_expiry,
+                int(guild_id),
+                int(user_id),
+            ),
+        )
+        return
+
+    final_expiry = normalized_expiry if normalized_expiry is not None else _default_vip_expiration(now)
     database.execute(
         """
         INSERT INTO vip_members (
             guild_id, user_id, vip_role_id, source, created_at, updated_at, expires_at, active
         )
         VALUES (?, ?, ?, ?, ?, ?, ?, 1)
-        ON CONFLICT(guild_id, user_id) DO UPDATE SET
-            vip_role_id = excluded.vip_role_id,
-            source = excluded.source,
-            updated_at = excluded.updated_at,
-            expires_at = excluded.expires_at,
-            active = 1
         """,
         (
             int(guild_id),
@@ -208,7 +284,7 @@ def _upsert_vip_member(
             str(source or "automatico"),
             float(now),
             float(now),
-            expires_at,
+            final_expiry,
         ),
     )
 
@@ -219,6 +295,7 @@ async def upsert_vip_member(
     vip_role_id: int,
     source: str = "automatico",
     expires_at: float | None = None,
+    reset_expiration: bool = False,
 ):
     await asyncio.to_thread(
         _upsert_vip_member,
@@ -227,7 +304,99 @@ async def upsert_vip_member(
         vip_role_id,
         source,
         expires_at,
+        reset_expiration,
     )
+
+
+def _extend_vip_member_expiration(guild_id: int, user_id: int, days: int):
+    existing = _get_vip_member(guild_id, user_id)
+    if not existing:
+        return None
+    safe_days = max(1, min(3650, int(days)))
+    now = time.time()
+    current_expiry = _normalize_expiry(existing.get("expires_at"))
+    base = current_expiry if current_expiry and current_expiry > now else now
+    new_expiry = float(base + (safe_days * 24 * 60 * 60))
+    database.execute(
+        """
+        UPDATE vip_members
+        SET expires_at = ?,
+            updated_at = ?
+        WHERE guild_id = ? AND user_id = ?
+        """,
+        (new_expiry, float(now), int(guild_id), int(user_id)),
+    )
+    return new_expiry
+
+
+async def extend_vip_member_expiration(guild_id: int, user_id: int, days: int):
+    return await asyncio.to_thread(_extend_vip_member_expiration, guild_id, user_id, days)
+
+
+def _reduce_vip_member_expiration(guild_id: int, user_id: int, days: int):
+    existing = _get_vip_member(guild_id, user_id)
+    if not existing:
+        return None
+    safe_days = max(1, min(3650, int(days)))
+    now = time.time()
+    current_expiry = _normalize_expiry(existing.get("expires_at"))
+    if not current_expiry:
+        current_expiry = now
+    new_expiry = float(current_expiry - (safe_days * 24 * 60 * 60))
+    database.execute(
+        """
+        UPDATE vip_members
+        SET expires_at = ?,
+            updated_at = ?
+        WHERE guild_id = ? AND user_id = ?
+        """,
+        (new_expiry, float(now), int(guild_id), int(user_id)),
+    )
+    return new_expiry
+
+
+async def reduce_vip_member_expiration(guild_id: int, user_id: int, days: int):
+    return await asyncio.to_thread(_reduce_vip_member_expiration, guild_id, user_id, days)
+
+
+def _list_expired_active_vip_members(now_ts: float):
+    rows = database.fetchall(
+        """
+        SELECT guild_id, user_id, vip_role_id, source, created_at, updated_at, expires_at, active
+        FROM vip_members
+        WHERE active = 1
+          AND expires_at IS NOT NULL
+          AND expires_at <= ?
+        ORDER BY expires_at ASC
+        """,
+        (float(now_ts),),
+    )
+    return [_serialize_vip_member_row(row) for row in rows]
+
+
+async def list_expired_active_vip_members(now_ts: float):
+    return await asyncio.to_thread(_list_expired_active_vip_members, now_ts)
+
+
+def _backfill_active_vip_expirations(guild_id: int, base_now: float | None = None) -> int:
+    now = float(base_now if base_now is not None else time.time())
+    expires_at = now + float(VIP_DEFAULT_DURATION_SECONDS)
+    cursor = database.execute(
+        """
+        UPDATE vip_members
+        SET expires_at = ?,
+            updated_at = ?
+        WHERE guild_id = ?
+          AND active = 1
+          AND expires_at IS NULL
+        """,
+        (expires_at, now, int(guild_id)),
+    )
+    return int(getattr(cursor, "rowcount", 0) or 0)
+
+
+async def backfill_active_vip_expirations(guild_id: int, base_now: float | None = None):
+    return await asyncio.to_thread(_backfill_active_vip_expirations, guild_id, base_now)
 
 
 def _deactivate_vip_member(guild_id: int, user_id: int, source: str = "automatico"):
@@ -251,6 +420,17 @@ def _deactivate_vip_member(guild_id: int, user_id: int, source: str = "automatic
 
 async def deactivate_vip_member(guild_id: int, user_id: int, source: str = "automatico"):
     await asyncio.to_thread(_deactivate_vip_member, guild_id, user_id, source)
+
+
+def _delete_vip_member(guild_id: int, user_id: int):
+    database.execute(
+        "DELETE FROM vip_members WHERE guild_id = ? AND user_id = ?",
+        (int(guild_id), int(user_id)),
+    )
+
+
+async def delete_vip_member(guild_id: int, user_id: int):
+    await asyncio.to_thread(_delete_vip_member, guild_id, user_id)
 
 
 def _list_active_vip_member_user_ids(guild_id: int):
@@ -317,21 +497,7 @@ def _list_vip_members(
         """,
         tuple(params),
     )
-    result = []
-    for row in rows:
-        result.append(
-            {
-                "guild_id": int(row[0]),
-                "user_id": int(row[1]),
-                "vip_role_id": int(row[2]),
-                "source": str(row[3] or ""),
-                "created_at": float(row[4] or 0.0),
-                "updated_at": float(row[5] or 0.0),
-                "expires_at": float(row[6]) if row[6] is not None else None,
-                "active": bool(int(row[7] or 0)),
-            }
-        )
-    return result
+    return [_serialize_vip_member_row(row) for row in rows]
 
 
 async def list_vip_members(

@@ -6,8 +6,9 @@ from app.vip import benefits as vip_benefits
 
 
 class _FakeRole:
-    def __init__(self, role_id: int):
+    def __init__(self, role_id: int, name: str | None = None):
         self.id = role_id
+        self.name = name or f"role-{role_id}"
         self.deleted = False
 
     async def delete(self, reason: str | None = None):
@@ -32,6 +33,13 @@ class _FakeMember:
     async def remove_roles(self, *roles, reason: str | None = None):
         remove_ids = {role.id for role in roles}
         self.roles = [role for role in self.roles if role.id not in remove_ids]
+
+    async def add_roles(self, *roles, reason: str | None = None):
+        known = {role.id for role in self.roles}
+        for role in roles:
+            if role.id not in known:
+                self.roles.append(role)
+                known.add(role.id)
 
 
 class _FakeGuild:
@@ -165,3 +173,80 @@ def test_vip_role_id_set_includes_custom_vip_roles(monkeypatch):
     role_ids = asyncio.run(members_event._vip_role_id_set(1, cfg))
 
     assert role_ids == {101, 202, 303}
+
+
+def test_reconcile_vip_benefits_preserves_allowed_call_and_shawty(monkeypatch):
+    vip_old = _FakeRole(101)
+    vip_new = _FakeRole(102)
+    member = _FakeMember(10, [vip_old])
+    shawty_role = _FakeRole(501)
+    target = _FakeMember(20, [shawty_role])
+    guild = _FakeGuild(1, member, {101: vip_old, 102: vip_new, 501: shawty_role}, {303: _FakeChannel(303)})
+    guild._target = target
+    guild.get_member = lambda member_id: member if int(member_id) == 10 else (target if int(member_id) == 20 else None)
+    cfg = SimpleNamespace(
+        vip_role_ids=[101, 102],
+        shawty_role_id=501,
+        vip_settings={
+            "101": {"call_category_id": 111, "allow_shawty": True, "shawty_limit": 2},
+            "102": {"call_category_id": 222, "allow_shawty": True, "shawty_limit": 2},
+        },
+    )
+
+    async def _no_log(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(vip_benefits, "_log_vip_reconcile", _no_log)
+    monkeypatch.setattr(vip_benefits.repositories, "get_vip_call", lambda *_: asyncio.sleep(0, result=303))
+    monkeypatch.setattr(vip_benefits.repositories, "clear_vip_call", lambda *_: asyncio.sleep(0))
+    monkeypatch.setattr(vip_benefits.repositories, "list_shawty_targets", lambda *_: asyncio.sleep(0, result=[20]))
+    monkeypatch.setattr(vip_benefits.repositories, "remove_shawty_target", lambda *_: asyncio.sleep(0))
+
+    result = asyncio.run(vip_benefits.reconcile_vip_benefits(guild, 10, 101, 102, cfg))
+
+    assert result["ok"] is True
+    assert any(action == "call_vip_mantida" for action in result["actions"])
+    assert any(action == "shawty_mantido" for action in result["actions"])
+    member_role_ids = {role.id for role in member.roles}
+    assert 102 in member_role_ids
+    assert 101 not in member_role_ids
+
+
+def test_reconcile_vip_benefits_removes_incompatible_resources(monkeypatch):
+    vip_old = _FakeRole(201)
+    vip_new = _FakeRole(202)
+    member = _FakeMember(11, [vip_old])
+    shawty_role = _FakeRole(601)
+    target = _FakeMember(21, [shawty_role])
+    call = _FakeChannel(404)
+    guild = _FakeGuild(2, member, {201: vip_old, 202: vip_new, 601: shawty_role}, {404: call})
+    guild._target = target
+    guild.get_member = lambda member_id: member if int(member_id) == 11 else (target if int(member_id) == 21 else None)
+    cfg = SimpleNamespace(
+        vip_role_ids=[201, 202],
+        shawty_role_id=601,
+        vip_settings={
+            "201": {"call_category_id": 111, "allow_shawty": True, "shawty_limit": 2},
+            "202": {"call_category_id": 0, "allow_shawty": False, "shawty_limit": 0},
+        },
+    )
+    removed_targets = []
+
+    async def _no_log(*_args, **_kwargs):
+        return None
+
+    async def _remove_target(*_args):
+        removed_targets.append(True)
+
+    monkeypatch.setattr(vip_benefits, "_log_vip_reconcile", _no_log)
+    monkeypatch.setattr(vip_benefits.repositories, "get_vip_call", lambda *_: asyncio.sleep(0, result=404))
+    monkeypatch.setattr(vip_benefits.repositories, "clear_vip_call", lambda *_: asyncio.sleep(0))
+    monkeypatch.setattr(vip_benefits.repositories, "list_shawty_targets", lambda *_: asyncio.sleep(0, result=[21]))
+    monkeypatch.setattr(vip_benefits.repositories, "remove_shawty_target", _remove_target)
+
+    result = asyncio.run(vip_benefits.reconcile_vip_benefits(guild, 11, 201, 202, cfg))
+
+    assert result["ok"] is True
+    assert call.deleted is True
+    assert removed_targets
+    assert shawty_role not in target.roles

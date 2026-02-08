@@ -11,6 +11,7 @@ from app.bot_instance import bot
 from app.discord_helpers import ensure_punishment_role
 from app.events.member_topic import update_member_topic
 from app.events.member_helpers import warm_invites_cache
+from app.vip import revoke_vip_benefits
 from app.voice.cleanup import cleanup_voice_chat
 from app.voice.time import seed_voice_sessions
 from app.utils import set_voice_mute
@@ -20,6 +21,7 @@ _synced = False
 _mute_task_started = False
 _loop_handler_installed = False
 _cleanup_task_started = False
+_vip_expiry_task_started = False
 _CASTIGO_ROLE_FALLBACK = "Castigo"
 _MUTED_ROLE_FALLBACK = "mutadokkkj"
 _voice_chat_last_run: dict[int, str] = {}
@@ -141,6 +143,37 @@ async def _voice_chat_cleanup_watcher():
         await asyncio.sleep(30)
 
 
+async def _vip_expiration_watcher():
+    await bot.wait_until_ready()
+    while not bot.is_closed():
+        await _process_expired_vips_once()
+        await asyncio.sleep(max(10, int(getattr(config, "VIP_EXPIRATION_WATCH_INTERVAL_SECONDS", 300) or 300)))
+
+
+async def _process_expired_vips_once(now_ts: float | None = None):
+    target_now = float(now_ts if now_ts is not None else time.time())
+    expired_rows = await repositories.list_expired_active_vip_members(target_now)
+    for row in expired_rows:
+        guild_id = int(row.get("guild_id") or 0)
+        user_id = int(row.get("user_id") or 0)
+        if guild_id <= 0 or user_id <= 0:
+            continue
+        guild = bot.get_guild(guild_id)
+        if guild is None:
+            await repositories.deactivate_vip_member(guild_id, user_id, source="expirado")
+            continue
+        cfg = await get_guild_config(guild.id)
+        try:
+            await revoke_vip_benefits(
+                guild,
+                user_id,
+                reason="expirado",
+                guild_config=cfg,
+            )
+        except Exception:
+            continue
+
+
 async def _resolve_enabled_slash_commands() -> set[str]:
     default_names = {
         str(name).strip().lower()
@@ -170,7 +203,7 @@ async def _resolve_enabled_slash_commands() -> set[str]:
 
 @bot.event
 async def on_ready():
-    global _synced, _mute_task_started, _cleanup_task_started
+    global _synced, _mute_task_started, _cleanup_task_started, _vip_expiry_task_started
     _install_loop_exception_handler()
     from app.events.messages import register_insta_view, register_notifications_view
 
@@ -222,4 +255,7 @@ async def on_ready():
     if not _cleanup_task_started:
         bot.loop.create_task(_voice_chat_cleanup_watcher())
         _cleanup_task_started = True
+    if not _vip_expiry_task_started:
+        bot.loop.create_task(_vip_expiration_watcher())
+        _vip_expiry_task_started = True
     print(f"Logado como {bot.user}")

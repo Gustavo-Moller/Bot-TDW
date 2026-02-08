@@ -227,6 +227,12 @@ def init_db():
     database.execute(
         "CREATE INDEX IF NOT EXISTS idx_vip_members_guild_active ON vip_members (guild_id, active)"
     )
+    database.execute(
+        "CREATE INDEX IF NOT EXISTS idx_vip_members_guild_user ON vip_members (guild_id, user_id)"
+    )
+    database.execute(
+        "CREATE INDEX IF NOT EXISTS idx_vip_members_guild_active_expires ON vip_members (guild_id, active, expires_at)"
+    )
     
     # Initialize guild config and custom embeds tables
     repositories.init_guild_config_table()

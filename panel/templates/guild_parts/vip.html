@@ -1,4 +1,4 @@
-<div id="sec-vip" class="tab-content tab-pane hidden animate-in fade-in slide-in-from-bottom-2 duration-300">
+﻿<div id="sec-vip" class="tab-content tab-pane hidden animate-in fade-in slide-in-from-bottom-2 duration-300">
     <div class="glass rounded-xl p-6 space-y-6">
         <div class="flex items-center gap-3 pb-4 border-b border-slate-800">
             <div class="p-2 bg-yellow-500/10 rounded-lg text-yellow-500"><i data-lucide="crown" class="w-6 h-6"></i></div>
@@ -124,13 +124,13 @@
                     <h4 class="text-base font-semibold text-white">Membros VIP</h4>
                     <p class="text-sm text-muted-foreground">Lista persistida no painel com status e origem.</p>
                 </div>
-                <div class="flex flex-wrap items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2 lg:justify-end">
                     <input
                         id="vip-members-q"
                         type="text"
                         value="{{ vip_members_q or '' }}"
                         placeholder="Buscar por ID/origem..."
-                        class="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white placeholder:text-slate-600"
+                        class="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white placeholder:text-slate-600 min-w-[220px]"
                     />
                     <select
                         id="vip-members-status"
@@ -149,19 +149,40 @@
                     </button>
                     <button
                         type="submit"
+                        id="vip-members-sync-btn"
                         formaction="/guild/{{ guild.id }}/vip-members/sync"
                         formmethod="post"
                         formnovalidate
-                        class="px-3 py-2 rounded-lg bg-yellow-500/80 hover:bg-yellow-500 text-black text-sm font-semibold"
+                        class="px-3 py-2 rounded-lg bg-yellow-500/80 hover:bg-yellow-500 text-black text-sm font-semibold shadow-md shadow-yellow-500/20"
                     >
                         Sincronizar VIPs
                     </button>
                 </div>
             </div>
 
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="vip-mini-card rounded-lg p-3">
+                    <div class="text-[11px] uppercase tracking-wider text-slate-400">Total</div>
+                    <div id="vip-stat-total" class="text-xl font-semibold text-white">{{ vip_members_total or 0 }}</div>
+                </div>
+                <div class="vip-mini-card rounded-lg p-3">
+                    <div class="text-[11px] uppercase tracking-wider text-slate-400">Ativos</div>
+                    <div id="vip-stat-active" class="text-xl font-semibold text-emerald-400">0</div>
+                </div>
+                <div class="vip-mini-card rounded-lg p-3">
+                    <div class="text-[11px] uppercase tracking-wider text-slate-400">Inativos</div>
+                    <div id="vip-stat-inactive" class="text-xl font-semibold text-slate-300">0</div>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-3 text-xs">
+                <span id="vip-members-feedback" class="text-slate-400">Pronto</span>
+                <span id="vip-members-loading" class="hidden px-2 py-1 rounded-md border border-slate-700 bg-slate-900 text-slate-300">Atualizando...</span>
+            </div>
+
             <div class="overflow-x-auto rounded-lg border border-slate-800">
                 <table class="w-full text-sm text-left">
-                    <thead class="bg-slate-900/50 text-muted-foreground uppercase text-xs tracking-wider border-b border-slate-800">
+                    <thead class="sticky top-0 z-10 bg-slate-900/95 backdrop-blur text-muted-foreground uppercase text-xs tracking-wider border-b border-slate-800">
                         <tr>
                             <th class="px-3 py-2">Usuário</th>
                             <th class="px-3 py-2">Cargo VIP</th>
@@ -175,7 +196,7 @@
                     <tbody id="vip-members-tbody" class="divide-y divide-slate-800/50">
                         {% if vip_members and (vip_members|length) > 0 %}
                             {% for item in vip_members %}
-                            <tr class="hover:bg-slate-800/20 transition-colors">
+                            <tr class="vip-table-row hover:bg-slate-800/30 transition-colors">
                                 <td class="px-3 py-2 text-white">{{ item.user_label }}</td>
                                 <td class="px-3 py-2">{{ item.role_label }}</td>
                                 <td class="px-3 py-2">
@@ -187,21 +208,106 @@
                                 </td>
                                 <td class="px-3 py-2 text-slate-300">{{ item.source }}</td>
                                 <td class="px-3 py-2 text-slate-300">{{ item.updated_at_text }}</td>
-                                <td class="px-3 py-2 text-slate-300">{{ item.expires_at_text }}</td>
+                                <td class="px-3 py-2 text-slate-300">
+                                    <div class="flex flex-col">
+                                        <span>{{ item.expires_at_text }}</span>
+                                        <span
+                                            class="text-[11px] text-slate-500"
+                                            data-expire-badge="1"
+                                            data-expires-at="{{ item.expires_at or '' }}"
+                                        >-</span>
+                                    </div>
+                                </td>
                                 <td class="px-3 py-2">
                                     {% if item.active %}
-                                    <button
-                                        type="submit"
-                                        formaction="/guild/{{ guild.id }}/vip-members/remove"
-                                        formmethod="post"
-                                        formnovalidate
-                                        data-vip-remove="1"
-                                        name="user_id"
-                                        value="{{ item.user_id }}"
-                                        class="px-2 py-1 rounded-md bg-red-600/80 hover:bg-red-600 text-white text-xs font-semibold"
-                                    >
-                                        Remover VIP
-                                    </button>
+                                    <div class="vip-action-group flex flex-wrap items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            data-vip-extend="7"
+                                            data-user-id="{{ item.user_id }}"
+                                            class="px-2 py-1 rounded-md bg-emerald-700/80 hover:bg-emerald-700 text-white text-xs font-semibold"
+                                        >
+                                            +7d
+                                        </button>
+                                        <button
+                                            type="button"
+                                            data-vip-extend="30"
+                                            data-user-id="{{ item.user_id }}"
+                                            class="px-2 py-1 rounded-md bg-emerald-600/80 hover:bg-emerald-600 text-white text-xs font-semibold"
+                                        >
+                                            +30d
+                                        </button>
+                                        <button
+                                            type="button"
+                                            data-vip-reduce="7"
+                                            data-user-id="{{ item.user_id }}"
+                                            class="px-2 py-1 rounded-md bg-amber-700/80 hover:bg-amber-700 text-white text-xs font-semibold"
+                                        >
+                                            -7d
+                                        </button>
+                                        <button
+                                            type="button"
+                                            data-vip-reduce="30"
+                                            data-user-id="{{ item.user_id }}"
+                                            class="px-2 py-1 rounded-md bg-amber-600/80 hover:bg-amber-600 text-white text-xs font-semibold"
+                                        >
+                                            -30d
+                                        </button>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            max="3650"
+                                            value="15"
+                                            data-vip-days-input="1"
+                                            data-user-id="{{ item.user_id }}"
+                                            class="w-16 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white"
+                                        />
+                                        <button
+                                            type="button"
+                                            data-vip-extend-custom="1"
+                                            data-user-id="{{ item.user_id }}"
+                                            class="px-2 py-1 rounded-md bg-emerald-500/80 hover:bg-emerald-500 text-black text-xs font-semibold"
+                                        >
+                                            +Dias
+                                        </button>
+                                        <button
+                                            type="button"
+                                            data-vip-reduce-custom="1"
+                                            data-user-id="{{ item.user_id }}"
+                                            class="px-2 py-1 rounded-md bg-amber-500/80 hover:bg-amber-500 text-black text-xs font-semibold"
+                                        >
+                                            -Dias
+                                        </button>
+                                        <select
+                                            data-vip-switch-select="1"
+                                            data-user-id="{{ item.user_id }}"
+                                            class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white min-w-[108px]"
+                                        >
+                                            {% for role in roles if role.id in (current.vip_role_ids or []) %}
+                                            <option value="{{ role.id }}" {% if role.id == item.vip_role_id %}selected{% endif %}>{{ role.name }}</option>
+                                            {% endfor %}
+                                        </select>
+                                        <button
+                                            type="button"
+                                            data-vip-switch="1"
+                                            data-user-id="{{ item.user_id }}"
+                                            class="px-2 py-1 rounded-md bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold"
+                                        >
+                                            Trocar
+                                        </button>
+                                        <button
+                                            type="submit"
+                                            formaction="/guild/{{ guild.id }}/vip-members/remove"
+                                            formmethod="post"
+                                            formnovalidate
+                                            data-vip-remove="1"
+                                            name="user_id"
+                                            value="{{ item.user_id }}"
+                                            class="px-2 py-1 rounded-md bg-red-600/80 hover:bg-red-600 text-white text-xs font-semibold"
+                                        >
+                                            Remover
+                                        </button>
+                                    </div>
                                     {% else %}
                                     <span class="text-xs text-slate-500">-</span>
                                     {% endif %}
@@ -246,6 +352,7 @@
 <script>
     document.addEventListener("DOMContentLoaded", () => {
         const btn = document.getElementById("vip-members-search-btn");
+        const syncBtn = document.getElementById("vip-members-sync-btn");
         const qInput = document.getElementById("vip-members-q");
         const statusSelect = document.getElementById("vip-members-status");
         const tbody = document.getElementById("vip-members-tbody");
@@ -253,10 +360,20 @@
         const page = document.getElementById("vip-members-page");
         const prev = document.getElementById("vip-members-prev");
         const next = document.getElementById("vip-members-next");
+        const statTotal = document.getElementById("vip-stat-total");
+        const statActive = document.getElementById("vip-stat-active");
+        const statInactive = document.getElementById("vip-stat-inactive");
+        const loadingBadge = document.getElementById("vip-members-loading");
+        const feedback = document.getElementById("vip-members-feedback");
         if (!btn || !qInput || !statusSelect || !tbody || !total || !page || !prev || !next) return;
 
         let currentPage = {{ vip_members_page or 1 }};
         let currentPages = {{ vip_members_pages or 1 }};
+        const vipRoleOptions = [
+            {% for role in roles if role.id in (current.vip_role_ids or []) %}
+            { id: {{ role.id }}, name: {{ role.name | tojson }} },
+            {% endfor %}
+        ];
 
         const escapeHtml = (value) => String(value ?? "")
             .replaceAll("&", "&amp;")
@@ -265,10 +382,27 @@
             .replaceAll('"', "&quot;")
             .replaceAll("'", "&#39;");
 
+        const setLoading = (state, message = "") => {
+            if (loadingBadge) loadingBadge.classList.toggle("hidden", !state);
+            if (feedback && message) feedback.textContent = message;
+        };
+
+        const expiryBadge = (expiresAt) => {
+            const ts = Number(expiresAt || 0);
+            if (!ts || Number.isNaN(ts)) return "Sem prazo";
+            const diff = ts - (Date.now() / 1000);
+            const days = Math.ceil(diff / 86400);
+            if (days < 0) return "Expirado";
+            if (days === 0) return "Expira hoje";
+            if (days === 1) return "1 dia restante";
+            return `${days} dias restantes`;
+        };
+
         const updatePager = (payload) => {
             currentPage = payload.page || 1;
             currentPages = payload.pages || 1;
             total.textContent = `Total: ${payload.total || 0}`;
+            if (statTotal) statTotal.textContent = String(payload.total || 0);
             page.textContent = `Página ${currentPage}/${currentPages}`;
 
             const disablePrev = currentPage <= 1;
@@ -277,6 +411,20 @@
             prev.classList.toggle("opacity-40", disablePrev);
             next.classList.toggle("pointer-events-none", disableNext);
             next.classList.toggle("opacity-40", disableNext);
+        };
+
+        const updateStatsFromItems = (items) => {
+            const safeItems = Array.isArray(items) ? items : [];
+            const activeCount = safeItems.filter((item) => !!item.active).length;
+            const inactiveCount = safeItems.length - activeCount;
+            if (statActive) statActive.textContent = String(activeCount);
+            if (statInactive) statInactive.textContent = String(Math.max(0, inactiveCount));
+        };
+
+        const applyStaticExpiryBadges = () => {
+            tbody.querySelectorAll("[data-expire-badge='1']").forEach((node) => {
+                node.textContent = expiryBadge(node.getAttribute("data-expires-at"));
+            });
         };
 
         const renderRows = (items) => {
@@ -290,7 +438,7 @@
             }
 
             tbody.innerHTML = items.map((item) => `
-                <tr class="hover:bg-slate-800/20 transition-colors">
+                <tr class="vip-table-row hover:bg-slate-800/30 transition-colors">
                     <td class="px-3 py-2 text-white">${escapeHtml(item.user_label)}</td>
                     <td class="px-3 py-2">${escapeHtml(item.role_label)}</td>
                     <td class="px-3 py-2">
@@ -300,10 +448,30 @@
                     </td>
                     <td class="px-3 py-2 text-slate-300">${escapeHtml(item.source)}</td>
                     <td class="px-3 py-2 text-slate-300">${escapeHtml(item.updated_at_text)}</td>
-                    <td class="px-3 py-2 text-slate-300">${escapeHtml(item.expires_at_text)}</td>
+                    <td class="px-3 py-2 text-slate-300">
+                        <div class="flex flex-col">
+                            <span>${escapeHtml(item.expires_at_text)}</span>
+                            <span class="text-[11px] text-slate-500" data-expire-badge="1" data-expires-at="${escapeHtml(item.expires_at || "")}">${escapeHtml(expiryBadge(item.expires_at))}</span>
+                        </div>
+                    </td>
                     <td class="px-3 py-2">
                         ${item.active
-                            ? `<button type="submit" formaction="/guild/{{ guild.id }}/vip-members/remove" formmethod="post" formnovalidate data-vip-remove="1" name="user_id" value="${escapeHtml(item.user_id)}" class="px-2 py-1 rounded-md bg-red-600/80 hover:bg-red-600 text-white text-xs font-semibold">Remover VIP</button>`
+                            ? `
+                                <div class="vip-action-group flex flex-wrap items-center gap-1.5">
+                                    <button type="button" data-vip-extend="7" data-user-id="${escapeHtml(item.user_id)}" class="px-2 py-1 rounded-md bg-emerald-700/80 hover:bg-emerald-700 text-white text-xs font-semibold">+7d</button>
+                                    <button type="button" data-vip-extend="30" data-user-id="${escapeHtml(item.user_id)}" class="px-2 py-1 rounded-md bg-emerald-600/80 hover:bg-emerald-600 text-white text-xs font-semibold">+30d</button>
+                                    <button type="button" data-vip-reduce="7" data-user-id="${escapeHtml(item.user_id)}" class="px-2 py-1 rounded-md bg-amber-700/80 hover:bg-amber-700 text-white text-xs font-semibold">-7d</button>
+                                    <button type="button" data-vip-reduce="30" data-user-id="${escapeHtml(item.user_id)}" class="px-2 py-1 rounded-md bg-amber-600/80 hover:bg-amber-600 text-white text-xs font-semibold">-30d</button>
+                                    <input type="number" min="1" max="3650" value="15" data-vip-days-input="1" data-user-id="${escapeHtml(item.user_id)}" class="w-16 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white" />
+                                    <button type="button" data-vip-extend-custom="1" data-user-id="${escapeHtml(item.user_id)}" class="px-2 py-1 rounded-md bg-emerald-500/80 hover:bg-emerald-500 text-black text-xs font-semibold">+Dias</button>
+                                    <button type="button" data-vip-reduce-custom="1" data-user-id="${escapeHtml(item.user_id)}" class="px-2 py-1 rounded-md bg-amber-500/80 hover:bg-amber-500 text-black text-xs font-semibold">-Dias</button>
+                                    <select data-vip-switch-select="1" data-user-id="${escapeHtml(item.user_id)}" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white min-w-[108px]">
+                                        ${vipRoleOptions.map((role) => `<option value="${escapeHtml(role.id)}" ${Number(role.id) === Number(item.vip_role_id) ? "selected" : ""}>${escapeHtml(role.name)}</option>`).join("")}
+                                    </select>
+                                    <button type="button" data-vip-switch="1" data-user-id="${escapeHtml(item.user_id)}" class="px-2 py-1 rounded-md bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold">Trocar</button>
+                                    <button type="submit" formaction="/guild/{{ guild.id }}/vip-members/remove" formmethod="post" formnovalidate data-vip-remove="1" name="user_id" value="${escapeHtml(item.user_id)}" class="px-2 py-1 rounded-md bg-red-600/80 hover:bg-red-600 text-white text-xs font-semibold">Remover</button>
+                                </div>
+                            `
                             : '<span class="text-xs text-slate-500">-</span>'}
                     </td>
                 </tr>
@@ -314,16 +482,51 @@
             const q = encodeURIComponent(qInput.value || "");
             const status = encodeURIComponent(statusSelect.value || "active");
             const url = `/guild/{{ guild.id }}/vip-members?vip_q=${q}&vip_status=${status}&vip_page=${targetPage}`;
+            setLoading(true, "Carregando lista...");
             const response = await fetch(url, { headers: { "accept": "application/json" } });
-            if (!response.ok) return;
+            if (!response.ok) {
+                setLoading(false, "Falha ao carregar.");
+                return;
+            }
             const payload = await response.json();
-            if (!payload.ok) return;
+            if (!payload.ok) {
+                setLoading(false, "Falha ao carregar.");
+                return;
+            }
             renderRows(payload.items || []);
             updatePager(payload);
+            updateStatsFromItems(payload.items || []);
+            setLoading(false, "Lista atualizada.");
+        };
+
+        const maybeEnsureByNumericQuery = async () => {
+            const raw = String(qInput.value || "").trim();
+            if (!/^\d{15,22}$/.test(raw)) return;
+            const csrfInput = document.querySelector("input[name='csrf_token']");
+            const csrfValue = String(csrfInput?.value || "");
+            if (!csrfValue) return;
+            const formData = new FormData();
+            formData.append("csrf_token", csrfValue);
+            formData.append("user_id", raw);
+            const payload = await postVipAction(`/guild/{{ guild.id }}/vip-members/ensure`, formData);
+            if (payload.ok) {
+                setLoading(false, `VIP validado por ID (${raw}) e sincronizado.`);
+                return;
+            }
+            if (payload.error) {
+                setLoading(false, `Validação por ID: ${payload.error}`);
+            }
         };
 
         btn.addEventListener("click", async (event) => {
             event.preventDefault();
+            await maybeEnsureByNumericQuery();
+            await fetchRows(1);
+        });
+        qInput.addEventListener("keydown", async (event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            await maybeEnsureByNumericQuery();
             await fetchRows(1);
         });
 
@@ -339,33 +542,193 @@
             await fetchRows(currentPage + 1);
         });
 
-        tbody.addEventListener("click", async (event) => {
-            const removeBtn = event.target.closest("button[data-vip-remove='1']");
-            if (!removeBtn) return;
+        const postVipAction = async (url, formData) => {
+            const response = await fetch(url, {
+                method: "POST",
+                headers: {
+                    "accept": "application/json",
+                    "x-requested-with": "fetch",
+                },
+                body: formData,
+            });
+            if (!response.ok) return { ok: false };
+            return await response.json();
+        };
+
+        syncBtn?.addEventListener("click", async (event) => {
             event.preventDefault();
-            const userId = String(removeBtn.value || "").trim();
-            if (!userId) return;
-            removeBtn.disabled = true;
+            const csrfInput = document.querySelector("input[name='csrf_token']");
+            const csrfValue = String(csrfInput?.value || "");
+            if (!csrfValue) {
+                setLoading(false, "Sessão expirada. Recarregue a página.");
+                return;
+            }
+            syncBtn.disabled = true;
             try {
+                setLoading(true, "Sincronizando VIPs...");
                 const formData = new FormData();
-                const csrfInput = document.querySelector("input[name='csrf_token']");
-                formData.append("csrf_token", String(csrfInput?.value || ""));
-                formData.append("user_id", userId);
-                const response = await fetch(`/guild/{{ guild.id }}/vip-members/remove`, {
-                    method: "POST",
-                    headers: {
-                        "accept": "application/json",
-                        "x-requested-with": "fetch",
-                    },
-                    body: formData,
-                });
-                if (!response.ok) return;
-                const payload = await response.json();
-                if (!payload.ok) return;
+                formData.append("csrf_token", csrfValue);
+                const payload = await postVipAction(`/guild/{{ guild.id }}/vip-members/sync`, formData);
+                if (!payload.ok) {
+                    setLoading(false, "Falha ao sincronizar VIPs.");
+                    return;
+                }
+                const extra = payload.fetch_error || payload.http_error
+                    ? ` (atenção: ${payload.fetch_error || payload.http_error})`
+                    : "";
+                setLoading(false, `Sincronizado: ${payload.synced || 0} VIPs${extra}`);
                 await fetchRows(currentPage);
             } finally {
-                removeBtn.disabled = false;
+                syncBtn.disabled = false;
             }
         });
+
+        tbody.addEventListener("click", async (event) => {
+            const removeBtn = event.target.closest("button[data-vip-remove='1']");
+            const extendBtn = event.target.closest("button[data-vip-extend]");
+            const reduceBtn = event.target.closest("button[data-vip-reduce]");
+            const extendCustomBtn = event.target.closest("button[data-vip-extend-custom='1']");
+            const reduceCustomBtn = event.target.closest("button[data-vip-reduce-custom='1']");
+            const switchBtn = event.target.closest("button[data-vip-switch='1']");
+            if (!removeBtn && !extendBtn && !reduceBtn && !extendCustomBtn && !reduceCustomBtn && !switchBtn) return;
+            event.preventDefault();
+            const csrfInput = document.querySelector("input[name='csrf_token']");
+            const csrfValue = String(csrfInput?.value || "");
+
+            if (removeBtn) {
+                const userId = String(removeBtn.value || "").trim();
+                if (!userId) return;
+                removeBtn.disabled = true;
+                try {
+                    const formData = new FormData();
+                    formData.append("csrf_token", csrfValue);
+                    formData.append("user_id", userId);
+                    const payload = await postVipAction(`/guild/{{ guild.id }}/vip-members/remove`, formData);
+                    if (!payload.ok) return;
+                    setLoading(true, "Removendo VIP...");
+                    await fetchRows(currentPage);
+                } finally {
+                    removeBtn.disabled = false;
+                }
+                return;
+            }
+
+            if (extendBtn) {
+                const userId = String(extendBtn.getAttribute("data-user-id") || "").trim();
+                const days = String(extendBtn.getAttribute("data-vip-extend") || "").trim();
+                if (!userId || !days) return;
+                extendBtn.disabled = true;
+                try {
+                    const formData = new FormData();
+                    formData.append("csrf_token", csrfValue);
+                    formData.append("user_id", userId);
+                    formData.append("days", days);
+                    const payload = await postVipAction(`/guild/{{ guild.id }}/vip-members/extend`, formData);
+                    if (!payload.ok) return;
+                    setLoading(true, "Estendendo validade...");
+                    await fetchRows(currentPage);
+                } finally {
+                    extendBtn.disabled = false;
+                }
+                return;
+            }
+
+            if (reduceBtn) {
+                const userId = String(reduceBtn.getAttribute("data-user-id") || "").trim();
+                const days = String(reduceBtn.getAttribute("data-vip-reduce") || "").trim();
+                if (!userId || !days) return;
+                reduceBtn.disabled = true;
+                try {
+                    const formData = new FormData();
+                    formData.append("csrf_token", csrfValue);
+                    formData.append("user_id", userId);
+                    formData.append("days", days);
+                    const payload = await postVipAction(`/guild/{{ guild.id }}/vip-members/reduce`, formData);
+                    if (!payload.ok) return;
+                    setLoading(true, "Reduzindo validade...");
+                    await fetchRows(currentPage);
+                } finally {
+                    reduceBtn.disabled = false;
+                }
+                return;
+            }
+
+            if (extendCustomBtn) {
+                const userId = String(extendCustomBtn.getAttribute("data-user-id") || "").trim();
+                const input = Array.from(tbody.querySelectorAll("input[data-vip-days-input='1']")).find(
+                    (node) => String(node.getAttribute("data-user-id") || "") === userId
+                );
+                const days = String(input?.value || "").trim();
+                if (!userId || !days) return;
+                extendCustomBtn.disabled = true;
+                try {
+                    const formData = new FormData();
+                    formData.append("csrf_token", csrfValue);
+                    formData.append("user_id", userId);
+                    formData.append("days", days);
+                    const payload = await postVipAction(`/guild/{{ guild.id }}/vip-members/extend`, formData);
+                    if (!payload.ok) return;
+                    setLoading(true, "Aplicando dias...");
+                    await fetchRows(currentPage);
+                } finally {
+                    extendCustomBtn.disabled = false;
+                }
+                return;
+            }
+
+            if (reduceCustomBtn) {
+                const userId = String(reduceCustomBtn.getAttribute("data-user-id") || "").trim();
+                const input = Array.from(tbody.querySelectorAll("input[data-vip-days-input='1']")).find(
+                    (node) => String(node.getAttribute("data-user-id") || "") === userId
+                );
+                const days = String(input?.value || "").trim();
+                if (!userId || !days) return;
+                reduceCustomBtn.disabled = true;
+                try {
+                    const formData = new FormData();
+                    formData.append("csrf_token", csrfValue);
+                    formData.append("user_id", userId);
+                    formData.append("days", days);
+                    const payload = await postVipAction(`/guild/{{ guild.id }}/vip-members/reduce`, formData);
+                    if (!payload.ok) return;
+                    setLoading(true, "Aplicando redução...");
+                    await fetchRows(currentPage);
+                } finally {
+                    reduceCustomBtn.disabled = false;
+                }
+                return;
+            }
+
+            if (switchBtn) {
+                const userId = String(switchBtn.getAttribute("data-user-id") || "").trim();
+                const select = Array.from(tbody.querySelectorAll("select[data-vip-switch-select='1']")).find(
+                    (node) => String(node.getAttribute("data-user-id") || "") === userId
+                );
+                const newRoleId = String(select?.value || "").trim();
+                if (!userId || !newRoleId) return;
+                switchBtn.disabled = true;
+                try {
+                    const formData = new FormData();
+                    formData.append("csrf_token", csrfValue);
+                    formData.append("user_id", userId);
+                    formData.append("new_role_id", newRoleId);
+                    const payload = await postVipAction(`/guild/{{ guild.id }}/vip-members/switch`, formData);
+                    if (!payload.ok) return;
+                    setLoading(true, "Trocando VIP...");
+                    await fetchRows(currentPage);
+                } finally {
+                    switchBtn.disabled = false;
+                }
+            }
+        });
+
+        applyStaticExpiryBadges();
+        updateStatsFromItems(
+            Array.from(tbody.querySelectorAll("tr")).map((row) => ({
+                active: !!row.querySelector(".bg-green-500\\/10"),
+            }))
+        );
     });
 </script>
+
+

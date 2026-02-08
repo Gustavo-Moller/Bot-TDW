@@ -139,17 +139,20 @@ def test_vip_members_route_hides_role_for_inactive(monkeypatch):
             }
         ]
 
-    monkeypatch.setattr(guild_route, "count_vip_members", _fake_count)
+    async def _fake_count_after_cleanup(_guild_id, q="", status="active"):
+        return 0
+
+    monkeypatch.setattr(guild_route, "count_vip_members", _fake_count_after_cleanup)
     monkeypatch.setattr(guild_route, "list_vip_members", _fake_list)
     monkeypatch.setattr(guild_route, "list_vip_custom_roles", _empty_custom_roles)
+    monkeypatch.setattr(guild_route, "delete_vip_member", lambda *_args, **_kwargs: _sleep0())
     client = _build_client(monkeypatch, fake_guild)
 
     response = client.get("/guild/7002/vip-members?vip_status=all")
     assert response.status_code == 200
     payload = response.json()
     assert payload["ok"] is True
-    assert payload["items"][0]["active"] is False
-    assert payload["items"][0]["role_label"] == "-"
+    assert payload["items"] == []
 
 
 def test_vip_sync_collects_all_members_and_uses_highest_role(monkeypatch):
@@ -227,6 +230,145 @@ def test_vip_sync_is_idempotent(monkeypatch):
     ]
 
 
+def test_vip_sync_uses_fetched_members_when_cache_is_partial(monkeypatch):
+    role = _FakeRole(id=4001, name="Slime", position=7, members=[])
+    fetched_member = _FakeMember(id=99, display_name="Japa", roles=[role])
+    fake_guild = _FakeGuild(
+        id=7010,
+        roles=[role],
+        member_map={},
+    )
+    upserts = []
+
+    async def _fake_upsert(guild_id, user_id, vip_role_id, source="automatico", expires_at=None, reset_expiration=False):
+        upserts.append((guild_id, user_id, vip_role_id, source))
+
+    async def _fake_fetch_all_members(_guild):
+        return [fetched_member], None
+
+    monkeypatch.setattr(guild_route, "_fetch_all_members", _fake_fetch_all_members)
+    monkeypatch.setattr(guild_route, "upsert_vip_member", _fake_upsert)
+    monkeypatch.setattr(guild_route, "deactivate_vip_member", lambda *_: _sleep0())
+    monkeypatch.setattr(guild_route, "list_active_vip_member_user_ids", _empty_active_ids)
+    monkeypatch.setattr(guild_route, "run_in_bot_loop_safe", lambda coro: _noop(coro))
+
+    client = _build_client(monkeypatch, fake_guild)
+    response = client.post(
+        "/guild/7010/vip-members/sync",
+        data={"csrf_token": "csrf-test"},
+        headers={"x-requested-with": "fetch", "accept": "application/json"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["ok"] is True
+    assert payload["synced"] == 1
+    assert upserts == [(7010, 99, 4001, "painel_sync")]
+
+
+def test_vip_sync_skips_stale_deactivation_when_fetch_fails(monkeypatch):
+    role = _FakeRole(id=4001, name="Slime", position=7, members=[])
+    fake_guild = _FakeGuild(
+        id=7011,
+        roles=[role],
+        member_map={},
+    )
+    deactivated = []
+
+    async def _fake_fetch_all_members(_guild):
+        return [], "Missing Members Intent"
+
+    async def _fake_deactivate(guild_id, user_id, source="automatico"):
+        deactivated.append((guild_id, user_id, source))
+
+    async def _fake_active_ids(_guild_id):
+        return [1234]
+
+    monkeypatch.setattr(guild_route, "_fetch_all_members", _fake_fetch_all_members)
+    monkeypatch.setattr(guild_route, "upsert_vip_member", lambda *_args, **_kwargs: _sleep0())
+    monkeypatch.setattr(guild_route, "deactivate_vip_member", _fake_deactivate)
+    monkeypatch.setattr(guild_route, "list_active_vip_member_user_ids", _fake_active_ids)
+    monkeypatch.setattr(guild_route, "run_in_bot_loop_safe", lambda coro: _noop(coro))
+
+    client = _build_client(monkeypatch, fake_guild)
+    response = client.post(
+        "/guild/7011/vip-members/sync",
+        data={"csrf_token": "csrf-test"},
+        headers={"x-requested-with": "fetch", "accept": "application/json"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["ok"] is True
+    assert payload["deactivated"] == 0
+    assert deactivated == []
+
+
+def test_vip_sync_uses_http_members_fallback_when_cache_and_fetch_miss(monkeypatch):
+    role = _FakeRole(id=4001, name="Slime", position=7, members=[])
+    fake_guild = _FakeGuild(
+        id=7012,
+        roles=[role],
+        member_map={},
+    )
+    upserts = []
+
+    async def _fake_fetch_all_members(_guild):
+        return [], "Missing Members Intent"
+
+    async def _fake_http_collect(_guild, _vip_ids):
+        return {775907883111940108: 4001}, None, 1
+
+    async def _fake_upsert(guild_id, user_id, vip_role_id, source="automatico", expires_at=None, reset_expiration=False):
+        upserts.append((guild_id, user_id, vip_role_id, source))
+
+    monkeypatch.setattr(guild_route, "_fetch_all_members", _fake_fetch_all_members)
+    monkeypatch.setattr(guild_route, "_collect_current_vips_http", _fake_http_collect)
+    monkeypatch.setattr(guild_route, "upsert_vip_member", _fake_upsert)
+    monkeypatch.setattr(guild_route, "deactivate_vip_member", lambda *_: _sleep0())
+    monkeypatch.setattr(guild_route, "list_active_vip_member_user_ids", _empty_active_ids)
+    monkeypatch.setattr(guild_route, "run_in_bot_loop_safe", lambda coro: _noop(coro))
+
+    client = _build_client(monkeypatch, fake_guild)
+    response = client.post(
+        "/guild/7012/vip-members/sync",
+        data={"csrf_token": "csrf-test"},
+        headers={"x-requested-with": "fetch", "accept": "application/json"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["ok"] is True
+    assert payload["synced"] == 1
+    assert upserts == [(7012, 775907883111940108, 4001, "painel_sync")]
+
+
+def test_vip_members_ensure_upserts_by_user_id(monkeypatch):
+    role = _FakeRole(id=4001, name="Slime", position=7, members=[])
+    member = _FakeMember(id=775907883111940108, display_name="Japa", roles=[role])
+    fake_guild = _FakeGuild(
+        id=7013,
+        roles=[role],
+        member_map={775907883111940108: member},
+    )
+    upserts = []
+
+    async def _fake_upsert(guild_id, user_id, vip_role_id, source="automatico", expires_at=None, reset_expiration=False):
+        upserts.append((guild_id, user_id, vip_role_id, source))
+
+    monkeypatch.setattr(guild_route, "upsert_vip_member", _fake_upsert)
+    monkeypatch.setattr(guild_route, "list_vip_custom_role_ids", _empty_custom_role_ids)
+    client = _build_client(monkeypatch, fake_guild)
+    response = client.post(
+        "/guild/7013/vip-members/ensure",
+        data={"csrf_token": "csrf-test", "user_id": "775907883111940108"},
+        headers={"x-requested-with": "fetch", "accept": "application/json"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["ok"] is True
+    assert payload["user_id"] == 775907883111940108
+    assert payload["vip_role_id"] == 4001
+    assert upserts == [(7013, 775907883111940108, 4001, "painel_probe")]
+
+
 def test_vip_remove_returns_ok_on_success(monkeypatch):
     fake_guild = _FakeGuild(
         id=7005,
@@ -273,6 +415,99 @@ def test_vip_remove_returns_error_when_revoke_fails(monkeypatch):
     assert "hierarquia" in payload["error"]
 
 
+def test_vip_extend_updates_expiration(monkeypatch):
+    fake_guild = _FakeGuild(
+        id=7007,
+        roles=[],
+        member_map={},
+    )
+
+    async def _fake_extend(_guild_id, _user_id, _days):
+        return 2000.0
+
+    monkeypatch.setattr(guild_route, "extend_vip_member_expiration", _fake_extend)
+    client = _build_client(monkeypatch, fake_guild)
+    response = client.post(
+        "/guild/7007/vip-members/extend",
+        data={"csrf_token": "csrf-test", "user_id": "55", "days": "30"},
+        headers={"x-requested-with": "fetch", "accept": "application/json"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["ok"] is True
+    assert payload["user_id"] == 55
+    assert payload["expires_at"] == 2000.0
+
+
+def test_vip_reduce_updates_expiration(monkeypatch):
+    fake_guild = _FakeGuild(
+        id=7009,
+        roles=[],
+        member_map={},
+    )
+
+    async def _fake_reduce(_guild_id, _user_id, _days):
+        return 1500.0
+
+    monkeypatch.setattr(guild_route, "reduce_vip_member_expiration", _fake_reduce)
+    monkeypatch.setattr(guild_route, "run_in_bot_loop_safe", lambda coro: _noop_with_result(coro, {"ok": True}))
+    monkeypatch.setattr(guild_route, "revoke_vip_benefits", lambda *_args, **_kwargs: _sleep0())
+    monkeypatch.setattr(guild_route, "time", SimpleNamespace(time=lambda: 1000.0))
+
+    client = _build_client(monkeypatch, fake_guild)
+    response = client.post(
+        "/guild/7009/vip-members/reduce",
+        data={"csrf_token": "csrf-test", "user_id": "55", "days": "7"},
+        headers={"x-requested-with": "fetch", "accept": "application/json"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["ok"] is True
+    assert payload["user_id"] == 55
+    assert payload["expires_at"] == 1500.0
+
+
+def test_vip_switch_calls_reconcile_and_upsert(monkeypatch):
+    fake_guild = _FakeGuild(
+        id=7008,
+        roles=[_FakeRole(id=1001, name="Driller"), _FakeRole(id=3002, name="Rolex")],
+        member_map={},
+    )
+    upserts = []
+
+    async def _fake_get_vip_member(_guild_id, _user_id):
+        return {
+            "guild_id": 7008,
+            "user_id": 44,
+            "vip_role_id": 1001,
+            "source": "painel",
+            "created_at": 0.0,
+            "updated_at": 0.0,
+            "expires_at": 0.0,
+            "active": True,
+        }
+
+    async def _fake_upsert(guild_id, user_id, vip_role_id, source="automatico", expires_at=None, reset_expiration=False):
+        upserts.append((guild_id, user_id, vip_role_id, source, reset_expiration))
+
+    monkeypatch.setattr(guild_route, "get_vip_member", _fake_get_vip_member)
+    monkeypatch.setattr(guild_route, "upsert_vip_member", _fake_upsert)
+    monkeypatch.setattr(guild_route, "run_in_bot_loop_safe", lambda coro: _noop_with_result(coro, {"ok": True}))
+    monkeypatch.setattr(guild_route, "reconcile_vip_benefits", lambda *_args, **_kwargs: _sleep0())
+
+    client = _build_client(monkeypatch, fake_guild)
+    response = client.post(
+        "/guild/7008/vip-members/switch",
+        data={"csrf_token": "csrf-test", "user_id": "44", "new_role_id": "3002"},
+        headers={"x-requested-with": "fetch", "accept": "application/json"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["ok"] is True
+    assert payload["new_role_id"] == 3002
+    assert upserts == [(7008, 44, 3002, "painel_switch", False)]
+
+
 async def _fake_list_cfg():
     return SimpleNamespace(vip_role_ids=[1001, 3001, 3002, 4001])
 
@@ -302,4 +537,8 @@ async def _empty_custom_roles(*_args, **_kwargs):
 
 
 async def _empty_active_ids(*_args, **_kwargs):
+    return []
+
+
+async def _empty_custom_role_ids(*_args, **_kwargs):
     return []
