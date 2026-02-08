@@ -188,6 +188,7 @@
                             <th class="px-3 py-2">Cargo VIP</th>
                             <th class="px-3 py-2">Status</th>
                             <th class="px-3 py-2">Origem</th>
+                            <th class="px-3 py-2">Adquirido em</th>
                             <th class="px-3 py-2">Atualizado</th>
                             <th class="px-3 py-2">Expira</th>
                             <th class="px-3 py-2">Ação</th>
@@ -207,6 +208,7 @@
                                     {% endif %}
                                 </td>
                                 <td class="px-3 py-2 text-slate-300">{{ item.source }}</td>
+                                <td class="px-3 py-2 text-slate-300">{{ item.created_at_text }}</td>
                                 <td class="px-3 py-2 text-slate-300">{{ item.updated_at_text }}</td>
                                 <td class="px-3 py-2 text-slate-300">
                                     <div class="flex flex-col">
@@ -219,109 +221,90 @@
                                     </div>
                                 </td>
                                 <td class="px-3 py-2">
-                                    {% if item.active %}
-                                    <div class="vip-action-group flex flex-wrap items-center gap-1.5">
-                                        <button
-                                            type="button"
-                                            data-vip-extend="7"
-                                            data-user-id="{{ item.user_id }}"
-                                            class="px-2 py-1 rounded-md bg-emerald-700/80 hover:bg-emerald-700 text-white text-xs font-semibold"
-                                        >
-                                            +7d
-                                        </button>
-                                        <button
-                                            type="button"
-                                            data-vip-extend="30"
-                                            data-user-id="{{ item.user_id }}"
-                                            class="px-2 py-1 rounded-md bg-emerald-600/80 hover:bg-emerald-600 text-white text-xs font-semibold"
-                                        >
-                                            +30d
-                                        </button>
-                                        <button
-                                            type="button"
-                                            data-vip-reduce="7"
-                                            data-user-id="{{ item.user_id }}"
-                                            class="px-2 py-1 rounded-md bg-amber-700/80 hover:bg-amber-700 text-white text-xs font-semibold"
-                                        >
-                                            -7d
-                                        </button>
-                                        <button
-                                            type="button"
-                                            data-vip-reduce="30"
-                                            data-user-id="{{ item.user_id }}"
-                                            class="px-2 py-1 rounded-md bg-amber-600/80 hover:bg-amber-600 text-white text-xs font-semibold"
-                                        >
-                                            -30d
-                                        </button>
-                                        <input
-                                            type="number"
-                                            min="1"
-                                            max="3650"
-                                            value="15"
-                                            data-vip-days-input="1"
-                                            data-user-id="{{ item.user_id }}"
-                                            class="w-16 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white"
-                                        />
-                                        <button
-                                            type="button"
-                                            data-vip-extend-custom="1"
-                                            data-user-id="{{ item.user_id }}"
-                                            class="px-2 py-1 rounded-md bg-emerald-500/80 hover:bg-emerald-500 text-black text-xs font-semibold"
-                                        >
-                                            +Dias
-                                        </button>
-                                        <button
-                                            type="button"
-                                            data-vip-reduce-custom="1"
-                                            data-user-id="{{ item.user_id }}"
-                                            class="px-2 py-1 rounded-md bg-amber-500/80 hover:bg-amber-500 text-black text-xs font-semibold"
-                                        >
-                                            -Dias
-                                        </button>
-                                        <select
-                                            data-vip-switch-select="1"
-                                            data-user-id="{{ item.user_id }}"
-                                            class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white min-w-[108px]"
-                                        >
-                                            {% for role in roles if role.id in (current.vip_role_ids or []) %}
-                                            <option value="{{ role.id }}" {% if role.id == item.vip_role_id %}selected{% endif %}>{{ role.name }}</option>
-                                            {% endfor %}
-                                        </select>
-                                        <button
-                                            type="button"
-                                            data-vip-switch="1"
-                                            data-user-id="{{ item.user_id }}"
-                                            class="px-2 py-1 rounded-md bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold"
-                                        >
-                                            Trocar
-                                        </button>
-                                        <button
-                                            type="submit"
-                                            formaction="/guild/{{ guild.id }}/vip-members/remove"
-                                            formmethod="post"
-                                            formnovalidate
-                                            data-vip-remove="1"
-                                            name="user_id"
-                                            value="{{ item.user_id }}"
-                                            class="px-2 py-1 rounded-md bg-red-600/80 hover:bg-red-600 text-white text-xs font-semibold"
-                                        >
-                                            Remover
-                                        </button>
-                                    </div>
-                                    {% else %}
-                                    <span class="text-xs text-slate-500">-</span>
-                                    {% endif %}
+                                    <button
+                                        type="button"
+                                        data-vip-manage="1"
+                                        data-user-id="{{ item.user_id_text or item.user_id }}"
+                                        data-user-label="{{ item.user_label }}"
+                                        data-vip-role-id="{{ item.vip_role_id_text or item.vip_role_id }}"
+                                        data-role-label="{{ item.role_label }}"
+                                        data-source="{{ item.source }}"
+                                        data-created-at="{{ item.created_at_text }}"
+                                        data-updated-at="{{ item.updated_at_text }}"
+                                        data-expires-at="{{ item.expires_at_text }}"
+                                        data-expires-epoch="{{ item.expires_at or '' }}"
+                                        data-active="{{ '1' if item.active else '0' }}"
+                                        class="px-3 py-1.5 rounded-md bg-indigo-600/80 hover:bg-indigo-600 text-white text-xs font-semibold"
+                                    >
+                                        Gerenciar
+                                    </button>
                                 </td>
                             </tr>
                             {% endfor %}
                         {% else %}
                             <tr>
-                                <td colspan="7" class="px-3 py-6 text-center text-slate-400">Nenhum registro VIP encontrado.</td>
+                                <td colspan="8" class="px-3 py-6 text-center text-slate-400">Nenhum registro VIP encontrado.</td>
                             </tr>
                         {% endif %}
                     </tbody>
                 </table>
             </div>
+
+            <dialog id="vip-action-modal" class="w-full max-w-2xl rounded-2xl border border-slate-700 bg-slate-950/95 text-white backdrop:bg-black/70 p-0">
+                <div class="p-6 space-y-5">
+                    <div class="flex items-start justify-between gap-4">
+                        <div>
+                            <p class="text-xs uppercase tracking-wider text-slate-400">Gerenciar VIP</p>
+                            <h3 id="vip-modal-user" class="text-xl font-bold text-white">Usuário</h3>
+                            <p id="vip-modal-role" class="text-sm text-slate-300">Cargo VIP</p>
+                        </div>
+                        <button type="button" id="vip-modal-close" class="h-8 w-8 inline-flex items-center justify-center rounded-md border border-slate-700 text-slate-300 hover:bg-slate-800">×</button>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+                        <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+                            <div class="text-slate-400 text-xs uppercase">Origem</div>
+                            <div id="vip-modal-source" class="font-medium text-slate-200">-</div>
+                        </div>
+                        <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+                            <div class="text-slate-400 text-xs uppercase">Adquirido em</div>
+                            <div id="vip-modal-created" class="font-medium text-slate-200">-</div>
+                        </div>
+                        <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+                            <div class="text-slate-400 text-xs uppercase">Atualizado</div>
+                            <div id="vip-modal-updated" class="font-medium text-slate-200">-</div>
+                        </div>
+                        <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+                            <div class="text-slate-400 text-xs uppercase">Expira em</div>
+                            <div id="vip-modal-expire" class="font-medium text-slate-200">-</div>
+                            <div id="vip-modal-expire-badge" class="text-xs text-slate-400 mt-0.5">-</div>
+                        </div>
+                    </div>
+
+                    <div id="vip-modal-actions" class="space-y-3">
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" id="vip-modal-plus-7" class="px-3 py-1.5 rounded-md bg-emerald-700/80 hover:bg-emerald-700 text-white text-xs font-semibold">+7 dias</button>
+                            <button type="button" id="vip-modal-plus-30" class="px-3 py-1.5 rounded-md bg-emerald-600/80 hover:bg-emerald-600 text-white text-xs font-semibold">+30 dias</button>
+                            <button type="button" id="vip-modal-minus-7" class="px-3 py-1.5 rounded-md bg-amber-700/80 hover:bg-amber-700 text-white text-xs font-semibold">-7 dias</button>
+                            <button type="button" id="vip-modal-minus-30" class="px-3 py-1.5 rounded-md bg-amber-600/80 hover:bg-amber-600 text-white text-xs font-semibold">-30 dias</button>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <input type="number" id="vip-modal-days" min="1" max="3650" value="1" class="w-24 bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white" />
+                            <button type="button" id="vip-modal-plus-custom" class="px-3 py-1.5 rounded-md bg-emerald-500/80 hover:bg-emerald-500 text-black text-xs font-semibold">+Dias</button>
+                            <button type="button" id="vip-modal-minus-custom" class="px-3 py-1.5 rounded-md bg-amber-500/80 hover:bg-amber-500 text-black text-xs font-semibold">-Dias</button>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <select id="vip-modal-role-select" class="bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white min-w-[160px]"></select>
+                            <button type="button" id="vip-modal-remove" class="px-3 py-1.5 rounded-md bg-red-600/80 hover:bg-red-600 text-white text-xs font-semibold">Marcar remoção</button>
+                        </div>
+                        <div id="vip-modal-pending" class="text-xs text-slate-300 rounded-md border border-slate-800 bg-slate-900/60 px-3 py-2">Sem alterações pendentes.</div>
+                        <div class="flex justify-end gap-2 pt-1">
+                            <button type="button" id="vip-modal-cancel" class="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold">Cancelar</button>
+                            <button type="button" id="vip-modal-save" class="px-3 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">Salvar alterações</button>
+                        </div>
+                    </div>
+                </div>
+            </dialog>
 
             <div class="flex items-center justify-between text-xs text-slate-400">
                 <span id="vip-members-total">Total: {{ vip_members_total or 0 }}</span>
@@ -431,7 +414,7 @@
             if (!items || items.length === 0) {
                 tbody.innerHTML = `
                     <tr>
-                        <td colspan="7" class="px-3 py-6 text-center text-slate-400">Nenhum registro VIP encontrado.</td>
+                        <td colspan="8" class="px-3 py-6 text-center text-slate-400">Nenhum registro VIP encontrado.</td>
                     </tr>
                 `;
                 return;
@@ -447,6 +430,7 @@
                             : '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs bg-slate-700 text-slate-300 border border-slate-600">Inativo</span>'}
                     </td>
                     <td class="px-3 py-2 text-slate-300">${escapeHtml(item.source)}</td>
+                    <td class="px-3 py-2 text-slate-300">${escapeHtml(item.created_at_text)}</td>
                     <td class="px-3 py-2 text-slate-300">${escapeHtml(item.updated_at_text)}</td>
                     <td class="px-3 py-2 text-slate-300">
                         <div class="flex flex-col">
@@ -455,24 +439,21 @@
                         </div>
                     </td>
                     <td class="px-3 py-2">
-                        ${item.active
-                            ? `
-                                <div class="vip-action-group flex flex-wrap items-center gap-1.5">
-                                    <button type="button" data-vip-extend="7" data-user-id="${escapeHtml(item.user_id)}" class="px-2 py-1 rounded-md bg-emerald-700/80 hover:bg-emerald-700 text-white text-xs font-semibold">+7d</button>
-                                    <button type="button" data-vip-extend="30" data-user-id="${escapeHtml(item.user_id)}" class="px-2 py-1 rounded-md bg-emerald-600/80 hover:bg-emerald-600 text-white text-xs font-semibold">+30d</button>
-                                    <button type="button" data-vip-reduce="7" data-user-id="${escapeHtml(item.user_id)}" class="px-2 py-1 rounded-md bg-amber-700/80 hover:bg-amber-700 text-white text-xs font-semibold">-7d</button>
-                                    <button type="button" data-vip-reduce="30" data-user-id="${escapeHtml(item.user_id)}" class="px-2 py-1 rounded-md bg-amber-600/80 hover:bg-amber-600 text-white text-xs font-semibold">-30d</button>
-                                    <input type="number" min="1" max="3650" value="15" data-vip-days-input="1" data-user-id="${escapeHtml(item.user_id)}" class="w-16 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white" />
-                                    <button type="button" data-vip-extend-custom="1" data-user-id="${escapeHtml(item.user_id)}" class="px-2 py-1 rounded-md bg-emerald-500/80 hover:bg-emerald-500 text-black text-xs font-semibold">+Dias</button>
-                                    <button type="button" data-vip-reduce-custom="1" data-user-id="${escapeHtml(item.user_id)}" class="px-2 py-1 rounded-md bg-amber-500/80 hover:bg-amber-500 text-black text-xs font-semibold">-Dias</button>
-                                    <select data-vip-switch-select="1" data-user-id="${escapeHtml(item.user_id)}" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white min-w-[108px]">
-                                        ${vipRoleOptions.map((role) => `<option value="${escapeHtml(role.id)}" ${Number(role.id) === Number(item.vip_role_id) ? "selected" : ""}>${escapeHtml(role.name)}</option>`).join("")}
-                                    </select>
-                                    <button type="button" data-vip-switch="1" data-user-id="${escapeHtml(item.user_id)}" class="px-2 py-1 rounded-md bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold">Trocar</button>
-                                    <button type="submit" formaction="/guild/{{ guild.id }}/vip-members/remove" formmethod="post" formnovalidate data-vip-remove="1" name="user_id" value="${escapeHtml(item.user_id)}" class="px-2 py-1 rounded-md bg-red-600/80 hover:bg-red-600 text-white text-xs font-semibold">Remover</button>
-                                </div>
-                            `
-                            : '<span class="text-xs text-slate-500">-</span>'}
+                        <button
+                            type="button"
+                            data-vip-manage="1"
+                            data-user-id="${escapeHtml(item.user_id_text || item.user_id)}"
+                            data-user-label="${escapeHtml(item.user_label)}"
+                            data-vip-role-id="${escapeHtml(item.vip_role_id_text || item.vip_role_id)}"
+                            data-role-label="${escapeHtml(item.role_label)}"
+                            data-source="${escapeHtml(item.source)}"
+                            data-created-at="${escapeHtml(item.created_at_text)}"
+                            data-updated-at="${escapeHtml(item.updated_at_text)}"
+                            data-expires-at="${escapeHtml(item.expires_at_text)}"
+                            data-expires-epoch="${escapeHtml(item.expires_at || "")}"
+                            data-active="${item.active ? "1" : "0"}"
+                            class="px-3 py-1.5 rounded-md bg-indigo-600/80 hover:bg-indigo-600 text-white text-xs font-semibold"
+                        >Gerenciar</button>
                     </td>
                 </tr>
             `).join("");
@@ -551,8 +532,17 @@
                 },
                 body: formData,
             });
-            if (!response.ok) return { ok: false };
-            return await response.json();
+            const raw = await response.text();
+            let payload;
+            try {
+                payload = JSON.parse(raw || "{}");
+            } catch (_err) {
+                payload = { ok: false, error: raw ? String(raw).slice(0, 180) : `HTTP ${response.status}` };
+            }
+            if (!response.ok) {
+                return { ok: false, error: String(payload?.error || `HTTP ${response.status}`) };
+            }
+            return payload;
         };
 
         syncBtn?.addEventListener("click", async (event) => {
@@ -568,6 +558,7 @@
                 setLoading(true, "Sincronizando VIPs...");
                 const formData = new FormData();
                 formData.append("csrf_token", csrfValue);
+                formData.append("mode", "lite");
                 const payload = await postVipAction(`/guild/{{ guild.id }}/vip-members/sync`, formData);
                 if (!payload.ok) {
                     setLoading(false, "Falha ao sincronizar VIPs.");
@@ -583,144 +574,235 @@
             }
         });
 
-        tbody.addEventListener("click", async (event) => {
-            const removeBtn = event.target.closest("button[data-vip-remove='1']");
-            const extendBtn = event.target.closest("button[data-vip-extend]");
-            const reduceBtn = event.target.closest("button[data-vip-reduce]");
-            const extendCustomBtn = event.target.closest("button[data-vip-extend-custom='1']");
-            const reduceCustomBtn = event.target.closest("button[data-vip-reduce-custom='1']");
-            const switchBtn = event.target.closest("button[data-vip-switch='1']");
-            if (!removeBtn && !extendBtn && !reduceBtn && !extendCustomBtn && !reduceCustomBtn && !switchBtn) return;
-            event.preventDefault();
+        const vipModal = document.getElementById("vip-action-modal");
+        const vipModalClose = document.getElementById("vip-modal-close");
+        const vipModalUser = document.getElementById("vip-modal-user");
+        const vipModalRole = document.getElementById("vip-modal-role");
+        const vipModalSource = document.getElementById("vip-modal-source");
+        const vipModalCreated = document.getElementById("vip-modal-created");
+        const vipModalUpdated = document.getElementById("vip-modal-updated");
+        const vipModalExpire = document.getElementById("vip-modal-expire");
+        const vipModalExpireBadge = document.getElementById("vip-modal-expire-badge");
+        const vipModalActions = document.getElementById("vip-modal-actions");
+        const vipModalDays = document.getElementById("vip-modal-days");
+        const vipModalRoleSelect = document.getElementById("vip-modal-role-select");
+        const vipModalPlus7 = document.getElementById("vip-modal-plus-7");
+        const vipModalPlus30 = document.getElementById("vip-modal-plus-30");
+        const vipModalMinus7 = document.getElementById("vip-modal-minus-7");
+        const vipModalMinus30 = document.getElementById("vip-modal-minus-30");
+        const vipModalPlusCustom = document.getElementById("vip-modal-plus-custom");
+        const vipModalMinusCustom = document.getElementById("vip-modal-minus-custom");
+        const vipModalRemove = document.getElementById("vip-modal-remove");
+        const vipModalPending = document.getElementById("vip-modal-pending");
+        const vipModalSave = document.getElementById("vip-modal-save");
+        const vipModalCancel = document.getElementById("vip-modal-cancel");
+        let vipModalState = {
+            userId: "",
+            active: false,
+            baseExpiresEpoch: null,
+            pendingDays: 0,
+            baseRoleId: "",
+            pendingRoleId: "",
+            removeMarked: false,
+        };
+
+        const fillModalRoleOptions = (selectedRoleId) => {
+            if (!vipModalRoleSelect) return;
+            vipModalRoleSelect.innerHTML = vipRoleOptions
+                .map((role) => `<option value="${escapeHtml(role.id)}" ${String(role.id) === String(selectedRoleId || "") ? "selected" : ""}>${escapeHtml(role.name)}</option>`)
+                .join("");
+        };
+
+        const openVipModalFromButton = (btn) => {
+            if (!vipModal) return;
+            vipModalState = {
+                userId: String(btn.getAttribute("data-user-id") || ""),
+                active: String(btn.getAttribute("data-active") || "0") === "1",
+                baseExpiresEpoch: (() => {
+                    const raw = String(btn.getAttribute("data-expires-epoch") || "").trim();
+                    const v = Number(raw);
+                    return Number.isFinite(v) && v > 0 ? v : null;
+                })(),
+                pendingDays: 0,
+                baseRoleId: String(btn.getAttribute("data-vip-role-id") || ""),
+                pendingRoleId: String(btn.getAttribute("data-vip-role-id") || ""),
+                removeMarked: false,
+            };
+            if (!vipModalState.userId) return;
+            if (vipModalUser) vipModalUser.textContent = String(btn.getAttribute("data-user-label") || "Usuário");
+            if (vipModalRole) vipModalRole.textContent = `Cargo atual: ${String(btn.getAttribute("data-role-label") || "-")}`;
+            if (vipModalSource) vipModalSource.textContent = String(btn.getAttribute("data-source") || "-");
+            if (vipModalCreated) vipModalCreated.textContent = String(btn.getAttribute("data-created-at") || "-");
+            if (vipModalUpdated) vipModalUpdated.textContent = String(btn.getAttribute("data-updated-at") || "-");
+            if (vipModalExpire) vipModalExpire.textContent = String(btn.getAttribute("data-expires-at") || "-");
+            if (vipModalExpireBadge) vipModalExpireBadge.textContent = expiryBadge(btn.getAttribute("data-expires-epoch") || "");
+            fillModalRoleOptions(vipModalState.pendingRoleId);
+            if (vipModalDays) vipModalDays.value = "1";
+            if (vipModalActions) vipModalActions.classList.toggle("opacity-40", !vipModalState.active);
+            [vipModalPlus7, vipModalPlus30, vipModalMinus7, vipModalMinus30, vipModalPlusCustom, vipModalMinusCustom, vipModalRemove, vipModalRoleSelect, vipModalDays, vipModalSave]
+                .forEach((el) => { if (el) el.disabled = !vipModalState.active; });
+            if (vipModalPending) vipModalPending.textContent = "Sem alterações pendentes.";
+            vipModalRemove?.classList.remove("ring-2", "ring-red-300");
+            vipModal.showModal();
+        };
+
+        const closeVipModal = () => {
+            if (!vipModal) return;
+            try { vipModal.close(); } catch (_err) {}
+        };
+
+        const formatUtcEpoch = (epoch) => {
+            const ts = Number(epoch || 0);
+            if (!ts || Number.isNaN(ts)) return "Sem prazo";
+            const d = new Date(ts * 1000);
+            const formatted = new Intl.DateTimeFormat("pt-BR", {
+                timeZone: "America/Sao_Paulo",
+                day: "2-digit",
+                month: "2-digit",
+                year: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+                hour12: false,
+            }).format(d);
+            return formatted;
+        };
+
+        const expectedExpiryFromState = () => {
+            const now = Date.now() / 1000;
+            const base = vipModalState.baseExpiresEpoch ? Number(vipModalState.baseExpiresEpoch) : null;
+            const current = base && Number.isFinite(base) ? base : null;
+            if (!current && vipModalState.pendingDays === 0) return null;
+            const baseForMath = current ?? now;
+            return Number(baseForMath + (Number(vipModalState.pendingDays || 0) * 86400));
+        };
+
+        const updatePendingSummary = () => {
+            if (!vipModalPending) return;
+            const parts = [];
+            if (vipModalState.pendingDays > 0) parts.push(`+${vipModalState.pendingDays} dia(s)`);
+            if (vipModalState.pendingDays < 0) parts.push(`${vipModalState.pendingDays} dia(s)`);
+            if (String(vipModalState.pendingRoleId || "") !== String(vipModalState.baseRoleId || "")) {
+                const roleName = (vipRoleOptions.find((r) => String(r.id) === String(vipModalState.pendingRoleId || "")) || {}).name || "novo cargo";
+                parts.push(`Trocar cargo para ${roleName}`);
+            }
+            if (vipModalState.removeMarked) parts.push("Remover VIP");
+            vipModalPending.textContent = parts.length ? `Pendente: ${parts.join(" | ")}` : "Sem alterações pendentes.";
+
+            const epoch = expectedExpiryFromState();
+            if (vipModalExpire) vipModalExpire.textContent = formatUtcEpoch(epoch);
+            if (vipModalExpireBadge) vipModalExpireBadge.textContent = expiryBadge(epoch);
+        };
+
+        const applyPendingDays = (delta) => {
+            if (!vipModalState.active) return;
+            vipModalState.pendingDays = Number(vipModalState.pendingDays || 0) + Number(delta || 0);
+            updatePendingSummary();
+        };
+
+        const setRemoveMarked = (marked) => {
+            vipModalState.removeMarked = !!marked;
+            if (vipModalRemove) {
+                vipModalRemove.classList.toggle("ring-2", vipModalState.removeMarked);
+                vipModalRemove.classList.toggle("ring-red-300", vipModalState.removeMarked);
+                vipModalRemove.textContent = vipModalState.removeMarked ? "Remoção marcada" : "Marcar remoção";
+            }
+            updatePendingSummary();
+        };
+
+        const saveModalChanges = async () => {
+            const userId = String(vipModalState.userId || "").trim();
+            if (!userId) return;
             const csrfInput = document.querySelector("input[name='csrf_token']");
             const csrfValue = String(csrfInput?.value || "");
-
-            if (removeBtn) {
-                const userId = String(removeBtn.value || "").trim();
-                if (!userId) return;
-                removeBtn.disabled = true;
-                try {
+            if (!csrfValue) {
+                setLoading(false, "Sessão expirada. Recarregue a página.");
+                return;
+            }
+            const changes =
+                vipModalState.removeMarked ||
+                Number(vipModalState.pendingDays || 0) !== 0 ||
+                String(vipModalState.pendingRoleId || "") !== String(vipModalState.baseRoleId || "");
+            if (!changes) {
+                setLoading(false, "Nenhuma alteração pendente.");
+                return;
+            }
+            vipModalSave.disabled = true;
+            try {
+                if (vipModalState.removeMarked) {
                     const formData = new FormData();
                     formData.append("csrf_token", csrfValue);
                     formData.append("user_id", userId);
                     const payload = await postVipAction(`/guild/{{ guild.id }}/vip-members/remove`, formData);
-                    if (!payload.ok) return;
-                    setLoading(true, "Removendo VIP...");
+                    if (!payload.ok) {
+                        setLoading(false, payload.error || "Falha ao remover VIP.");
+                        return;
+                    }
                     await fetchRows(currentPage);
-                } finally {
-                    removeBtn.disabled = false;
+                    closeVipModal();
+                    setLoading(false, "VIP removido.");
+                    return;
                 }
-                return;
-            }
 
-            if (extendBtn) {
-                const userId = String(extendBtn.getAttribute("data-user-id") || "").trim();
-                const days = String(extendBtn.getAttribute("data-vip-extend") || "").trim();
-                if (!userId || !days) return;
-                extendBtn.disabled = true;
-                try {
+                if (Number(vipModalState.pendingDays || 0) !== 0) {
                     const formData = new FormData();
                     formData.append("csrf_token", csrfValue);
                     formData.append("user_id", userId);
-                    formData.append("days", days);
-                    const payload = await postVipAction(`/guild/{{ guild.id }}/vip-members/extend`, formData);
-                    if (!payload.ok) return;
-                    setLoading(true, "Estendendo validade...");
-                    await fetchRows(currentPage);
-                } finally {
-                    extendBtn.disabled = false;
+                    const daysAbs = Math.abs(Number(vipModalState.pendingDays || 0));
+                    formData.append("days", String(daysAbs));
+                    const url = Number(vipModalState.pendingDays) > 0
+                        ? `/guild/{{ guild.id }}/vip-members/extend`
+                        : `/guild/{{ guild.id }}/vip-members/reduce`;
+                    const payload = await postVipAction(url, formData);
+                    if (!payload.ok) {
+                        setLoading(false, payload.error || "Falha ao ajustar validade.");
+                        return;
+                    }
                 }
-                return;
-            }
 
-            if (reduceBtn) {
-                const userId = String(reduceBtn.getAttribute("data-user-id") || "").trim();
-                const days = String(reduceBtn.getAttribute("data-vip-reduce") || "").trim();
-                if (!userId || !days) return;
-                reduceBtn.disabled = true;
-                try {
+                if (String(vipModalState.pendingRoleId || "") !== String(vipModalState.baseRoleId || "")) {
                     const formData = new FormData();
                     formData.append("csrf_token", csrfValue);
                     formData.append("user_id", userId);
-                    formData.append("days", days);
-                    const payload = await postVipAction(`/guild/{{ guild.id }}/vip-members/reduce`, formData);
-                    if (!payload.ok) return;
-                    setLoading(true, "Reduzindo validade...");
-                    await fetchRows(currentPage);
-                } finally {
-                    reduceBtn.disabled = false;
-                }
-                return;
-            }
-
-            if (extendCustomBtn) {
-                const userId = String(extendCustomBtn.getAttribute("data-user-id") || "").trim();
-                const input = Array.from(tbody.querySelectorAll("input[data-vip-days-input='1']")).find(
-                    (node) => String(node.getAttribute("data-user-id") || "") === userId
-                );
-                const days = String(input?.value || "").trim();
-                if (!userId || !days) return;
-                extendCustomBtn.disabled = true;
-                try {
-                    const formData = new FormData();
-                    formData.append("csrf_token", csrfValue);
-                    formData.append("user_id", userId);
-                    formData.append("days", days);
-                    const payload = await postVipAction(`/guild/{{ guild.id }}/vip-members/extend`, formData);
-                    if (!payload.ok) return;
-                    setLoading(true, "Aplicando dias...");
-                    await fetchRows(currentPage);
-                } finally {
-                    extendCustomBtn.disabled = false;
-                }
-                return;
-            }
-
-            if (reduceCustomBtn) {
-                const userId = String(reduceCustomBtn.getAttribute("data-user-id") || "").trim();
-                const input = Array.from(tbody.querySelectorAll("input[data-vip-days-input='1']")).find(
-                    (node) => String(node.getAttribute("data-user-id") || "") === userId
-                );
-                const days = String(input?.value || "").trim();
-                if (!userId || !days) return;
-                reduceCustomBtn.disabled = true;
-                try {
-                    const formData = new FormData();
-                    formData.append("csrf_token", csrfValue);
-                    formData.append("user_id", userId);
-                    formData.append("days", days);
-                    const payload = await postVipAction(`/guild/{{ guild.id }}/vip-members/reduce`, formData);
-                    if (!payload.ok) return;
-                    setLoading(true, "Aplicando redução...");
-                    await fetchRows(currentPage);
-                } finally {
-                    reduceCustomBtn.disabled = false;
-                }
-                return;
-            }
-
-            if (switchBtn) {
-                const userId = String(switchBtn.getAttribute("data-user-id") || "").trim();
-                const select = Array.from(tbody.querySelectorAll("select[data-vip-switch-select='1']")).find(
-                    (node) => String(node.getAttribute("data-user-id") || "") === userId
-                );
-                const newRoleId = String(select?.value || "").trim();
-                if (!userId || !newRoleId) return;
-                switchBtn.disabled = true;
-                try {
-                    const formData = new FormData();
-                    formData.append("csrf_token", csrfValue);
-                    formData.append("user_id", userId);
-                    formData.append("new_role_id", newRoleId);
+                    formData.append("new_role_id", String(vipModalState.pendingRoleId || ""));
                     const payload = await postVipAction(`/guild/{{ guild.id }}/vip-members/switch`, formData);
-                    if (!payload.ok) return;
-                    setLoading(true, "Trocando VIP...");
-                    await fetchRows(currentPage);
-                } finally {
-                    switchBtn.disabled = false;
+                    if (!payload.ok) {
+                        setLoading(false, payload.error || "Falha ao trocar VIP.");
+                        return;
+                    }
                 }
+
+                await fetchRows(currentPage);
+                closeVipModal();
+                setLoading(false, "Alterações salvas.");
+            } finally {
+                vipModalSave.disabled = false;
             }
+        };
+
+        tbody.addEventListener("click", async (event) => {
+            const manageBtn = event.target.closest("button[data-vip-manage='1']");
+            if (!manageBtn) return;
+            event.preventDefault();
+            openVipModalFromButton(manageBtn);
         });
+
+        vipModalClose?.addEventListener("click", closeVipModal);
+        vipModalCancel?.addEventListener("click", closeVipModal);
+        vipModal?.addEventListener("click", (event) => {
+            if (event.target === vipModal) closeVipModal();
+        });
+        vipModalPlus7?.addEventListener("click", () => applyPendingDays(7));
+        vipModalPlus30?.addEventListener("click", () => applyPendingDays(30));
+        vipModalMinus7?.addEventListener("click", () => applyPendingDays(-7));
+        vipModalMinus30?.addEventListener("click", () => applyPendingDays(-30));
+        vipModalPlusCustom?.addEventListener("click", () => applyPendingDays(Math.abs(Number(String(vipModalDays?.value || "1").trim()) || 1)));
+        vipModalMinusCustom?.addEventListener("click", () => applyPendingDays(-Math.abs(Number(String(vipModalDays?.value || "1").trim()) || 1)));
+        vipModalRoleSelect?.addEventListener("change", () => {
+            vipModalState.pendingRoleId = String(vipModalRoleSelect.value || "");
+            updatePendingSummary();
+        });
+        vipModalRemove?.addEventListener("click", () => setRemoveMarked(!vipModalState.removeMarked));
+        vipModalSave?.addEventListener("click", saveModalChanges);
 
         applyStaticExpiryBadges();
         updateStatsFromItems(

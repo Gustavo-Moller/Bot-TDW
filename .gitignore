@@ -8,6 +8,7 @@ token_local.txt
 # Python artifacts
 __pycache__/
 *.pyc
+_tmp_compile/
 
 # Secrets
 .env

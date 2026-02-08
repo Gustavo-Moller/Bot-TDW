@@ -4,6 +4,7 @@ import secrets
 import json
 import logging
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 import discord
 from fastapi import APIRouter, Request, UploadFile, File, Form
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -166,7 +167,8 @@ def _format_ts(ts: float | None) -> str:
     if not ts:
         return "-"
     try:
-        return datetime.fromtimestamp(float(ts), tz=timezone.utc).strftime("%d/%m/%Y %H:%M UTC")
+        dt_local = datetime.fromtimestamp(float(ts), tz=timezone.utc).astimezone(ZoneInfo("America/Sao_Paulo"))
+        return dt_local.strftime("%d/%m/%Y %H:%M")
     except (TypeError, ValueError, OSError):
         return "-"
 
@@ -792,6 +794,46 @@ async def _load_vip_members_panel_data(request: Request, guild: discord.Guild, g
     for row in rows:
         user_id = int(row["user_id"])
         member = guild.get_member(user_id)
+        member_missing = False
+        if member is None and hasattr(guild, "fetch_member"):
+            try:
+                fetched_member, fetch_err = await run_in_bot_loop_safe(guild.fetch_member(user_id))
+                if not fetch_err and fetched_member is not None:
+                    member = fetched_member
+                elif fetch_err:
+                    logger.debug(
+                        json.dumps(
+                            {
+                                "event": "vip.member_probe_error",
+                                "guild_id": int(guild.id),
+                                "user_id": int(user_id),
+                                "error": str(fetch_err),
+                            },
+                            ensure_ascii=True,
+                        )
+                    )
+            except discord.NotFound:
+                member_missing = True
+            except Exception as exc:
+                message = str(exc or "")
+                if "10007" in message or "Unknown Member" in message:
+                    member_missing = True
+                else:
+                    logger.debug(
+                        json.dumps(
+                            {
+                                "event": "vip.member_probe_exception",
+                                "guild_id": int(guild.id),
+                                "user_id": int(user_id),
+                                "error": message,
+                            },
+                            ensure_ascii=True,
+                        )
+                    )
+        if member is None and member_missing:
+            await delete_vip_member(guild.id, user_id)
+            cleaned_invalid += 1
+            continue
         role = role_map.get(int(row["vip_role_id"]))
         user_name = str(getattr(member, "display_name", "") or getattr(member, "name", "") or "").strip()
         role_name = str(getattr(role, "name", "") or "").strip()
@@ -809,6 +851,8 @@ async def _load_vip_members_panel_data(request: Request, guild: discord.Guild, g
         items.append(
             {
                 **row,
+                "user_id_text": str(user_id),
+                "vip_role_id_text": str(role_id),
                 "user_label": user_name or "Usuario indisponivel",
                 "role_label": (role_name or "Cargo indisponivel") if effective_active else "Sem cargo VIP",
                 "active": effective_active,
@@ -1028,7 +1072,16 @@ async def _ensure_vip_member_by_id(guild: discord.Guild, guild_config, user_id: 
 
     member = guild.get_member(int(user_id))
     if member is None and hasattr(guild, "fetch_member"):
-        member, fetch_err = await run_in_bot_loop_safe(guild.fetch_member(int(user_id)))
+        try:
+            member, fetch_err = await run_in_bot_loop_safe(guild.fetch_member(int(user_id)))
+        except discord.NotFound:
+            return False, None, "Membro nao encontrado no servidor."
+        except discord.Forbidden:
+            return False, None, "Sem permissao para buscar membro no servidor."
+        except discord.HTTPException as exc:
+            return False, None, f"Falha ao buscar membro: {exc}"
+        except Exception as exc:
+            return False, None, f"Falha ao buscar membro: {exc}"
         if fetch_err:
             return False, None, str(fetch_err)
     if member is None:
@@ -1478,14 +1531,19 @@ async def guild_vip_members_sync(request: Request, guild_id: int):
     form = await request.form()
     csrf_token = request.session.get("csrf_token")
     if not csrf_token or not secrets.compare_digest(str(form.get("csrf_token") or ""), csrf_token):
+        if _wants_json_response(request):
+            return JSONResponse({"ok": False, "error": "Sessao expirada. Recarregue a pagina."}, status_code=400)
         return _render_guild_error(request, "Sessao expirada. Recarregue a pagina.")
 
+    sync_mode = str(form.get("mode") or "lite").strip().lower()
+    if sync_mode not in {"lite", "full"}:
+        sync_mode = "lite"
     cfg = await get_guild_config(guild.id)
     vip_ids = {int(role_id) for role_id in (getattr(cfg, "vip_role_ids", []) or []) if int(role_id)}
     fetched_members: list[discord.Member] = []
     chunk_err: str | None = None
     fetch_err: str | None = None
-    if vip_ids and hasattr(guild, "chunk"):
+    if sync_mode == "full" and vip_ids and hasattr(guild, "chunk"):
         _, chunk_err = await run_in_bot_loop_safe(guild.chunk(cache=True))
         if chunk_err:
             logger.debug(
@@ -1498,7 +1556,7 @@ async def guild_vip_members_sync(request: Request, guild_id: int):
                     ensure_ascii=True,
                 )
             )
-    if vip_ids:
+    if sync_mode == "full" and vip_ids:
         fetched_members, fetch_err = await _fetch_all_members(guild)
         if fetch_err:
             logger.debug(
@@ -1526,7 +1584,7 @@ async def guild_vip_members_sync(request: Request, guild_id: int):
     http_current: dict[int, int] = {}
     http_err: str | None = None
     http_scanned = 0
-    if vip_ids:
+    if sync_mode == "full" and vip_ids:
         http_current, http_err, http_scanned = await _collect_current_vips_http(guild, vip_ids)
         positions = _role_positions(guild)
         for user_id, role_id in http_current.items():
@@ -1547,6 +1605,9 @@ async def guild_vip_members_sync(request: Request, guild_id: int):
         fetched_members=fetched_members,
         http_err=http_err,
     )
+    if sync_mode != "full":
+        can_deactivate = False
+        skip_reason = "lite_mode_no_deactivate"
     deactivated_total = 0
     if can_deactivate:
         for stale_id in stale_ids:
@@ -1570,6 +1631,7 @@ async def guild_vip_members_sync(request: Request, guild_id: int):
             {
                 "event": "vip.sync.summary",
                 "guild_id": int(guild.id),
+                "sync_mode": sync_mode,
                 "vip_ids_count": len(vip_ids),
                 "vip_ids": sorted(int(role_id) for role_id in vip_ids),
                 "chunk_error": str(chunk_err) if chunk_err else "",
@@ -1594,6 +1656,7 @@ async def guild_vip_members_sync(request: Request, guild_id: int):
         return JSONResponse(
             {
                 "ok": True,
+                "mode": sync_mode,
                 "synced": len(current),
                 "deactivated": int(deactivated_total),
                 "fetch_error": str(fetch_err or ""),
@@ -1614,6 +1677,8 @@ async def guild_vip_members_remove(request: Request, guild_id: int):
     form = await request.form()
     csrf_token = request.session.get("csrf_token")
     if not csrf_token or not secrets.compare_digest(str(form.get("csrf_token") or ""), csrf_token):
+        if _wants_json_response(request):
+            return JSONResponse({"ok": False, "error": "Sessao expirada. Recarregue a pagina."}, status_code=400)
         return _render_guild_error(request, "Sessao expirada. Recarregue a pagina.")
     raw_user_id = str(form.get("user_id") or "").strip()
     if not raw_user_id.isdigit():
@@ -1674,6 +1739,8 @@ async def guild_vip_members_extend(request: Request, guild_id: int):
     form = await request.form()
     csrf_token = request.session.get("csrf_token")
     if not csrf_token or not secrets.compare_digest(str(form.get("csrf_token") or ""), csrf_token):
+        if _wants_json_response(request):
+            return JSONResponse({"ok": False, "error": "Sessao expirada. Recarregue a pagina."}, status_code=400)
         return _render_guild_error(request, "Sessao expirada. Recarregue a pagina.")
 
     raw_user_id = str(form.get("user_id") or "").strip()
@@ -1723,6 +1790,8 @@ async def guild_vip_members_reduce(request: Request, guild_id: int):
     form = await request.form()
     csrf_token = request.session.get("csrf_token")
     if not csrf_token or not secrets.compare_digest(str(form.get("csrf_token") or ""), csrf_token):
+        if _wants_json_response(request):
+            return JSONResponse({"ok": False, "error": "Sessao expirada. Recarregue a pagina."}, status_code=400)
         return _render_guild_error(request, "Sessao expirada. Recarregue a pagina.")
 
     raw_user_id = str(form.get("user_id") or "").strip()
@@ -1779,6 +1848,8 @@ async def guild_vip_members_switch(request: Request, guild_id: int):
     form = await request.form()
     csrf_token = request.session.get("csrf_token")
     if not csrf_token or not secrets.compare_digest(str(form.get("csrf_token") or ""), csrf_token):
+        if _wants_json_response(request):
+            return JSONResponse({"ok": False, "error": "Sessao expirada. Recarregue a pagina."}, status_code=400)
         return _render_guild_error(request, "Sessao expirada. Recarregue a pagina.")
 
     raw_user_id = str(form.get("user_id") or "").strip()

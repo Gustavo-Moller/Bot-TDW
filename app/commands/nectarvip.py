@@ -49,6 +49,14 @@ def _safe_channel_name(raw: str) -> str:
     return value[:80]
 
 
+def _is_admin_member(member: discord.Member) -> bool:
+    if member.guild.owner_id == member.id:
+        return True
+    if member.guild_permissions.administrator:
+        return True
+    return any(role.permissions.administrator for role in member.roles)
+
+
 async def _ensure_vip(interaction: discord.Interaction) -> tuple[discord.Member | None, discord.Role | None, object | None]:
     if interaction.guild is None or not isinstance(interaction.user, discord.Member):
         await interaction.response.send_message(
@@ -339,6 +347,12 @@ class _VipAssignUserSelect(discord.ui.UserSelect):
                 "Usuário inválido.", ephemeral=True
             )
             return
+        if _is_admin_member(target):
+            await interaction.response.send_message(
+                "Não é permitido aplicar cargo VIP em quem possui Administrador.",
+                ephemeral=True,
+            )
+            return
         role_id = await repositories.get_vip_custom_role(interaction.guild.id, member.id)
         role = interaction.guild.get_role(role_id) if role_id else None
         if role is None:
@@ -433,6 +447,12 @@ class _VipShawtyUserSelect(discord.ui.UserSelect):
             await repositories.remove_shawty_target(interaction.guild.id, member.id, target.id)
             await interaction.response.send_message(
                 f"Shawty removido de {target.mention}.", ephemeral=True
+            )
+            return
+        if _is_admin_member(target):
+            await interaction.response.send_message(
+                "Não é permitido aplicar Shawty em quem possui Administrador.",
+                ephemeral=True,
             )
             return
         if len(current_targets) >= limit:
@@ -545,8 +565,20 @@ class _VipListRoleHoldersButton(discord.ui.Button):
                 "Ninguém possui esse cargo.", ephemeral=True
             )
             return
+        total_holders = len(role.members)
+        overflow = total_holders - len(holders)
+        description = " ".join(holders)
+        if overflow > 0:
+            description = f"{description}\n+{overflow} membro(s) não exibido(s)."
+        embed = discord.Embed(
+            title="Membros com seu cargo",
+            description=description,
+            color=discord.Color.blurple(),
+        )
+        embed.add_field(name="Cargo", value=role.mention, inline=True)
+        embed.add_field(name="Total", value=str(total_holders), inline=True)
         await interaction.response.send_message(
-            "Membros com seu cargo:\n" + " ".join(holders),
+            embed=embed,
             ephemeral=True,
             allowed_mentions=discord.AllowedMentions.none(),
         )

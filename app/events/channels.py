@@ -97,7 +97,7 @@ async def on_guild_channel_create(channel: discord.abc.GuildChannel):
 @bot.listen("on_guild_channel_delete")
 async def on_guild_channel_delete(channel: discord.abc.GuildChannel):
     guild_config = await get_guild_config(channel.guild.id)
-    channel_logs = await _get_channel_logs(channel.guild, guild_config)
+    channel_logs = await _get_log_target(channel, guild_config)
     if channel_logs is None:
         return
     audit_cache = _get_channel_audit_cache_seconds(guild_config)

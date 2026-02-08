@@ -113,6 +113,7 @@ def test_vip_members_route_returns_paginated_payload(monkeypatch):
     assert payload["total"] == 1
     assert payload["page"] == 1
     assert payload["items"][0]["user_id"] == 10
+    assert payload["items"][0]["user_id_text"] == "10"
 
 
 def test_vip_members_route_hides_role_for_inactive(monkeypatch):
@@ -153,6 +154,60 @@ def test_vip_members_route_hides_role_for_inactive(monkeypatch):
     payload = response.json()
     assert payload["ok"] is True
     assert payload["items"] == []
+
+
+def test_vip_members_route_removes_missing_member_unknown_member(monkeypatch):
+    fake_guild = _FakeGuild(
+        id=7015,
+        roles=[_FakeRole(id=1001, name="Driller")],
+        member_map={},
+    )
+    deleted = []
+
+    async def _fake_count(_guild_id, q="", status="active"):
+        return 1
+
+    async def _fake_list(_guild_id, q="", status="active", limit=15, offset=0):
+        return [
+            {
+                "guild_id": 7015,
+                "user_id": 775907883111940108,
+                "vip_role_id": 1001,
+                "source": "painel_sync",
+                "created_at": 0.0,
+                "updated_at": 0.0,
+                "expires_at": None,
+                "active": True,
+            }
+        ]
+
+    async def _fake_delete(guild_id, user_id):
+        deleted.append((guild_id, user_id))
+
+    async def _raise_unknown_member(_coro):
+        try:
+            _coro.close()
+        except Exception:
+            pass
+        raise Exception("404 Not Found (error code: 10007): Unknown Member")
+
+    async def _fake_fetch_member(_uid):
+        return None
+
+    setattr(fake_guild, "fetch_member", _fake_fetch_member)
+    monkeypatch.setattr(guild_route, "count_vip_members", _fake_count)
+    monkeypatch.setattr(guild_route, "list_vip_members", _fake_list)
+    monkeypatch.setattr(guild_route, "list_vip_custom_roles", _empty_custom_roles)
+    monkeypatch.setattr(guild_route, "delete_vip_member", _fake_delete)
+    monkeypatch.setattr(guild_route, "run_in_bot_loop_safe", _raise_unknown_member)
+    client = _build_client(monkeypatch, fake_guild)
+
+    response = client.get("/guild/7015/vip-members?vip_status=all")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["ok"] is True
+    assert payload["items"] == []
+    assert deleted == [(7015, 775907883111940108)]
 
 
 def test_vip_sync_collects_all_members_and_uses_highest_role(monkeypatch):
@@ -255,7 +310,7 @@ def test_vip_sync_uses_fetched_members_when_cache_is_partial(monkeypatch):
     client = _build_client(monkeypatch, fake_guild)
     response = client.post(
         "/guild/7010/vip-members/sync",
-        data={"csrf_token": "csrf-test"},
+        data={"csrf_token": "csrf-test", "mode": "full"},
         headers={"x-requested-with": "fetch", "accept": "application/json"},
     )
     assert response.status_code == 200
@@ -330,7 +385,7 @@ def test_vip_sync_uses_http_members_fallback_when_cache_and_fetch_miss(monkeypat
     client = _build_client(monkeypatch, fake_guild)
     response = client.post(
         "/guild/7012/vip-members/sync",
-        data={"csrf_token": "csrf-test"},
+        data={"csrf_token": "csrf-test", "mode": "full"},
         headers={"x-requested-with": "fetch", "accept": "application/json"},
     )
     assert response.status_code == 200
@@ -367,6 +422,31 @@ def test_vip_members_ensure_upserts_by_user_id(monkeypatch):
     assert payload["user_id"] == 775907883111940108
     assert payload["vip_role_id"] == 4001
     assert upserts == [(7013, 775907883111940108, 4001, "painel_probe")]
+
+
+def test_vip_members_ensure_handles_fetch_member_not_found(monkeypatch):
+    role = _FakeRole(id=4001, name="Slime", position=7, members=[])
+    fake_guild = _FakeGuild(
+        id=7014,
+        roles=[role],
+        member_map={},
+    )
+
+    async def _raise_not_found(_coro):
+        raise Exception("404 Not Found (error code: 10007): Unknown Member")
+
+    monkeypatch.setattr(guild_route, "run_in_bot_loop_safe", _raise_not_found)
+    monkeypatch.setattr(guild_route, "list_vip_custom_role_ids", _empty_custom_role_ids)
+    client = _build_client(monkeypatch, fake_guild)
+    response = client.post(
+        "/guild/7014/vip-members/ensure",
+        data={"csrf_token": "csrf-test", "user_id": "775907883111940108"},
+        headers={"x-requested-with": "fetch", "accept": "application/json"},
+    )
+    assert response.status_code == 400
+    payload = response.json()
+    assert payload["ok"] is False
+    assert "Membro não encontrado no servidor." == payload["error"]
 
 
 def test_vip_remove_returns_ok_on_success(monkeypatch):

@@ -136,22 +136,3 @@ async def perfil(interaction: discord.Interaction, usuario: Optional[discord.Mem
         embed.set_image(url=banner_url)
 
     await send_public_followup(interaction, guild_config, embed=embed)
-    guild_config = await get_ready_config(interaction, "utilities")
-    if guild_config is None:
-        return
-    await safe_defer(interaction)
-    if not await ensure_guild_interaction(interaction):
-        return
-
-    member = resolve_member(interaction, usuario)
-    if member is None:
-        await interaction.followup.send("Nao consegui carregar este usuario.", ephemeral=True)
-        return
-
-    embed = _build_profile_embed(member)
-
-    banner_url = await _get_banner_url(member)
-    if banner_url:
-        embed.set_image(url=banner_url)
-
-    await send_public_followup(interaction, guild_config, embed=embed)
