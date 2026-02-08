@@ -4,7 +4,7 @@ from app.bot_instance import bot
 from app.utils import get_guild_config_for_interaction, has_command_role
 from utils.permissions import is_config_admin
 
-PUBLIC_COMMANDS = {"tempo-call", "top-xp", "perfil"}
+PUBLIC_COMMANDS = {"tempo-call", "top-xp", "perfil", "comprarvip"}
 _CMD_RATE_BUCKETS: dict[tuple[int, int], list[float]] = {}
 _CMD_RATE_LAST_PRUNE = 0.0
 _CMD_RATE_LIMIT = 8

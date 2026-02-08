@@ -31,6 +31,8 @@ def init_custom_embeds_table() -> None:
             description TEXT NOT NULL,
             image_url TEXT NOT NULL,
             color TEXT NOT NULL,
+            sent_channel_id INTEGER NOT NULL DEFAULT 0,
+            sent_message_id INTEGER NOT NULL DEFAULT 0,
             created_at REAL NOT NULL,
             updated_at REAL NOT NULL
         )
@@ -42,6 +44,10 @@ def init_custom_embeds_table() -> None:
     existing = {row[1] for row in database.fetchall("PRAGMA table_info(custom_embeds)")}
     if "color" not in existing:
         database.execute("ALTER TABLE custom_embeds ADD COLUMN color TEXT NOT NULL DEFAULT ''")
+    if "sent_channel_id" not in existing:
+        database.execute("ALTER TABLE custom_embeds ADD COLUMN sent_channel_id INTEGER NOT NULL DEFAULT 0")
+    if "sent_message_id" not in existing:
+        database.execute("ALTER TABLE custom_embeds ADD COLUMN sent_message_id INTEGER NOT NULL DEFAULT 0")
 
 
 def list_custom_embeds(guild_id: int) -> list[dict]:
@@ -56,7 +62,7 @@ def list_custom_embeds(guild_id: int) -> list[dict]:
     """
     rows = database.fetchall(
         """
-        SELECT id, name, channel_id, description, image_url, color
+        SELECT id, name, channel_id, description, image_url, color, sent_channel_id, sent_message_id
         FROM custom_embeds
         WHERE guild_id = ?
         ORDER BY name COLLATE NOCASE
@@ -71,6 +77,8 @@ def list_custom_embeds(guild_id: int) -> list[dict]:
             "description": str(row[3] or ""),
             "image_url": str(row[4] or ""),
             "color": str(row[5] or ""),
+            "sent_channel_id": int(row[6] or 0),
+            "sent_message_id": int(row[7] or 0),
         }
         for row in rows
     ]
@@ -88,7 +96,7 @@ def get_custom_embed(guild_id: int, embed_id: int) -> dict | None:
     """
     row = database.fetchone(
         """
-        SELECT id, name, channel_id, description, image_url, color
+        SELECT id, name, channel_id, description, image_url, color, sent_channel_id, sent_message_id
         FROM custom_embeds
         WHERE guild_id = ? AND id = ?
         """,
@@ -103,6 +111,8 @@ def get_custom_embed(guild_id: int, embed_id: int) -> dict | None:
         "description": str(row[3] or ""),
         "image_url": str(row[4] or ""),
         "color": str(row[5] or ""),
+        "sent_channel_id": int(row[6] or 0),
+        "sent_message_id": int(row[7] or 0),
     }
 
 
@@ -199,4 +209,28 @@ def delete_custom_embed(guild_id: int, embed_id: int) -> None:
     database.execute(
         "DELETE FROM custom_embeds WHERE guild_id = ? AND id = ?",
         (_normalize_guild_id(guild_id), int(embed_id)),
+    )
+
+
+def set_custom_embed_sent_message(
+    guild_id: int,
+    embed_id: int,
+    sent_channel_id: int,
+    sent_message_id: int,
+) -> None:
+    """Stores the last sent message reference for update-on-send behavior."""
+    now = time.time()
+    database.execute(
+        """
+        UPDATE custom_embeds
+        SET sent_channel_id = ?, sent_message_id = ?, updated_at = ?
+        WHERE guild_id = ? AND id = ?
+        """,
+        (
+            int(sent_channel_id or 0),
+            int(sent_message_id or 0),
+            float(now),
+            _normalize_guild_id(guild_id),
+            int(embed_id),
+        ),
     )

@@ -16,4 +16,4 @@ from . import xp  # noqa: F401
 from . import support_tickets  # noqa: F401
 from . import insta_verification  # noqa: F401
 from . import nectarvip  # noqa: F401
-
+from . import vip_checkout  # noqa: F401

@@ -374,7 +374,12 @@ SHAWTY_ROLE_ID: int = _env_int("SHAWTY_ROLE_ID", 0)
 
 VIP_CALL_LIMIT: int = _env_int("VIP_CALL_LIMIT", 1)
 VIP_EXPIRATION_WATCH_INTERVAL_SECONDS: int = _env_int("VIP_EXPIRATION_WATCH_INTERVAL_SECONDS", 300)
-"""Limite de calls simultâneas para VIP."""
+"""Limite de calls simultaneas para VIP."""
+
+MP_ACCESS_TOKEN: str = _env_str("MP_ACCESS_TOKEN", "")
+MP_WEBHOOK_SECRET: str = _env_str("MP_WEBHOOK_SECRET", "")
+MP_ENV: str = (_env_str("MP_ENV", "sandbox") or "sandbox").lower()
+MP_WEBHOOK_URL: str = _env_str("MP_WEBHOOK_URL", "")
 
 
 # ============================================================================
@@ -758,7 +763,7 @@ DEFAULT_VOICE_CHAT_CLEANUP_TIMEZONE: str = os.getenv(
 # Slash Commands defaults
 DEFAULT_SLASH_ENABLED_COMMANDS: list[str] = _env_csv_strings(
     "DEFAULT_SLASH_ENABLED_COMMANDS",
-    ["perfil", "tempo-call", "top-xp", "nectarvip"],
+    ["perfil", "tempo-call", "top-xp", "nectarvip", "comprarvip"],
 )
 
 # Command Role IDs (nome -> lista de role IDs)

@@ -116,6 +116,94 @@
                    {% endif %}
                 </div>
              </div>
+
+             <div class="subcard vip-payment-card space-y-4 pt-6 border-t border-slate-800">
+                <div>
+                    <h4 class="text-base font-semibold text-white">Compra VIP (Mercado Pago)</h4>
+                    <p class="text-sm text-muted-foreground">Configure cobrança Pix, canais e preços por VIP.</p>
+                </div>
+                {% set payment = vip_payment_settings or {} %}
+                {% set payment_enabled = payment.get('mp_enabled', False) %}
+                {% set payment_channel = payment.get('vip_purchase_channel_id', 0) %}
+                {% set payment_log_channel = payment.get('vip_purchase_log_channel_id', 0) %}
+                {% set payment_expire = payment.get('vip_pix_expire_minutes', 15) %}
+                {% set price_map = payment.get('vip_price_map', {}) %}
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <label class="flex items-center gap-2 cursor-pointer select-none">
+                        <input type="checkbox" name="mp_enabled" {% if payment_enabled %}checked{% endif %} class="rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950 w-4 h-4" />
+                        <span class="text-sm text-slate-300">Habilitar compra VIP via Mercado Pago</span>
+                    </label>
+                    <div>
+                        <label class="text-xs font-medium text-slate-400 block mb-1.5">Expiração Pix (minutos)</label>
+                        <input type="number" name="vip_pix_expire_minutes" min="5" max="120" value="{{ payment_expire }}" class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-primary outline-none" />
+                    </div>
+                    <div>
+                        <label class="text-xs font-medium text-slate-400 block mb-1.5">Canal de compra</label>
+                        <select name="vip_purchase_channel_id" class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-primary outline-none">
+                            <option value="0" {% if payment_channel == 0 %}selected{% endif %}>Não definido</option>
+                            {% for channel in channels %}
+                            <option value="{{ channel.id }}" {% if payment_channel == channel.id %}selected{% endif %}># {{ channel.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-xs font-medium text-slate-400 block mb-1.5">Categoria de log da compra</label>
+                        <select name="vip_purchase_log_channel_id" class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-primary outline-none">
+                            <option value="0" {% if payment_log_channel == 0 %}selected{% endif %}>Não definido</option>
+                            {% for category in categories %}
+                            <option value="{{ category.id }}" {% if payment_log_channel == category.id %}selected{% endif %}>{{ category.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <p class="text-[11px] text-slate-500 mt-1">O bot cria/usa automaticamente o canal <code>log-mercado-pago</code> nessa categoria.</p>
+                    </div>
+                </div>
+
+                <div class="rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-3">
+                    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                        <div>
+                            <p class="text-sm font-semibold text-white">Painel de compra no Discord</p>
+                            <p class="text-xs text-slate-400">Publica/atualiza imediatamente a mensagem fixa com seletor de VIP no canal de compra.</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span id="vip-purchase-publish-feedback" class="text-xs text-slate-400">Pronto</span>
+                            <button
+                                type="button"
+                                id="vip-purchase-publish-btn"
+                                class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold shadow-md shadow-indigo-600/30"
+                            >
+                                Enviar painel fixo
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="space-y-3">
+                    <p class="text-xs uppercase tracking-wider text-slate-400">Preço por cargo VIP (BRL)</p>
+                    {% if current.vip_role_ids and (current.vip_role_ids | length) > 0 %}
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {% for role in roles if role.id in (current.vip_role_ids or []) %}
+                        {% set role_key = role.id | string %}
+                        <div class="rounded-lg border border-slate-800 bg-slate-900/40 p-3">
+                            <label class="text-sm text-slate-300 block mb-1.5">{{ role.name }}</label>
+                            <input
+                                type="text"
+                                inputmode="decimal"
+                                name="vip_price_{{ role.id }}"
+                                value="{{ price_map.get(role_key, '') }}"
+                                placeholder="Ex.: 49,90"
+                                class="w-full bg-slate-950 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-primary outline-none"
+                            />
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <div class="py-4 text-center text-sm text-muted-foreground bg-slate-900/10 rounded-xl border border-dashed border-slate-800">
+                        Selecione cargos VIP para definir os preços.
+                    </div>
+                    {% endif %}
+                </div>
+             </div>
         </div>
 
         <div class="subcard vip-members-card space-y-4 pt-6 border-t border-slate-800">
@@ -336,6 +424,8 @@
     document.addEventListener("DOMContentLoaded", () => {
         const btn = document.getElementById("vip-members-search-btn");
         const syncBtn = document.getElementById("vip-members-sync-btn");
+        const purchasePublishBtn = document.getElementById("vip-purchase-publish-btn");
+        const purchasePublishFeedback = document.getElementById("vip-purchase-publish-feedback");
         const qInput = document.getElementById("vip-members-q");
         const statusSelect = document.getElementById("vip-members-status");
         const tbody = document.getElementById("vip-members-tbody");
@@ -544,6 +634,30 @@
             }
             return payload;
         };
+
+        purchasePublishBtn?.addEventListener("click", async (event) => {
+            event.preventDefault();
+            const csrfInput = document.querySelector("input[name='csrf_token']");
+            const csrfValue = String(csrfInput?.value || "");
+            if (!csrfValue) {
+                if (purchasePublishFeedback) purchasePublishFeedback.textContent = "Sessão expirada.";
+                return;
+            }
+            purchasePublishBtn.disabled = true;
+            if (purchasePublishFeedback) purchasePublishFeedback.textContent = "Enviando...";
+            try {
+                const formData = new FormData();
+                formData.append("csrf_token", csrfValue);
+                const payload = await postVipAction(`/guild/{{ guild.id }}/vip-purchase/publish`, formData);
+                if (!payload.ok) {
+                    if (purchasePublishFeedback) purchasePublishFeedback.textContent = payload.error || "Falha ao enviar painel.";
+                    return;
+                }
+                if (purchasePublishFeedback) purchasePublishFeedback.textContent = "Painel publicado/atualizado.";
+            } finally {
+                purchasePublishBtn.disabled = false;
+            }
+        });
 
         syncBtn?.addEventListener("click", async (event) => {
             event.preventDefault();

@@ -6,3 +6,4 @@ from .xp import *
 from .voice import *
 from .social import *
 from .vip import *
+from .vip_payments import *

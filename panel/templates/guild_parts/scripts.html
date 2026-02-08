@@ -740,7 +740,11 @@
           });
           const json = await res.json();
           if (json.ok) {
-            showToast("Embed enviada com sucesso.", "success");
+            if (String(json.action || "") === "updated") {
+              showToast("Embed atualizada com sucesso.", "success");
+            } else {
+              showToast("Embed enviada com sucesso.", "success");
+            }
           } else {
             showToast(json.error || "Falha ao enviar embed.", "error");
           }
@@ -867,8 +871,25 @@
             showToast("Embed personalizada salva!", "success");
 
             closeModal(customEmbedModal);
-
-            setTimeout(() => location.reload(), 1000); // Reload to show in list
+            // Mantém a UX sem recarregar a página ao salvar no modal.
+            const savedId = String(json.id || "").trim();
+            const name = String(document.getElementById("custom-embed-name").value || "").trim();
+            const channel = String(document.getElementById("custom-embed-channel").value || "0").trim();
+            const text = String(document.getElementById("custom-embed-text").value || "");
+            const image = String(document.getElementById("custom-embed-image").value || "");
+            const color = String(document.getElementById("custom-embed-color").value || "#5865F2").trim();
+            const card = document.querySelector(`.custom-embed-item[data-embed-id="${savedId}"]`);
+            if (card) {
+              card.setAttribute("data-embed-name", name);
+              card.setAttribute("data-embed-channel", channel);
+              card.setAttribute("data-embed-text", text);
+              card.setAttribute("data-embed-image", image);
+              card.setAttribute("data-embed-color", color);
+              const titleNode = card.querySelector(".custom-embed-info strong");
+              if (titleNode) titleNode.textContent = name || "Embed";
+              const bar = card.querySelector(".custom-embed-info .w-1");
+              if (bar) bar.style.backgroundColor = color || "#5865F2";
+            }
           } else {
             showToast(json.error || "Erro ao salvar.", "error");
           }

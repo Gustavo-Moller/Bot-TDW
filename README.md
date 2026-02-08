@@ -1,10 +1,6 @@
 # Bot TDW
 
-<div align="center">
-  <img src="assets/banner.svg" alt="Bot TDW banner" width="100%" />
-  <p>Bot de moderacao, logs e automacoes para Discord.</p>
-  <p><strong>Feito por Champas</strong></p>
-</div>
+Bot de moderacao, logs, automacoes e painel web para Discord.
 
 ## Visao geral
 Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoes para manter a comunidade organizada.
@@ -22,12 +18,18 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
 - Logs de comandos e tempo em call.
 - Logs de voz (entrar/sair/mover/desconectar) com auditoria.
 - Contador de membros atualizado no topico do canal.
+- Gestao VIP com validade, expiracao automatica e revogacao de beneficios.
+- Painel VIP com listagem, busca, sincronizacao e acoes administrativas.
+- Compra VIP via Mercado Pago (Pix + QR Code), webhook e log dedicado.
+- Painel de compra VIP estatico no canal configurado (sem depender de slash).
+- Embeds personalizadas com envio/atualizacao no mesmo post.
 
 ## Configuracao rapida
 1) Instale dependencias: `python -m pip install -r requirements.txt`
 2) Copie `.env.example` para `.env` e preencha `DISCORD_TOKEN` e `PANEL_SECRET`.
-3) Rode o bot: `python main.py`
-4) Abra o painel em `http://PANEL_HOST:PANEL_PORT` e configure canais/cargos por guild.
+3) (Opcional Mercado Pago) preencha `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `MP_WEBHOOK_URL` e `MP_ENV`.
+4) Rode o bot: `python main.py`
+5) Abra o painel em `http://PANEL_HOST:PANEL_PORT` e configure canais/cargos por guild.
 
 ## Deploy (Vertra)
 - Configure no `.env`: `VERTRA_APP_ID` e `VERTRA_API_KEY`.

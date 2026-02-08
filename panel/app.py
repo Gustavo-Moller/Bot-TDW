@@ -9,7 +9,7 @@ from starlette.middleware.sessions import SessionMiddleware
 import config
 from panel.dependencies import DATA_DIR
 from panel.http import install_http_layer
-from panel.routes import auth, dashboard, guild, access
+from panel.routes import auth, dashboard, guild, access, payments
 
 # Logging setup
 logging.getLogger("multipart").setLevel(logging.ERROR)
@@ -41,6 +41,7 @@ app.include_router(auth.router)
 app.include_router(dashboard.router)
 app.include_router(guild.router)
 app.include_router(access.router)
+app.include_router(payments.router)
 
 def start_panel():
     if not config.PANEL_SECRET:

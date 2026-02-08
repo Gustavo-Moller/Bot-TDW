@@ -22,6 +22,7 @@ from db.repositories import (
     create_custom_embed,
     update_custom_embed,
     delete_custom_embed,
+    set_custom_embed_sent_message,
     get_guild_config,
     update_guild_config,
     list_vip_members,
@@ -36,6 +37,8 @@ from db.repositories import (
     reduce_vip_member_expiration,
     backfill_active_vip_expirations,
     list_vip_custom_role_ids,
+    get_vip_payment_settings,
+    upsert_vip_payment_settings,
 )
 from panel.auth import require_login
 from panel.dependencies import (
@@ -181,6 +184,19 @@ def _parse_extend_days(raw: object) -> int | None:
     if value < 1 or value > 3650:
         return None
     return value
+
+
+def _parse_brl_amount(raw: object) -> str | None:
+    text = str(raw or "").strip().replace("R$", "").replace(" ", "").replace(",", ".")
+    if not text:
+        return None
+    try:
+        value = float(text)
+    except ValueError:
+        return None
+    if value < 0.01:
+        return None
+    return f"{value:.2f}"
 
 
 GUILD_CHANNEL_FIELD_NAMES = [
@@ -741,6 +757,7 @@ async def _render_guild_validation_errors(
         commands=commands,
     )
     vip_members_data = await _load_vip_members_panel_data(request, guild, config_obj)
+    vip_payment_settings = await get_vip_payment_settings(guild.id)
     return _render_guild_page(
         request,
         guild=guild,
@@ -755,6 +772,7 @@ async def _render_guild_validation_errors(
         commands=commands,
         active_section=active_section,
         vip_members_data=vip_members_data,
+        vip_payment_settings=vip_payment_settings,
     )
 
 
@@ -1361,6 +1379,7 @@ def _render_guild_page(
     commands,
     active_section,
     vip_members_data=None,
+    vip_payment_settings=None,
 ):
     if vip_members_data is None:
         vip_members_data = {
@@ -1371,6 +1390,14 @@ def _render_guild_page(
             "q": "",
             "status": "active",
             "page_size": 15,
+        }
+    if vip_payment_settings is None:
+        vip_payment_settings = {
+            "mp_enabled": False,
+            "vip_purchase_channel_id": 0,
+            "vip_purchase_log_channel_id": 0,
+            "vip_price_map": {},
+            "vip_pix_expire_minutes": 15,
         }
     return templates.TemplateResponse(
         "guild.html",
@@ -1459,6 +1486,7 @@ def _render_guild_page(
             vip_members_total=vip_members_data.get("total", 0),
             vip_members_q=vip_members_data.get("q", ""),
             vip_members_status=vip_members_data.get("status", "active"),
+            vip_payment_settings=vip_payment_settings,
             csrf_token=request.session.get("csrf_token"),
         ),
     )
@@ -1485,6 +1513,7 @@ async def guild_view(request: Request, guild_id: int):
         commands,
     ) = _build_guild_context(guild, config_obj)
     vip_members_data = await _load_vip_members_panel_data(request, guild, config_obj)
+    vip_payment_settings = await get_vip_payment_settings(guild.id)
     
     _ensure_csrf_token(request)
     tab = str(request.query_params.get("tab") or "basico").strip().lower()
@@ -1504,6 +1533,7 @@ async def guild_view(request: Request, guild_id: int):
         commands=commands,
         active_section=active_section,
         vip_members_data=vip_members_data,
+        vip_payment_settings=vip_payment_settings,
     )
 
 
@@ -1664,6 +1694,27 @@ async def guild_vip_members_sync(request: Request, guild_id: int):
             }
         )
     return RedirectResponse(f"/guild/{guild.id}?saved=1&tab=vip", status_code=HTTP_303_SEE_OTHER)
+
+
+@router.post("/guild/{guild_id}/vip-purchase/publish", response_class=JSONResponse)
+async def guild_vip_purchase_publish(request: Request, guild_id: int):
+    redirect = require_login(request)
+    if redirect:
+        return JSONResponse({"ok": False, "error": "Nao autorizado."}, status_code=401)
+    guild, error_response = _get_guild_or_error(request, guild_id)
+    if error_response:
+        return JSONResponse({"ok": False, "error": "Servidor invalido."}, status_code=404)
+    form = await request.form()
+    csrf_token = request.session.get("csrf_token")
+    if not csrf_token or not secrets.compare_digest(str(form.get("csrf_token") or ""), csrf_token):
+        return JSONResponse({"ok": False, "error": "Sessao expirada. Recarregue a pagina."}, status_code=400)
+
+    from app.commands.vip_checkout import ensure_static_purchase_panel
+
+    _, err = await run_in_bot_loop_safe(ensure_static_purchase_panel(guild))
+    if err:
+        return JSONResponse({"ok": False, "error": str(err)}, status_code=400)
+    return JSONResponse({"ok": True, "message": "Painel publicado/atualizado."})
 
 
 @router.post("/guild/{guild_id}/vip-members/remove", response_class=HTMLResponse)
@@ -2057,27 +2108,47 @@ async def custom_embed_send(request: Request, guild_id: int, embed_id: int):
         description=embed_data.get("description") or "",
         color=discord.Color(int(embed_color[1:], 16)) if embed_color else discord.Color.blurple(),
     )
-    if guild.icon:
-        embed.set_thumbnail(url=guild.icon.url)
     image_url = _normalize_image_url_for_send(
         str(embed_data.get("image_url") or "").strip(),
         _build_public_base(request),
     )
+    sent_channel_id = int(embed_data.get("sent_channel_id") or 0)
+    sent_message_id = int(embed_data.get("sent_message_id") or 0)
     
     async def _send():
         if image_url:
             embed.set_image(url=image_url)
-        await channel.send(embed=embed)
+        action = "sent"
+        message = None
+        if sent_message_id > 0 and sent_channel_id == int(channel.id):
+            try:
+                previous = await channel.fetch_message(sent_message_id)
+                await previous.edit(embed=embed)
+                message = previous
+                action = "updated"
+            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                message = None
+        if message is None:
+            message = await channel.send(embed=embed)
+            action = "sent"
+        return {"action": action, "message_id": int(message.id), "channel_id": int(channel.id)}
 
     try:
-        _, loop_err = await run_in_bot_loop_safe(_send())
+        send_result, loop_err = await run_in_bot_loop_safe(_send())
         if loop_err:
             return JSONResponse({"ok": False, "error": loop_err}, status_code=400)
+        send_result = send_result or {}
+        set_custom_embed_sent_message(
+            guild_id,
+            int(embed_id),
+            int(send_result.get("channel_id") or int(channel.id)),
+            int(send_result.get("message_id") or 0),
+        )
     except discord.Forbidden:
         return JSONResponse({"ok": False, "error": "Sem permissao no canal."}, status_code=403)
     except discord.HTTPException as exc:
         return JSONResponse({"ok": False, "error": f"Falha ao enviar: {exc}"}, status_code=400)
-    return JSONResponse({"ok": True})
+    return JSONResponse({"ok": True, "action": str(send_result.get("action") or "sent")})
 
 
 @router.post("/guild/{guild_id}", response_class=HTMLResponse)
@@ -2223,6 +2294,28 @@ async def guild_config_update(request: Request, guild_id: int):
         vip_role_ids=vip_role_ids,
         errors=errors,
     )
+    mp_enabled = bool(form.get("mp_enabled"))
+    vip_purchase_channel_id = _parse_channel_field(guild, form, "vip_purchase_channel_id", errors)
+    vip_purchase_log_channel_id = _parse_category_fields(
+        guild,
+        form,
+        ["vip_purchase_log_channel_id"],
+        errors,
+    )["vip_purchase_log_channel_id"]
+    raw_pix_expire = form.get("vip_pix_expire_minutes")
+    if raw_pix_expire in {None, ""}:
+        vip_pix_expire_minutes = 15
+    else:
+        vip_pix_expire_minutes, pix_err = parse_limited_int(raw_pix_expire, 5, 120)
+        if pix_err:
+            errors.append(f"vip_pix_expire_minutes: {pix_err}")
+            vip_pix_expire_minutes = 15
+    vip_price_map: dict[str, str] = {}
+    for role_id in vip_role_ids:
+        amount = _parse_brl_amount(form.get(f"vip_price_{int(role_id)}"))
+        if amount is None:
+            continue
+        vip_price_map[str(int(role_id))] = amount
 
     security_payload = _build_security_payload(
         anti_role_delete_log_channel_id=anti_role_delete_log_channel_id,
@@ -2285,6 +2378,13 @@ async def guild_config_update(request: Request, guild_id: int):
         vip_settings=vip_settings,
         security_payload=security_payload,
     )
+    vip_payment_updates = {
+        "mp_enabled": bool(mp_enabled),
+        "vip_purchase_channel_id": int(vip_purchase_channel_id or 0),
+        "vip_purchase_log_channel_id": int(vip_purchase_log_channel_id or 0),
+        "vip_pix_expire_minutes": int(vip_pix_expire_minutes or 15),
+        "vip_price_map": dict(vip_price_map),
+    }
 
     _log_guild_save_payload(
         request=request,
@@ -2314,6 +2414,7 @@ async def guild_config_update(request: Request, guild_id: int):
     _log_guild_save_updates(request=request, guild=guild, updates=updates)
 
     config_obj = await update_guild_config(guild.id, updates)
+    await upsert_vip_payment_settings(guild.id, vip_payment_updates)
     form_data = updates
     readback = await get_guild_config(guild.id)
     _log_guild_save_readback(request=request, guild=guild, readback=readback)

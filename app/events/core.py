@@ -15,6 +15,7 @@ from app.vip import revoke_vip_benefits
 from app.voice.cleanup import cleanup_voice_chat
 from app.voice.time import seed_voice_sessions
 from app.utils import set_voice_mute
+from app.payments import vip_checkout
 from db.repositories import get_guild_config
 
 _synced = False
@@ -22,6 +23,8 @@ _mute_task_started = False
 _loop_handler_installed = False
 _cleanup_task_started = False
 _vip_expiry_task_started = False
+_vip_payment_expiry_task_started = False
+_vip_purchase_panel_task_started = False
 _CASTIGO_ROLE_FALLBACK = "Castigo"
 _MUTED_ROLE_FALLBACK = "mutadokkkj"
 _voice_chat_last_run: dict[int, str] = {}
@@ -150,6 +153,28 @@ async def _vip_expiration_watcher():
         await asyncio.sleep(max(10, int(getattr(config, "VIP_EXPIRATION_WATCH_INTERVAL_SECONDS", 300) or 300)))
 
 
+async def _vip_payment_expiration_watcher():
+    await bot.wait_until_ready()
+    while not bot.is_closed():
+        for guild in bot.guilds:
+            try:
+                await vip_checkout.expire_pending_payments_once(guild)
+            except Exception:
+                continue
+        await asyncio.sleep(30)
+
+
+async def _vip_purchase_panel_watcher():
+    await bot.wait_until_ready()
+    while not bot.is_closed():
+        for guild in bot.guilds:
+            try:
+                await vip_checkout.ensure_static_purchase_panel(guild)
+            except Exception:
+                continue
+        await asyncio.sleep(300)
+
+
 async def _process_expired_vips_once(now_ts: float | None = None):
     target_now = float(now_ts if now_ts is not None else time.time())
     expired_rows = await repositories.list_expired_active_vip_members(target_now)
@@ -203,7 +228,7 @@ async def _resolve_enabled_slash_commands() -> set[str]:
 
 @bot.event
 async def on_ready():
-    global _synced, _mute_task_started, _cleanup_task_started, _vip_expiry_task_started
+    global _synced, _mute_task_started, _cleanup_task_started, _vip_expiry_task_started, _vip_payment_expiry_task_started, _vip_purchase_panel_task_started
     _install_loop_exception_handler()
     from app.events.messages import register_insta_view, register_notifications_view
 
@@ -258,4 +283,10 @@ async def on_ready():
     if not _vip_expiry_task_started:
         bot.loop.create_task(_vip_expiration_watcher())
         _vip_expiry_task_started = True
+    if not _vip_payment_expiry_task_started:
+        bot.loop.create_task(_vip_payment_expiration_watcher())
+        _vip_payment_expiry_task_started = True
+    if not _vip_purchase_panel_task_started:
+        bot.loop.create_task(_vip_purchase_panel_watcher())
+        _vip_purchase_panel_task_started = True
     print(f"Logado como {bot.user}")
