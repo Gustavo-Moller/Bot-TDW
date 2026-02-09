@@ -115,10 +115,6 @@ def _get_portal_lists() -> dict:
     }
 
 
-def _is_lifetime_email(email: str) -> bool:
-    return False
-
-
 def _is_lifetime_discord(user_id: str) -> bool:
     if not user_id:
         return False
@@ -250,18 +246,6 @@ async def run_in_bot_loop_safe(coro):
     if err:
         return None, err
     return await fut, None
-
-
-def _oauth_user_key(request: Request) -> str:
-    session = getattr(request, "session", {}) or {}
-    provider = str(session.get("oauth_provider") or "anon")
-    user = session.get("oauth_user") or {}
-    user_id = str(user.get("id") or user.get("email") or "anon")
-    return f"{provider}:{user_id}"
-
-
-def _is_allowed_email(email: str) -> bool:
-    return False
 
 
 def _is_allowed_discord(user_id: str) -> bool:

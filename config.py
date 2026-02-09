@@ -147,7 +147,7 @@ TOKEN: str = os.getenv("DISCORD_TOKEN", "").strip().strip('"').strip("'")
 DISABLE_LOCK: bool = _env_bool("DISABLE_LOCK", False)
 """Se True, desabilita o lock de processo (permite múltiplas instâncias)."""
 
-DEBUG: bool = True
+DEBUG: bool = _env_bool("DEBUG", False)
 """Modo debug - liga logs e avisos extras."""
 
 GUILD_ID: int = 1407363296327237702
@@ -172,6 +172,9 @@ PANEL_PORT: int = _env_int("PANEL_PORT", _env_int("PORT", 8000))
 
 PANEL_COOKIE_SECURE: bool = _env_bool("PANEL_COOKIE_SECURE", False)
 """Se True, cookies só são enviados via HTTPS."""
+
+PANEL_TRUST_PROXY_HEADERS: bool = _env_bool("PANEL_TRUST_PROXY_HEADERS", False)
+"""Se True, usa X-Forwarded-For/X-Real-IP para rate limiting."""
 
 PANEL_OPEN_ADMIN_BOOTSTRAP: bool = _env_bool("PANEL_OPEN_ADMIN_BOOTSTRAP", False)
 """Se True, permite bootstrap aberto de admin quando lista estiver vazia."""

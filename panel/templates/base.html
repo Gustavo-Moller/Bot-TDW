@@ -143,6 +143,10 @@
       </div>
       <button
         id="menu-toggle"
+        type="button"
+        aria-label="Abrir menu lateral"
+        aria-controls="sidebar"
+        aria-expanded="false"
         class="p-2 -mr-2 text-muted-foreground hover:text-foreground"
       >
         <i data-lucide="menu"></i>
@@ -221,6 +225,7 @@
           </div>
           <a
             href="/logout"
+            aria-label="Sair da sessao"
             class="p-2 text-muted-foreground hover:text-red-400 hover:bg-red-400/10 rounded-md transition-colors"
             title="Sair"
           >
@@ -257,11 +262,13 @@
         if (isMenuOpen) {
           sidebar.classList.remove("-translate-x-full");
           overlay.classList.remove("hidden");
+          menuToggle.setAttribute("aria-expanded", "true");
           // small delay to allow display:block to apply before opacity transition
           setTimeout(() => overlay.classList.remove("opacity-0"), 10);
         } else {
           sidebar.classList.add("-translate-x-full");
           overlay.classList.add("opacity-0");
+          menuToggle.setAttribute("aria-expanded", "false");
           setTimeout(() => overlay.classList.add("hidden"), 300);
         }
       }

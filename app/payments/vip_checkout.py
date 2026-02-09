@@ -1,5 +1,5 @@
-import json
 import time
+import asyncio
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -262,7 +262,8 @@ async def create_checkout_payment(
     external_reference = f"vip-{guild.id}-{member.id}-{int(now)}"
     notification_url = str(getattr(config, "MP_WEBHOOK_URL", "") or "").strip()
     try:
-        mp_payment = mercadopago.create_pix_payment(
+        mp_payment = await asyncio.to_thread(
+            mercadopago.create_pix_payment,
             access_token=str(getattr(config, "MP_ACCESS_TOKEN", "") or "").strip(),
             amount_brl=float(amount),
             description=f"VIP {role.name} - {guild.name}",
@@ -480,7 +481,8 @@ async def refresh_payment_from_gateway(guild: discord.Guild, row: dict, *, sourc
     if not mp_payment_id:
         return {"ok": False, "error": "Pagamento sem mp_payment_id."}
     try:
-        payment_data = mercadopago.get_payment(
+        payment_data = await asyncio.to_thread(
+            mercadopago.get_payment,
             mp_payment_id,
             access_token=str(getattr(config, "MP_ACCESS_TOKEN", "") or "").strip(),
         )
@@ -520,10 +522,3 @@ def webhook_signature_valid(headers: dict, body: bytes) -> bool:
     if sig_raw.startswith("v1="):
         sig_raw = sig_raw.split("v1=", 1)[1].split(",", 1)[0].strip()
     return bool(sig_raw) and hmac.compare_digest(sig_raw, expected)
-
-
-def webhook_debug_payload(payload: dict) -> str:
-    try:
-        return json.dumps(payload, ensure_ascii=True)[:800]
-    except Exception:
-        return str(payload)[:800]

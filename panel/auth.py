@@ -4,6 +4,8 @@ from fastapi import Request
 from starlette.responses import RedirectResponse
 from starlette.status import HTTP_303_SEE_OTHER
 
+import config
+
 
 class RateLimiter:
     def __init__(self, limit: int, window_seconds: int):
@@ -31,12 +33,13 @@ class RateLimiter:
 
 def get_client_key(request: Request, prefix: str) -> str:
     host = "unknown"
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        host = forwarded.split(",")[0].strip() or host
-    elif request.headers.get("x-real-ip"):
-        host = request.headers.get("x-real-ip").strip() or host
-    elif request.client and request.client.host:
+    if bool(getattr(config, "PANEL_TRUST_PROXY_HEADERS", False)):
+        forwarded = request.headers.get("x-forwarded-for")
+        if forwarded:
+            host = forwarded.split(",")[0].strip() or host
+        elif request.headers.get("x-real-ip"):
+            host = request.headers.get("x-real-ip").strip() or host
+    if host == "unknown" and request.client and request.client.host:
         host = request.client.host
     session = getattr(request, "session", {}) or {}
     provider = str(session.get("oauth_provider") or "anon")

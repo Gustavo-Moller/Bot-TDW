@@ -1,5 +1,6 @@
 import json
 import logging
+import asyncio
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
@@ -30,7 +31,8 @@ async def webhook_mercadopago(request: Request):
         return JSONResponse({"ok": True, "ignored": "missing_payment_id"})
 
     try:
-        payment_data = mercadopago.get_payment(
+        payment_data = await asyncio.to_thread(
+            mercadopago.get_payment,
             payment_id,
             access_token=str(getattr(config, "MP_ACCESS_TOKEN", "") or "").strip(),
         )
@@ -62,4 +64,3 @@ async def webhook_mercadopago(request: Request):
         logger.warning("mp.webhook.loop_error payment_id=%s error=%s", payment_id, loop_err)
         return JSONResponse({"ok": False, "error": str(loop_err)}, status_code=500)
     return JSONResponse({"ok": True, "status": status, "result": result or {}})
-

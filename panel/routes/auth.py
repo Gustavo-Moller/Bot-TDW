@@ -1,6 +1,8 @@
 import secrets
 import base64
 import json
+import asyncio
+import logging
 import urllib.parse
 import urllib.request
 import urllib.error
@@ -22,6 +24,15 @@ from panel.dependencies import (
 )
 
 router = APIRouter()
+logger = logging.getLogger("panel.auth")
+
+
+async def _urlopen_json(req: urllib.request.Request, *, timeout: float = 15.0) -> dict:
+    def _run() -> dict:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode() or "{}")
+
+    return await asyncio.to_thread(_run)
 
 
 def _oauth_redirect_uri(request: Request, provider: str) -> str:
@@ -77,7 +88,7 @@ async def login_discord(request: Request):
     if config_error:
         return _render_login(request, config_error)
     redirect_uri = _oauth_redirect_uri(request, "discord")
-    print("[OAuth Discord] Login start")
+    logger.info("oauth.discord.login_start")
     state = secrets.token_urlsafe(16)
     request.session["oauth_state"] = state
     params = {
@@ -134,7 +145,7 @@ async def oauth_discord_callback(request: Request):
         return _render_login(request, "Codigo OAuth ausente.")
     request.session.pop("oauth_state", None)
     redirect_uri = _oauth_redirect_uri(request, "discord")
-    print("[OAuth Discord] Callback start")
+    logger.info("oauth.discord.callback_start")
     data = {
         "client_id": config.DISCORD_CLIENT_ID,
         "grant_type": "authorization_code",
@@ -154,15 +165,14 @@ async def oauth_discord_callback(request: Request):
         },
     )
     try:
-        with urllib.request.urlopen(token_req, timeout=15) as resp:
-            token_data = json.loads(resp.read().decode())
+        token_data = await _urlopen_json(token_req, timeout=15)
     except urllib.error.HTTPError as exc:
-        print(f"[OAuth Discord] Token HTTP {exc.code}")
+        logger.warning("oauth.discord.token_http_error code=%s", exc.code)
         return _render_login(
             request, f"Falha ao obter token Discord (HTTP {exc.code})."
         )
     except Exception:
-        print("[OAuth Discord] Token error")
+        logger.warning("oauth.discord.token_error", exc_info=True)
         return _render_login(request, "Falha ao obter token Discord.")
     access_token = token_data.get("access_token")
     if not access_token:
@@ -177,23 +187,23 @@ async def oauth_discord_callback(request: Request):
     )
     guild_admin_ids: list[int] = []
     try:
-        with urllib.request.urlopen(guilds_req, timeout=15) as resp:
-            guilds_data = json.loads(resp.read().decode())
-            for entry in guilds_data or []:
-                try:
-                    gid = int(entry.get("id"))
-                except (TypeError, ValueError):
-                    continue
-                if entry.get("owner"):
-                    guild_admin_ids.append(gid)
-                    continue
-                try:
-                    perms = int(entry.get("permissions", 0))
-                except (TypeError, ValueError):
-                    perms = 0
-                if perms & (0x8 | 0x20):
-                    guild_admin_ids.append(gid)
+        guilds_data = await _urlopen_json(guilds_req, timeout=15)
+        for entry in guilds_data or []:
+            try:
+                gid = int(entry.get("id"))
+            except (TypeError, ValueError):
+                continue
+            if entry.get("owner"):
+                guild_admin_ids.append(gid)
+                continue
+            try:
+                perms = int(entry.get("permissions", 0))
+            except (TypeError, ValueError):
+                perms = 0
+            if perms & (0x8 | 0x20):
+                guild_admin_ids.append(gid)
     except Exception:
+        logger.warning("oauth.discord.guild_permissions_error", exc_info=True)
         return _render_login(request, "Falha ao validar permissoes do Discord.")
     user_req = urllib.request.Request(
         "https://discord.com/api/v10/users/@me",
@@ -204,13 +214,12 @@ async def oauth_discord_callback(request: Request):
         },
     )
     try:
-        with urllib.request.urlopen(user_req, timeout=15) as resp:
-            user_data = json.loads(resp.read().decode())
+        user_data = await _urlopen_json(user_req, timeout=15)
     except urllib.error.HTTPError as exc:
-        print(f"[OAuth Discord] Profile HTTP {exc.code}")
+        logger.warning("oauth.discord.profile_http_error code=%s", exc.code)
         return _render_login(request, "Falha ao obter perfil Discord.")
-    except Exception as exc:
-        print(f"[OAuth Discord] Profile error: {exc}")
+    except Exception:
+        logger.warning("oauth.discord.profile_error", exc_info=True)
         return _render_login(request, "Falha ao obter perfil Discord.")
     user_id = str(user_data.get("id") or "")
     if not user_id or not _is_allowed_discord(user_id):

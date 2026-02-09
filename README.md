@@ -33,6 +33,7 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
 3. (Opcional Mercado Pago) preencha `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `MP_WEBHOOK_URL` e `MP_ENV`.
 4. Rode o bot: `python main.py`
 5. Abra o painel em `http://PANEL_HOST:PANEL_PORT` e configure canais/cargos por guild.
+6. Em producao, mantenha `DEBUG=false` e `PANEL_TRUST_PROXY_HEADERS=false` (ative apenas se proxy confiavel estiver configurado).
 
 ### Alternar ambiente (.env)
 

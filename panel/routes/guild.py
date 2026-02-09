@@ -117,6 +117,21 @@ def _guess_image_extension(filename: str | None, content_type: str | None) -> st
     return ".png"
 
 
+def _is_supported_image_bytes(data: bytes) -> bool:
+    raw = bytes(data or b"")
+    if len(raw) < 6:
+        return False
+    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        return True
+    if raw.startswith(b"\xff\xd8\xff"):
+        return True
+    if raw.startswith((b"GIF87a", b"GIF89a")):
+        return True
+    if raw.startswith(b"RIFF") and raw[8:12] == b"WEBP":
+        return True
+    return False
+
+
 def _guild_asset_url(asset) -> str:
     try:
         if asset and getattr(asset, "url", None):
@@ -2004,6 +2019,8 @@ async def embed_upload(
     max_size = 8 * 1024 * 1024
     if len(data) > max_size:
         return JSONResponse({"ok": False, "error": "Imagem muito grande (max 8MB)."}, status_code=400)
+    if not _is_supported_image_bytes(data):
+        return JSONResponse({"ok": False, "error": "Formato de imagem invalido."}, status_code=400)
 
     ext = _guess_image_extension(file.filename, file.content_type)
     filename = f"g{int(guild_id)}_{embed_key}_{int(time.time())}_{secrets.token_hex(6)}{ext}"
