@@ -1,5 +1,6 @@
 import asyncio
 import time
+import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -28,6 +29,7 @@ _vip_purchase_panel_task_started = False
 _CASTIGO_ROLE_FALLBACK = "Castigo"
 _MUTED_ROLE_FALLBACK = "mutadokkkj"
 _voice_chat_last_run: dict[int, str] = {}
+logger = logging.getLogger("bot.events.core")
 
 
 def _get_default_role_ids(guild_config) -> tuple[int, int]:
@@ -160,6 +162,7 @@ async def _vip_payment_expiration_watcher():
             try:
                 await vip_checkout.expire_pending_payments_once(guild)
             except Exception:
+                logger.warning("vip.payment_expiry.failed guild_id=%s", getattr(guild, "id", 0), exc_info=True)
                 continue
         await asyncio.sleep(30)
 
@@ -171,6 +174,7 @@ async def _vip_purchase_panel_watcher():
             try:
                 await vip_checkout.ensure_static_purchase_panel(guild)
             except Exception:
+                logger.warning("vip.purchase_panel.failed guild_id=%s", getattr(guild, "id", 0), exc_info=True)
                 continue
         await asyncio.sleep(300)
 
@@ -196,6 +200,12 @@ async def _process_expired_vips_once(now_ts: float | None = None):
                 guild_config=cfg,
             )
         except Exception:
+            logger.warning(
+                "vip.revoke_expired.failed guild_id=%s user_id=%s",
+                guild_id,
+                user_id,
+                exc_info=True,
+            )
             continue
 
 

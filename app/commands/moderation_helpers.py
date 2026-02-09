@@ -5,7 +5,7 @@ Utilities for moderation commands (ban, kick, mute, etc).
 Includes permission validation, role management, and embed builders.
 """
 
-from typing import Optional, Tuple, List
+from typing import Optional, Tuple
 
 import discord
 from discord import app_commands

@@ -224,7 +224,25 @@ def format_roles(roles: list[discord.Role]) -> str:
     """
     if not roles:
         return "Nenhum"
-    visible = [role.mention for role in roles if not role.is_default()]
+
+    visible: list[str] = []
+    for role in roles:
+        if role.is_default():
+            continue
+
+        # Evita renderizar "<@&id>" para cargos apagados, que aparece como
+        # "@cargo desconhecido" no Discord.
+        guild_role = role.guild.get_role(int(role.id))
+        if guild_role is not None:
+            visible.append(guild_role.mention)
+            continue
+
+        role_name = str(getattr(role, "name", "") or "").strip()
+        if role_name:
+            visible.append(f"@{role_name} (removido)")
+        else:
+            visible.append(f"Cargo removido ({int(role.id)})")
+
     return " ".join(visible) if visible else "Nenhum"
 
 

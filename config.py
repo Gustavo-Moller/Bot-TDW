@@ -173,6 +173,9 @@ PANEL_PORT: int = _env_int("PANEL_PORT", _env_int("PORT", 8000))
 PANEL_COOKIE_SECURE: bool = _env_bool("PANEL_COOKIE_SECURE", False)
 """Se True, cookies só são enviados via HTTPS."""
 
+PANEL_OPEN_ADMIN_BOOTSTRAP: bool = _env_bool("PANEL_OPEN_ADMIN_BOOTSTRAP", False)
+"""Se True, permite bootstrap aberto de admin quando lista estiver vazia."""
+
 PANEL_SESSION_SECONDS: int = _env_int("PANEL_SESSION_SECONDS", 3600)
 """Duração da sessão em segundos."""
 
@@ -378,6 +381,7 @@ VIP_EXPIRATION_WATCH_INTERVAL_SECONDS: int = _env_int("VIP_EXPIRATION_WATCH_INTE
 
 MP_ACCESS_TOKEN: str = _env_str("MP_ACCESS_TOKEN", "")
 MP_WEBHOOK_SECRET: str = _env_str("MP_WEBHOOK_SECRET", "")
+MP_ALLOW_UNSIGNED_WEBHOOKS: bool = _env_bool("MP_ALLOW_UNSIGNED_WEBHOOKS", False)
 MP_ENV: str = (_env_str("MP_ENV", "sandbox") or "sandbox").lower()
 MP_WEBHOOK_URL: str = _env_str("MP_WEBHOOK_URL", "")
 

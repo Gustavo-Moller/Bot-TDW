@@ -12,16 +12,11 @@ from starlette.status import HTTP_303_SEE_OTHER
 import config
 from panel.dependencies import (
     templates,
-    login_limiter,
     oauth_limiter,
     _rate_limit_login,
     _render_login,
-    _oauth_user_key,
-    _save_access_store,
     _log_access_event,
-    _is_allowed_email,
     _is_allowed_discord,
-    _is_lifetime_email,
     _is_lifetime_discord,
     _build_public_base,
 )

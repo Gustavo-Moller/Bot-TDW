@@ -508,7 +508,7 @@ async def expire_pending_payments_once(guild: discord.Guild, now_ts: float | Non
 def webhook_signature_valid(headers: dict, body: bytes) -> bool:
     secret = str(getattr(config, "MP_WEBHOOK_SECRET", "") or "").strip()
     if not secret:
-        return True
+        return bool(getattr(config, "MP_ALLOW_UNSIGNED_WEBHOOKS", False))
     header_direct = str(headers.get("x-webhook-secret") or "").strip()
     if header_direct and header_direct == secret:
         return True

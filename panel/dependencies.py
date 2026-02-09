@@ -131,11 +131,24 @@ def _is_portal_admin(request: Request) -> bool:
     provider = str(request.session.get("oauth_provider") or "")
     lists = _get_portal_lists()
     if not lists["admin_discord_ids"]:
-        return True
+        return bool(getattr(config, "PANEL_OPEN_ADMIN_BOOTSTRAP", False))
     if provider == "discord":
         user_id = str(user.get("id") or "")
         return bool(user_id and user_id in set(lists["admin_discord_ids"]))
     return False
+
+
+def _parse_discord_admin_guild_ids(request: Request) -> set[int]:
+    allowed = request.session.get("discord_admin_guilds")
+    if not isinstance(allowed, list):
+        return set()
+    allowed_ids: set[int] = set()
+    for value in allowed:
+        try:
+            allowed_ids.add(int(value))
+        except (TypeError, ValueError):
+            continue
+    return allowed_ids
 
 
 def _is_lifetime_user(request: Request) -> bool:
@@ -160,15 +173,10 @@ def _get_guild_or_error(request: Request, guild_id: int):
         return None, _render_guild_error(request, "Servidor nao encontrado.")
     provider = str(request.session.get("oauth_provider") or "")
     if provider == "discord":
-        allowed = request.session.get("discord_admin_guilds")
-        if isinstance(allowed, list) and allowed:
-            try:
-                allowed_ids = {int(x) for x in allowed}
-            except (TypeError, ValueError):
-                allowed_ids = set()
-            if allowed_ids and int(guild_id) not in allowed_ids:
-                if not _is_portal_admin(request):
-                    return None, _render_guild_error(request, "Sem permissao neste servidor.")
+        if not _is_portal_admin(request):
+            allowed_ids = _parse_discord_admin_guild_ids(request)
+            if int(guild_id) not in allowed_ids:
+                return None, _render_guild_error(request, "Sem permissao neste servidor.")
     return guild, None
 
 
@@ -257,6 +265,12 @@ def _is_allowed_email(email: str) -> bool:
 
 
 def _is_allowed_discord(user_id: str) -> bool:
-    # Allow all Discord users to login; permission checks happen at dashboard/guild level
-    return True
+    allowed_ids = {
+        str(value).strip()
+        for value in getattr(config, "PANEL_ALLOWED_DISCORD_IDS", [])
+        if str(value).strip()
+    }
+    if not allowed_ids:
+        return True
+    return str(user_id or "").strip() in allowed_ids
 

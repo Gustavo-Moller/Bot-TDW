@@ -28,6 +28,9 @@ def test_adds_request_id_header():
     response = client.get("/ok")
     assert response.status_code == 200
     assert response.headers.get("X-Request-ID")
+    assert response.headers.get("X-Frame-Options") == "SAMEORIGIN"
+    assert response.headers.get("X-Content-Type-Options") == "nosniff"
+    assert response.headers.get("Content-Security-Policy")
 
 
 def test_api_unhandled_exception_returns_standard_json():

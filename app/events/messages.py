@@ -1,6 +1,7 @@
 import io
 import re
 import time
+import logging
 from datetime import timedelta
 from urllib.parse import urlparse
 
@@ -28,6 +29,7 @@ _insta_view_registered = False
 _notifications_view_registered = False
 _SUPPORTED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
 _SUPPORTED_VIDEO_EXTENSIONS = {".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v"}
+logger = logging.getLogger("bot.events.messages")
 
 
 def _unique_urls(urls: list[str]) -> list[str]:
@@ -755,7 +757,7 @@ async def _repost_insta_message(message: discord.Message, guild_config) -> bool:
             try:
                 await webhook.delete_message(sent.id)
             except Exception:
-                pass
+                logger.warning("insta.repost.delete_webhook_message.failed msg_id=%s", getattr(sent, "id", 0), exc_info=True)
             sent = await message.channel.send(
                 content=content or message.author.mention,
                 files=_build_files(),
@@ -772,7 +774,7 @@ async def _repost_insta_message(message: discord.Message, guild_config) -> bool:
             try:
                 bot.add_view(view, message_id=sent.id)
             except Exception:
-                pass
+                logger.warning("insta.repost.add_view.failed msg_id=%s", sent.id, exc_info=True)
             await repositories.upsert_insta_post(
                 sent.id,
                 sent.channel.id,
@@ -785,7 +787,7 @@ async def _repost_insta_message(message: discord.Message, guild_config) -> bool:
                 else:
                     await sent.edit(view=view)
             except Exception:
-                pass
+                logger.warning("insta.repost.edit_view.failed msg_id=%s", sent.id, exc_info=True)
         mark_skip_delete(message.id)
         await message.delete()
     except (discord.Forbidden, discord.HTTPException, discord.NotFound):

@@ -1,6 +1,7 @@
 import os
 import threading
 import logging
+import secrets
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
@@ -17,11 +18,17 @@ logging.getLogger("multipart").setLevel(logging.ERROR)
 app = FastAPI(docs_url=None, redoc_url=None)
 install_http_layer(app)
 
+_session_secret = str(config.PANEL_SECRET or "").strip() or secrets.token_urlsafe(32)
+if not str(config.PANEL_SECRET or "").strip():
+    logging.getLogger("panel.app").warning(
+        "PANEL_SECRET nao definido; usando chave efemera para sessao."
+    )
+
 app.add_middleware(
     SessionMiddleware,
-    secret_key=config.PANEL_SECRET or "default_insecure_secret",
+    secret_key=_session_secret,
     max_age=config.PANEL_SESSION_SECONDS,
-    https_only=False,  # Set to True if running behind HTTPS proxy
+    https_only=bool(config.PANEL_COOKIE_SECURE),
     same_site="lax",
 )
 

@@ -9,7 +9,7 @@ from panel.dependencies import (
     template_context,
     _is_lifetime_user,
     _is_portal_admin,
-    _get_guild_or_error,
+    _parse_discord_admin_guild_ids,
 )
 
 router = APIRouter()
@@ -52,17 +52,12 @@ async def dashboard(request: Request):
     guilds = sorted(bot.guilds, key=lambda g: g.name.lower())
     
     provider = str(request.session.get("oauth_provider") or "")
-    if provider == "discord":
-        allowed = request.session.get("discord_admin_guilds")
-        if isinstance(allowed, list) and allowed:
-            try:
-                allowed_ids = {int(x) for x in allowed}
-            except (TypeError, ValueError):
-                allowed_ids = set()
-            if allowed_ids:
-                from panel.dependencies import _is_portal_admin
-                if not _is_portal_admin(request):
-                    guilds = [g for g in guilds if g.id in allowed_ids]
+    if provider == "discord" and not _is_portal_admin(request):
+        allowed_ids = _parse_discord_admin_guild_ids(request)
+        if not allowed_ids:
+            guilds = []
+        else:
+            guilds = [g for g in guilds if g.id in allowed_ids]
                 
     guild_cards = [_guild_card(guild) for guild in guilds]
 

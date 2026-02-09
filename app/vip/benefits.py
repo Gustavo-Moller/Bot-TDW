@@ -132,6 +132,8 @@ async def revoke_vip_benefits(
             try:
                 await role.delete(reason=f"Cargo VIP removido: {reason}")
                 actions.append(f"cargo_vip_custom_removido={int(role_id)}")
+            except discord.NotFound:
+                actions.append("cargo_vip_custom_ja_removido")
             except (discord.Forbidden, discord.HTTPException) as exc:
                 errors.append(f"falha_remover_cargo_vip_custom: {exc}")
         else:
