@@ -46,6 +46,13 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
   - `PANEL_OPEN_ADMIN_BOOTSTRAP`
   - `MP_ALLOW_UNSIGNED_WEBHOOKS`
 
+### Comando unico de producao
+
+- Ajusta `.env` para producao e roda release:
+  - `python tools/deploy_release.py --public-url https://painel.seudominio.com`
+- Apenas ajustar `.env` (sem deploy):
+  - `python tools/deploy_release.py --public-url https://painel.seudominio.com --skip-release`
+
 ## Deploy (Vertra)
 
 - Configure no `.env`: `VERTRA_APP_ID` e `VERTRA_API_KEY`.
