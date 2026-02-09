@@ -460,9 +460,23 @@
             if (feedback && message) feedback.textContent = message;
         };
 
+        const parseEpochSeconds = (rawValue) => {
+            const raw = String(rawValue ?? "").trim();
+            if (!raw) return null;
+            let num = Number(raw);
+            if (Number.isFinite(num) && num > 0) {
+                if (num > 1e12) num = Math.floor(num / 1000); // ms -> s
+                if (!Number.isFinite(num) || num <= 0) return null;
+                return num;
+            }
+            const parsedMs = Date.parse(raw);
+            if (!Number.isFinite(parsedMs) || parsedMs <= 0) return null;
+            return Math.floor(parsedMs / 1000);
+        };
+
         const expiryBadge = (expiresAt) => {
-            const ts = Number(expiresAt || 0);
-            if (!ts || Number.isNaN(ts)) return "Sem prazo";
+            const ts = parseEpochSeconds(expiresAt);
+            if (!ts) return "Sem prazo";
             const diff = ts - (Date.now() / 1000);
             const days = Math.ceil(diff / 86400);
             if (days < 0) return "Expirado";
@@ -766,9 +780,10 @@
         };
 
         const formatUtcEpoch = (epoch) => {
-            const ts = Number(epoch || 0);
-            if (!ts || Number.isNaN(ts)) return "Sem prazo";
+            const ts = parseEpochSeconds(epoch);
+            if (!ts) return "Sem prazo";
             const d = new Date(ts * 1000);
+            if (Number.isNaN(d.getTime())) return "Sem prazo";
             const formatted = new Intl.DateTimeFormat("pt-BR", {
                 timeZone: "America/Sao_Paulo",
                 day: "2-digit",
