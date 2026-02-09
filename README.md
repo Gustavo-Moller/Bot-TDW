@@ -1,11 +1,13 @@
-# Bot TDW
+# Bot Discord
 
 Bot de moderacao, logs, automacoes e painel web para Discord.
 
 ## Visao geral
+
 Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoes para manter a comunidade organizada.
 
 ## Recursos principais
+
 - Comandos de moderacao: castigo, t-mutar, unmute, kick, ban, unban, addcargo, removercargo.
 - Comandos do bot: setusername, setavatar, setbanner (requer Nitro).
 - Comandos de canal/voz: lock, unlock, nuke.
@@ -25,13 +27,15 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
 - Embeds personalizadas com envio/atualizacao no mesmo post.
 
 ## Configuracao rapida
-1) Instale dependencias: `python -m pip install -r requirements.txt`
-2) Copie `.env.example` para `.env` e preencha `DISCORD_TOKEN` e `PANEL_SECRET`.
-3) (Opcional Mercado Pago) preencha `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `MP_WEBHOOK_URL` e `MP_ENV`.
-4) Rode o bot: `python main.py`
-5) Abra o painel em `http://PANEL_HOST:PANEL_PORT` e configure canais/cargos por guild.
+
+1. Instale dependencias: `python -m pip install -r requirements.txt`
+2. Copie `.env.example` para `.env` e preencha `DISCORD_TOKEN` e `PANEL_SECRET`.
+3. (Opcional Mercado Pago) preencha `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `MP_WEBHOOK_URL` e `MP_ENV`.
+4. Rode o bot: `python main.py`
+5. Abra o painel em `http://PANEL_HOST:PANEL_PORT` e configure canais/cargos por guild.
 
 ## Deploy (Vertra)
+
 - Configure no `.env`: `VERTRA_APP_ID` e `VERTRA_API_KEY`.
 - Comando unico (sync + build + deploy): `python tools/vertra_release.py --clean --root`
 - Separado:
@@ -42,32 +46,34 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
 - `vertra_upload/` e `vertra_upload.zip` sao gerados e nao devem ir para o git.
 
 ## Comandos
-| Comando | Descricao |
-| --- | --- |
-| `/help` | Menu de ajuda com formatos e obrigatorios. |
-| `/health` | Status, latencia e tempo de resposta. |
-| `/perfil` | Mostra dados do usuario. |
-| `/castigo` | Sem escrever e sem falar (opcional com tempo). |
-| `t-mutar` | Sem falar (opcional com tempo). |
-| `/unmute` | Remove castigo ou mute. |
-| `/kick` | Expulsa um usuario (motivo obrigatorio). |
-| `/ban` | Banir com motivo obrigatorio e apagar mensagens (0-7 dias). |
-| `/unban` | Desbanir um usuario pelo ID (motivo obrigatorio). |
-| `/addcargo` | Adiciona cargo ao usuario. |
-| `/removercargo` | Remove cargo do usuario. |
-| `/setusername` | Altera o nome do bot. |
-| `/setavatar` | Altera o avatar do bot. |
-| `/setbanner` | Altera o banner do bot (requer Nitro). |
-| `/lock` | Bloqueia a entrada no canal de voz. |
-| `/unlock` | Desbloqueia a entrada no canal de voz. |
-| `/nuke` | Recria o canal e apaga mensagens. |
-| `/limpar` | Limpa mensagens do canal. |
-| `/limparall` | Apaga todas as mensagens do canal (em lotes). |
-| `/purge` | Apaga suas mensagens no canal (quantidade opcional). |
-| `/tempo-call` | Mostra o tempo acumulado em call. |
-| `/top-call` | Mostra o top 5 de tempo em call. |
+
+| Comando         | Descricao                                                   |
+| --------------- | ----------------------------------------------------------- |
+| `/help`         | Menu de ajuda com formatos e obrigatorios.                  |
+| `/health`       | Status, latencia e tempo de resposta.                       |
+| `/perfil`       | Mostra dados do usuario.                                    |
+| `/castigo`      | Sem escrever e sem falar (opcional com tempo).              |
+| `t-mutar`       | Sem falar (opcional com tempo).                             |
+| `/unmute`       | Remove castigo ou mute.                                     |
+| `/kick`         | Expulsa um usuario (motivo obrigatorio).                    |
+| `/ban`          | Banir com motivo obrigatorio e apagar mensagens (0-7 dias). |
+| `/unban`        | Desbanir um usuario pelo ID (motivo obrigatorio).           |
+| `/addcargo`     | Adiciona cargo ao usuario.                                  |
+| `/removercargo` | Remove cargo do usuario.                                    |
+| `/setusername`  | Altera o nome do bot.                                       |
+| `/setavatar`    | Altera o avatar do bot.                                     |
+| `/setbanner`    | Altera o banner do bot (requer Nitro).                      |
+| `/lock`         | Bloqueia a entrada no canal de voz.                         |
+| `/unlock`       | Desbloqueia a entrada no canal de voz.                      |
+| `/nuke`         | Recria o canal e apaga mensagens.                           |
+| `/limpar`       | Limpa mensagens do canal.                                   |
+| `/limparall`    | Apaga todas as mensagens do canal (em lotes).               |
+| `/purge`        | Apaga suas mensagens no canal (quantidade opcional).        |
+| `/tempo-call`   | Mostra o tempo acumulado em call.                           |
+| `/top-call`     | Mostra o top 5 de tempo em call.                            |
 
 ## Estrutura de configuracao
+
 - `config.py`: configuracao geral e defaults para novas guilds.
 - `db/`: banco SQLite e repositorios de configuracao por guild.
 - `panel/`: painel web (FastAPI) com login e formulario por guild.
