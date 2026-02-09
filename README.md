@@ -34,6 +34,18 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
 4. Rode o bot: `python main.py`
 5. Abra o painel em `http://PANEL_HOST:PANEL_PORT` e configure canais/cargos por guild.
 
+### Alternar ambiente (.env)
+
+- Aplicar modo local seguro:
+  - `python tools/switch_env_mode.py --mode local`
+- Aplicar modo producao:
+  - `python tools/switch_env_mode.py --mode production --public-url https://painel.seudominio.com`
+- O script ajusta automaticamente:
+  - `PANEL_COOKIE_SECURE`
+  - `PANEL_PUBLIC_URL`
+  - `PANEL_OPEN_ADMIN_BOOTSTRAP`
+  - `MP_ALLOW_UNSIGNED_WEBHOOKS`
+
 ## Deploy (Vertra)
 
 - Configure no `.env`: `VERTRA_APP_ID` e `VERTRA_API_KEY`.
