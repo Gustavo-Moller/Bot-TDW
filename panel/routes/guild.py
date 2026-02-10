@@ -3,6 +3,7 @@ import time
 import secrets
 import json
 import logging
+from dataclasses import asdict, is_dataclass
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 import discord
@@ -1404,6 +1405,112 @@ def _build_guild_context(guild, config_obj, commands=None):
         commands,
     )
 
+
+def _json_safe(value):
+    if is_dataclass(value):
+        return _json_safe(asdict(value))
+    if isinstance(value, dict):
+        return {str(k): _json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [_json_safe(item) for item in value]
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+    return str(value)
+
+
+def _serialize_custom_embed(embed_data: dict) -> dict:
+    return {
+        **embed_data,
+        "id": int(embed_data.get("id") or 0),
+        "channel_id": int(embed_data.get("channel_id") or 0),
+        "sent_channel_id": int(embed_data.get("sent_channel_id") or 0),
+        "sent_message_id": int(embed_data.get("sent_message_id") or 0),
+        "name": _fix_mojibake(str(embed_data.get("name") or "")),
+        "description": _fix_mojibake(str(embed_data.get("description") or "")),
+        "image_url": str(embed_data.get("image_url") or ""),
+        "color": _normalize_embed_color(embed_data.get("color")),
+    }
+
+
+def _serialize_guild_bootstrap(
+    *,
+    request: Request,
+    guild,
+    config_obj,
+    channels: list,
+    categories: list,
+    roles: list,
+    emoji_catalog: list[dict],
+    commands: list[dict],
+    vip_members_data: dict,
+    vip_payment_settings: dict,
+) -> dict:
+    config_data = _json_safe(config_obj)
+    return {
+        "ok": True,
+        "csrf_token": str(request.session.get("csrf_token") or ""),
+        "guild": {
+            "id": int(guild.id),
+            "name": str(guild.name or ""),
+            "member_count": int(getattr(guild, "member_count", 0) or 0),
+            "icon_url": _guild_asset_url(getattr(guild, "icon", None)),
+            "banner_url": _guild_asset_url(getattr(guild, "banner", None)),
+            "splash_url": _guild_asset_url(getattr(guild, "splash", None)),
+            "discovery_splash_url": _guild_asset_url(getattr(guild, "discovery_splash", None)),
+        },
+        "current": config_data,
+        "config": config_data,
+        "channels": [{"id": int(ch.id), "name": str(ch.name or ""), "position": int(ch.position)} for ch in channels],
+        "categories": [
+            {"id": int(cat.id), "name": str(cat.name or ""), "position": int(cat.position)}
+            for cat in categories
+        ],
+        "roles": [
+            {"id": int(role.id), "name": str(role.name or ""), "position": int(role.position)}
+            for role in roles
+        ],
+        "emoji_catalog": _json_safe(emoji_catalog),
+        "commands": _json_safe(commands),
+        "modules": _json_safe(MODULE_OPTIONS),
+        "embed_defaults": {
+            "rules_text": _default_rules_text(),
+            "booster_text": _default_booster_text(),
+            "influencer_text": _default_influencer_text(),
+            "notifications_text": _default_notifications_text(),
+            "support_text": str(config.DEFAULT_SUPPORT_EMBED_TEXT or "").strip(),
+            "support_image_url": str(config.DEFAULT_SUPPORT_EMBED_IMAGE_URL or "").strip(),
+            "insta_verification_text": str(config.DEFAULT_INSTA_VERIFICATION_EMBED_TEXT or "").strip(),
+            "insta_verification_image_url": str(
+                config.DEFAULT_INSTA_VERIFICATION_EMBED_IMAGE_URL or ""
+            ).strip(),
+        },
+        "embed_values": {
+            "rules_text": _fix_mojibake(getattr(config_obj, "rules_embed_text", "")),
+            "rules_image_url": str(getattr(config_obj, "rules_embed_image_url", "") or ""),
+            "booster_text": _fix_mojibake(getattr(config_obj, "booster_embed_text", "")),
+            "booster_image_url": str(getattr(config_obj, "booster_embed_image_url", "") or ""),
+            "influencer_text": _fix_mojibake(getattr(config_obj, "influencer_embed_text", "")),
+            "influencer_image_url": str(getattr(config_obj, "influencer_embed_image_url", "") or ""),
+            "notifications_text": _fix_mojibake(getattr(config_obj, "notifications_embed_text", "")),
+            "notifications_image_url": str(
+                getattr(config_obj, "notifications_embed_image_url", "") or ""
+            ),
+            "support_text": _fix_mojibake(getattr(config_obj, "support_embed_text", "")),
+            "support_image_url": str(getattr(config_obj, "support_embed_image_url", "") or ""),
+            "insta_verification_text": _fix_mojibake(
+                getattr(config_obj, "insta_verification_embed_text", "")
+            ),
+            "insta_verification_image_url": str(
+                getattr(config_obj, "insta_verification_embed_image_url", "") or ""
+            ),
+        },
+        "custom_embeds": [
+            _serialize_custom_embed(emb) for emb in (list_custom_embeds(guild.id) if guild else [])
+        ],
+        "vip_members": _json_safe(vip_members_data),
+        "vip_payment_settings": _json_safe(vip_payment_settings or {}),
+    }
+
 def _render_guild_page(
     request: Request,
     *,
@@ -1574,6 +1681,36 @@ async def guild_view(request: Request, guild_id: int):
         active_section=active_section,
         vip_members_data=vip_members_data,
         vip_payment_settings=vip_payment_settings,
+    )
+
+
+@router.get("/api/guild/{guild_id}", response_class=JSONResponse)
+async def guild_bootstrap_api(request: Request, guild_id: int):
+    redirect = require_login(request)
+    if redirect:
+        return JSONResponse({"ok": False, "error": "Nao autorizado."}, status_code=401)
+    guild, error_response = _get_guild_or_error(request, guild_id)
+    if error_response:
+        return JSONResponse({"ok": False, "error": "Servidor invalido."}, status_code=404)
+
+    _ensure_csrf_token(request)
+    config_obj = await get_guild_config(guild.id)
+    channels, categories, roles, emoji_catalog, commands = _build_guild_context(guild, config_obj)
+    vip_members_data = await _load_vip_members_panel_data(request, guild, config_obj)
+    vip_payment_settings = await get_vip_payment_settings(guild.id)
+    return JSONResponse(
+        _serialize_guild_bootstrap(
+            request=request,
+            guild=guild,
+            config_obj=config_obj,
+            channels=channels,
+            categories=categories,
+            roles=roles,
+            emoji_catalog=emoji_catalog,
+            commands=commands,
+            vip_members_data=vip_members_data,
+            vip_payment_settings=vip_payment_settings,
+        )
     )
 
 
