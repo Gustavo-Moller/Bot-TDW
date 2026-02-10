@@ -4,6 +4,7 @@ import logging
 import secrets
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -24,12 +25,25 @@ if not str(config.PANEL_SECRET or "").strip():
         "PANEL_SECRET nao definido; usando chave efemera para sessao."
     )
 
+_cookie_samesite = str(getattr(config, "PANEL_COOKIE_SAMESITE", "lax") or "lax").lower()
+if _cookie_samesite not in {"lax", "strict", "none"}:
+    _cookie_samesite = "lax"
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=list(getattr(config, "PANEL_CORS_ORIGINS", []) or []),
+    allow_origin_regex=(str(getattr(config, "PANEL_CORS_ORIGIN_REGEX", "") or "").strip() or None),
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 app.add_middleware(
     SessionMiddleware,
     secret_key=_session_secret,
     max_age=config.PANEL_SESSION_SECONDS,
     https_only=bool(config.PANEL_COOKIE_SECURE),
-    same_site="lax",
+    same_site=_cookie_samesite,
 )
 
 # Static Files

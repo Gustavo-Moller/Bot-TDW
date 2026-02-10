@@ -171,9 +171,15 @@ PANEL_PORT: int = _env_int("PANEL_PORT", _env_int("PORT", 8000))
 """Porta do painel web."""
 
 PANEL_COOKIE_SECURE: bool = _env_bool("PANEL_COOKIE_SECURE", False)
+
+PANEL_COOKIE_SAMESITE: str = _env_str("PANEL_COOKIE_SAMESITE", "lax").lower()
 """Se True, cookies só são enviados via HTTPS."""
 
 PANEL_TRUST_PROXY_HEADERS: bool = _env_bool("PANEL_TRUST_PROXY_HEADERS", False)
+
+PANEL_CORS_ORIGINS: list[str] = _env_csv_strings("PANEL_CORS_ORIGINS", [])
+
+PANEL_CORS_ORIGIN_REGEX: str = _env_str("PANEL_CORS_ORIGIN_REGEX", r"^https://.*\\.vertraweb\\.app$")
 """Se True, usa X-Forwarded-For/X-Real-IP para rate limiting."""
 
 PANEL_OPEN_ADMIN_BOOTSTRAP: bool = _env_bool("PANEL_OPEN_ADMIN_BOOTSTRAP", False)
