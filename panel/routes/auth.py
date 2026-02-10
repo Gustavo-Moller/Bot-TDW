@@ -50,6 +50,8 @@ def _save_oauth_session(request: Request, provider: str, user: dict) -> None:
 
 def _post_login_redirect(request: Request):
     return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
+    # Se quiser redirecionar para o painel Novo, descomente a linha abaixo e comente a linha acima.
+    # return RedirectResponse("https://painel.vertraweb.app/servers", status_code=HTTP_303_SEE_OTHER)
 
 
 def _discord_oauth_config_error() -> str | None:
