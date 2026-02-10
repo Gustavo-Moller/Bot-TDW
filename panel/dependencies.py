@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
-from starlette.responses import RedirectResponse
+from starlette.responses import RedirectResponse, JSONResponse, HTMLResponse
 from starlette.status import HTTP_303_SEE_OTHER
 
 import config
@@ -156,10 +156,16 @@ def _is_lifetime_user(request: Request) -> bool:
 
 
 def _render_guild_error(request: Request, message: str):
-    return templates.TemplateResponse(
-        "guild.html",
-        template_context(request, error=message),
+    accept = str(request.headers.get("accept") or "").lower()
+    requested_with = str(request.headers.get("x-requested-with") or "").lower()
+    wants_json = (
+        "application/json" in accept
+        or requested_with in {"fetch", "xmlhttprequest"}
+        or request.url.path.startswith("/api/")
     )
+    if wants_json:
+        return JSONResponse({"ok": False, "error": message}, status_code=400)
+    return HTMLResponse(content=message, status_code=400)
 
 
 def _get_guild_or_error(request: Request, guild_id: int):
