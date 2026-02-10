@@ -191,6 +191,17 @@ def _format_ts(ts: float | None) -> str:
         return "-"
 
 
+def _present_vip_source(source: object) -> str:
+    raw = str(source or "").strip().lower()
+    if not raw:
+        return "desconhecida"
+    if raw.startswith("payment_") or raw in {"webhook", "button_recheck", "button_cancel", "scheduler"}:
+        return "mercado_pago"
+    if raw.startswith("painel") or raw in {"manual", "comando", "automatico"}:
+        return "manual"
+    return raw
+
+
 def _parse_extend_days(raw: object) -> int | None:
     text = str(raw or "").strip()
     if not text or not text.isdigit():
@@ -884,6 +895,7 @@ async def _load_vip_members_panel_data(request: Request, guild: discord.Guild, g
         items.append(
             {
                 **row,
+                "source": _present_vip_source(row.get("source")),
                 "user_id_text": str(user_id),
                 "vip_role_id_text": str(role_id),
                 "user_label": user_name or "Usuario indisponivel",
@@ -1639,8 +1651,16 @@ async def guild_vip_members_sync(request: Request, guild_id: int):
         if http_err:
             metrics["http_error"] = str(http_err)
 
+    existing_rows = await list_vip_members(guild.id, status="all", limit=5000, offset=0)
+    existing_sources = {int(row.get("user_id") or 0): str(row.get("source") or "").strip() for row in existing_rows}
     for user_id, role_id in current.items():
-        await upsert_vip_member(guild.id, int(user_id), int(role_id), source="painel_sync")
+        preserved_source = str(existing_sources.get(int(user_id)) or "").strip()
+        await upsert_vip_member(
+            guild.id,
+            int(user_id),
+            int(role_id),
+            source=preserved_source or "painel_sync",
+        )
 
     active_ids = set(await list_active_vip_member_user_ids(guild.id))
     stale_ids = active_ids.difference(set(current.keys()))

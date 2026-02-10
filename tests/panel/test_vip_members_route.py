@@ -114,6 +114,7 @@ def test_vip_members_route_returns_paginated_payload(monkeypatch):
     assert payload["page"] == 1
     assert payload["items"][0]["user_id"] == 10
     assert payload["items"][0]["user_id_text"] == "10"
+    assert payload["items"][0]["source"] == "manual"
 
 
 def test_vip_members_route_hides_role_for_inactive(monkeypatch):
@@ -233,6 +234,7 @@ def test_vip_sync_collects_all_members_and_uses_highest_role(monkeypatch):
     monkeypatch.setattr(guild_route, "upsert_vip_member", _fake_upsert)
     monkeypatch.setattr(guild_route, "deactivate_vip_member", _fake_deactivate)
     monkeypatch.setattr(guild_route, "list_active_vip_member_user_ids", _empty_active_ids)
+    monkeypatch.setattr(guild_route, "list_vip_members", _empty_rows)
     monkeypatch.setattr(guild_route, "run_in_bot_loop_safe", lambda coro: _noop(coro))
 
     client = _build_client(monkeypatch, fake_guild)
@@ -267,6 +269,7 @@ def test_vip_sync_is_idempotent(monkeypatch):
     monkeypatch.setattr(guild_route, "upsert_vip_member", _fake_upsert)
     monkeypatch.setattr(guild_route, "deactivate_vip_member", lambda *_: _sleep0())
     monkeypatch.setattr(guild_route, "list_active_vip_member_user_ids", _empty_active_ids)
+    monkeypatch.setattr(guild_route, "list_vip_members", _empty_rows)
     monkeypatch.setattr(guild_route, "run_in_bot_loop_safe", lambda coro: _noop(coro))
 
     client = _build_client(monkeypatch, fake_guild)
@@ -301,7 +304,11 @@ def test_vip_sync_uses_fetched_members_when_cache_is_partial(monkeypatch):
     async def _fake_fetch_all_members(_guild):
         return [fetched_member], None
 
+    async def _fake_list_members(*_args, **_kwargs):
+        return []
+
     monkeypatch.setattr(guild_route, "_fetch_all_members", _fake_fetch_all_members)
+    monkeypatch.setattr(guild_route, "list_vip_members", _fake_list_members)
     monkeypatch.setattr(guild_route, "upsert_vip_member", _fake_upsert)
     monkeypatch.setattr(guild_route, "deactivate_vip_member", lambda *_: _sleep0())
     monkeypatch.setattr(guild_route, "list_active_vip_member_user_ids", _empty_active_ids)
@@ -342,6 +349,7 @@ def test_vip_sync_skips_stale_deactivation_when_fetch_fails(monkeypatch):
     monkeypatch.setattr(guild_route, "upsert_vip_member", lambda *_args, **_kwargs: _sleep0())
     monkeypatch.setattr(guild_route, "deactivate_vip_member", _fake_deactivate)
     monkeypatch.setattr(guild_route, "list_active_vip_member_user_ids", _fake_active_ids)
+    monkeypatch.setattr(guild_route, "list_vip_members", _empty_rows)
     monkeypatch.setattr(guild_route, "run_in_bot_loop_safe", lambda coro: _noop(coro))
 
     client = _build_client(monkeypatch, fake_guild)
@@ -375,7 +383,11 @@ def test_vip_sync_uses_http_members_fallback_when_cache_and_fetch_miss(monkeypat
     async def _fake_upsert(guild_id, user_id, vip_role_id, source="automatico", expires_at=None, reset_expiration=False):
         upserts.append((guild_id, user_id, vip_role_id, source))
 
+    async def _fake_list_members(*_args, **_kwargs):
+        return []
+
     monkeypatch.setattr(guild_route, "_fetch_all_members", _fake_fetch_all_members)
+    monkeypatch.setattr(guild_route, "list_vip_members", _fake_list_members)
     monkeypatch.setattr(guild_route, "_collect_current_vips_http", _fake_http_collect)
     monkeypatch.setattr(guild_route, "upsert_vip_member", _fake_upsert)
     monkeypatch.setattr(guild_route, "deactivate_vip_member", lambda *_: _sleep0())
@@ -393,6 +405,40 @@ def test_vip_sync_uses_http_members_fallback_when_cache_and_fetch_miss(monkeypat
     assert payload["ok"] is True
     assert payload["synced"] == 1
     assert upserts == [(7012, 775907883111940108, 4001, "painel_sync")]
+
+
+def test_vip_sync_preserves_existing_payment_source(monkeypatch):
+    role = _FakeRole(id=4001, name="Slime", position=7, members=[_FakeMember(id=44, display_name="MKA")])
+    role.members[0].roles = [role]
+    fake_guild = _FakeGuild(
+        id=7016,
+        roles=[role],
+        member_map={44: role.members[0]},
+    )
+    upserts = []
+
+    async def _fake_upsert(guild_id, user_id, vip_role_id, source="automatico", expires_at=None, reset_expiration=False):
+        upserts.append((guild_id, user_id, vip_role_id, source))
+
+    async def _fake_list_members(*_args, **_kwargs):
+        return [{"user_id": 44, "source": "payment_new"}]
+
+    monkeypatch.setattr(guild_route, "upsert_vip_member", _fake_upsert)
+    monkeypatch.setattr(guild_route, "deactivate_vip_member", lambda *_: _sleep0())
+    monkeypatch.setattr(guild_route, "list_active_vip_member_user_ids", _empty_active_ids)
+    monkeypatch.setattr(guild_route, "list_vip_members", _fake_list_members)
+    monkeypatch.setattr(guild_route, "run_in_bot_loop_safe", lambda coro: _noop(coro))
+
+    client = _build_client(monkeypatch, fake_guild)
+    response = client.post(
+        "/guild/7016/vip-members/sync",
+        data={"csrf_token": "csrf-test"},
+        headers={"x-requested-with": "fetch", "accept": "application/json"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["ok"] is True
+    assert upserts == [(7016, 44, 4001, "payment_new")]
 
 
 def test_vip_members_ensure_upserts_by_user_id(monkeypatch):
@@ -621,4 +667,8 @@ async def _empty_active_ids(*_args, **_kwargs):
 
 
 async def _empty_custom_role_ids(*_args, **_kwargs):
+    return []
+
+
+async def _empty_rows(*_args, **_kwargs):
     return []

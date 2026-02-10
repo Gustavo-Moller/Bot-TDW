@@ -277,7 +277,6 @@
                             <th class="px-3 py-2">Status</th>
                             <th class="px-3 py-2">Origem</th>
                             <th class="px-3 py-2">Adquirido em</th>
-                            <th class="px-3 py-2">Atualizado</th>
                             <th class="px-3 py-2">Expira</th>
                             <th class="px-3 py-2">Ação</th>
                         </tr>
@@ -297,7 +296,6 @@
                                 </td>
                                 <td class="px-3 py-2 text-slate-300">{{ item.source }}</td>
                                 <td class="px-3 py-2 text-slate-300">{{ item.created_at_text }}</td>
-                                <td class="px-3 py-2 text-slate-300">{{ item.updated_at_text }}</td>
                                 <td class="px-3 py-2 text-slate-300">
                                     <div class="flex flex-col">
                                         <span>{{ item.expires_at_text }}</span>
@@ -331,7 +329,7 @@
                             {% endfor %}
                         {% else %}
                             <tr>
-                                <td colspan="8" class="px-3 py-6 text-center text-slate-400">Nenhum registro VIP encontrado.</td>
+                                <td colspan="7" class="px-3 py-6 text-center text-slate-400">Nenhum registro VIP encontrado.</td>
                             </tr>
                         {% endif %}
                     </tbody>
@@ -518,7 +516,7 @@
             if (!items || items.length === 0) {
                 tbody.innerHTML = `
                     <tr>
-                        <td colspan="8" class="px-3 py-6 text-center text-slate-400">Nenhum registro VIP encontrado.</td>
+                        <td colspan="7" class="px-3 py-6 text-center text-slate-400">Nenhum registro VIP encontrado.</td>
                     </tr>
                 `;
                 return;
@@ -535,7 +533,6 @@
                     </td>
                     <td class="px-3 py-2 text-slate-300">${escapeHtml(item.source)}</td>
                     <td class="px-3 py-2 text-slate-300">${escapeHtml(item.created_at_text)}</td>
-                    <td class="px-3 py-2 text-slate-300">${escapeHtml(item.updated_at_text)}</td>
                     <td class="px-3 py-2 text-slate-300">
                         <div class="flex flex-col">
                             <span>${escapeHtml(item.expires_at_text)}</span>

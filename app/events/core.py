@@ -30,6 +30,20 @@ _CASTIGO_ROLE_FALLBACK = "Castigo"
 _MUTED_ROLE_FALLBACK = "mutadokkkj"
 _voice_chat_last_run: dict[int, str] = {}
 logger = logging.getLogger("bot.events.core")
+_ensure_static_purchase_panel_fn = None
+
+
+def _resolve_ensure_static_purchase_panel():
+    global _ensure_static_purchase_panel_fn
+    if _ensure_static_purchase_panel_fn is not None:
+        return _ensure_static_purchase_panel_fn
+    from app.commands import vip_checkout as vip_checkout_commands
+
+    fn = getattr(vip_checkout_commands, "ensure_static_purchase_panel", None)
+    if fn is None:
+        raise AttributeError("app.commands.vip_checkout.ensure_static_purchase_panel")
+    _ensure_static_purchase_panel_fn = fn
+    return fn
 
 
 def _get_default_role_ids(guild_config) -> tuple[int, int]:
@@ -172,7 +186,8 @@ async def _vip_purchase_panel_watcher():
     while not bot.is_closed():
         for guild in bot.guilds:
             try:
-                await vip_checkout.ensure_static_purchase_panel(guild)
+                ensure_panel = _resolve_ensure_static_purchase_panel()
+                await ensure_panel(guild)
             except Exception:
                 logger.warning("vip.purchase_panel.failed guild_id=%s", getattr(guild, "id", 0), exc_info=True)
                 continue
