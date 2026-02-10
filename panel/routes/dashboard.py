@@ -27,7 +27,7 @@ def _asset_url(asset) -> str:
 
 def _guild_card(guild) -> dict:
     return {
-        "id": int(getattr(guild, "id", 0) or 0),
+        "id": str(int(getattr(guild, "id", 0) or 0)),
         "name": str(getattr(guild, "name", "") or ""),
         "member_count": int(getattr(guild, "member_count", 0) or 0),
         "icon_url": _asset_url(getattr(guild, "icon", None)),
