@@ -241,6 +241,12 @@ NOTIFICATIONS_CHANNEL_ID: int = _env_int("NOTIFICATIONS_CHANNEL_ID", 0)
 NOTIFICATIONS_ROLE_ID: int = _env_int("NOTIFICATIONS_ROLE_ID", 0)
 """Cargo de notificações."""
 
+CASTIGO_ROLE_ID: int = _env_int("CASTIGO_ROLE_ID", 0)
+"""Cargo de castigo padrão."""
+
+MUTADO_ROLE_ID: int = _env_int("MUTADO_ROLE_ID", 0)
+"""Cargo de mutado padrão."""
+
 NOTIFICATIONS_IMAGE_PATH: str = str(_BASE_DIR / "assets" / "notificar.png")
 """Caminho da imagem de notificações."""
 
@@ -289,7 +295,7 @@ INSTA_REACTION_CACHE_MAX: int = 2000
 MEMBER_TOPIC_CHANNEL_ID: int = 1407381191535100027
 """Canal cujo tópico mostra total de membros (0 = desativado)."""
 
-MEMBER_TOPIC_TEMPLATE: str = "MEMBROS TDW: {count}"
+MEMBER_TOPIC_TEMPLATE: str = "MEMBROS : {count}"
 """Template do tópico com placeholder {count}."""
 
 MEMBER_TOPIC_COOLDOWN_SECONDS: int = 180
@@ -471,16 +477,6 @@ CALL_TIME_DELETE_SECONDS: int = 5
 TOP_CALL_DELETE_SECONDS: int = 240
 """Tempo antes de apagar o top 5 call em canais."""
 
-
-# ============================================================================
-# Roles (Cargos)
-# ============================================================================
-
-CASTIGO_ROLE_ID: int = 1460778864308392030
-"""Cargo de castigo (sem escrever nem falar)."""
-
-MUTADO_ROLE_ID: int = 1428512295775895622
-"""Cargo de mute (apenas sem falar)."""
 
 # ============================================================================
 # Local Overrides

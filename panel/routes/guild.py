@@ -492,6 +492,7 @@ def _parse_member_topic_digit_emoji_ids(
     *,
     form,
     guild_emoji_ids: set[int],
+    current_map: dict[str, str] | None,
     errors: list[str],
 ) -> dict[str, str]:
     member_topic_digit_emoji_ids: dict[str, str] = {}
@@ -516,11 +517,23 @@ def _parse_member_topic_digit_emoji_ids(
     if has_digit_select_fields:
         return member_topic_digit_emoji_ids
 
-    parsed_map, err = parse_digit_emoji_map(form.get("member_topic_digit_emoji_ids"))
+    raw_map = form.get("member_topic_digit_emoji_ids")
+    if raw_map in {None, ""}:
+        return dict(current_map or {})
+
+    parsed_map, err = parse_digit_emoji_map(raw_map)
     if err:
         errors.append(f"member_topic_digit_emoji_ids: {err}")
-        return {}
+        return dict(current_map or {})
     return parsed_map
+
+
+def _parse_checkbox_with_default(form, field_name: str, default: bool) -> bool:
+    values = list(form.getlist(field_name) or [])
+    if not values:
+        return bool(default)
+    raw = str(values[-1] or "").strip().lower()
+    return raw in {"1", "true", "on", "yes"}
 
 
 def _log_guild_save_payload(
@@ -2254,6 +2267,7 @@ async def guild_config_update(request: Request, guild_id: int):
     member_topic_digit_emoji_ids = _parse_member_topic_digit_emoji_ids(
         form=form,
         guild_emoji_ids=guild_emoji_ids,
+        current_map=getattr(config_obj, "member_topic_digit_emoji_ids", {}) or {},
         errors=errors,
     )
 
@@ -2318,12 +2332,20 @@ async def guild_config_update(request: Request, guild_id: int):
 
     welcome_message_text = _safe_text(form.get("welcome_message_text"), 800, "")
     welcome_message_prefix = _safe_text(form.get("welcome_message_prefix"), 64, "")
-    member_topic_template = _safe_text(form.get("member_topic_template"), 200, "")
+    member_topic_template = _safe_text(
+        form.get("member_topic_template"),
+        200,
+        str(getattr(config_obj, "member_topic_template", "") or ""),
+    )
     support_types = _parse_support_types(form.get("support_types"))
     embed_fields = _parse_embed_form_fields(form)
     voice_audit_strict = bool_flags["voice_audit_strict"]
     voice_audit_allow_multi_disconnect = bool_flags["voice_audit_allow_multi_disconnect"]
-    member_topic_use_emoji = bool_flags["member_topic_use_emoji"]
+    member_topic_use_emoji = _parse_checkbox_with_default(
+        form,
+        "member_topic_use_emoji",
+        bool(getattr(config_obj, "member_topic_use_emoji", True)),
+    )
 
     vip_settings = _parse_vip_settings(
         guild=guild,

@@ -11,27 +11,134 @@
     </div>
 
     <div class="space-y-4">
-      <div
-        class="p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-xl flex items-start gap-4"
-      >
-        <i
-          data-lucide="alert-triangle"
-          class="w-6 h-6 text-yellow-500 shrink-0 mt-1"
-        ></i>
-        <div class="space-y-1">
-          <h4 class="text-base font-semibold text-white">Zona de Perigo</h4>
-          <p class="text-sm text-slate-300">
-            Estas configurações afetam o comportamento interno do bot. Apenas
-            altere se souber o que está fazendo.
-          </p>
-        </div>
-      </div>
-
       <div class="grid grid-cols-1 gap-6">
-        <div
-          class="text-center py-12 text-muted-foreground bg-slate-900/10 rounded-xl border border-dashed border-slate-800"
-        >
-          <p>Nenhuma configuração avançada disponível no momento.</p>
+        <div class="subcard space-y-4">
+          <h4 class="text-base font-semibold text-white flex items-center gap-2">
+            <i data-lucide="list-ordered" class="w-4 h-4 text-indigo-400"></i>
+            Tópico de Membros
+          </h4>
+          <p class="text-xs text-slate-400">
+            Configure como o contador de membros será exibido no tópico do canal.
+          </p>
+
+          <div class="space-y-1.5">
+            <label class="text-xs font-medium text-slate-400">Template do tópico</label>
+            <input
+              type="text"
+              name="member_topic_template"
+              value="{{ current.member_topic_template or 'MEMBROS : {count}' }}"
+              maxlength="200"
+              placeholder="Ex.: MEMBROS : {count}"
+              class="w-full bg-slate-900 border border-slate-800 rounded-lg py-2 px-3 text-sm text-white focus:ring-2 focus:ring-indigo-500 outline-none"
+            />
+            <p class="text-[11px] text-slate-500">Use <code>{count}</code> para inserir o total.</p>
+          </div>
+
+          <div class="bg-slate-950/30 border border-slate-800 rounded-xl p-4 space-y-3">
+            <label class="flex items-center gap-3 cursor-pointer">
+              <input type="hidden" name="member_topic_use_emoji" value="0" />
+              <input
+                type="checkbox"
+                name="member_topic_use_emoji"
+                value="1"
+                {% if current.member_topic_use_emoji %}checked{% endif %}
+                class="rounded border-slate-700 text-indigo-500 focus:ring-indigo-500 bg-slate-950 w-5 h-5"
+              />
+              <div>
+                <span class="block text-sm font-medium text-slate-200">Usar emojis numéricos</span>
+                <span class="block text-xs text-muted-foreground">Quando desativado, o contador usa números comuns.</span>
+              </div>
+            </label>
+          </div>
+
+          <div class="space-y-3">
+            <label class="text-xs font-medium text-slate-400">Mapeamento de dígitos (0-9)</label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              {% set digit_map = current.member_topic_digit_emoji_ids or {} %}
+              {% for digit in range(10) %}
+              {% set selected_emoji = digit_map.get(digit|string, '') %}
+              <div class="space-y-1.5">
+                <label class="text-[11px] font-semibold text-slate-300">Dígito {{ digit }}</label>
+                {% set ns = namespace(found=false, selected_name="", selected_url="") %}
+                {% for emoji in (guild.emojis or []) %}
+                {% if selected_emoji|string == emoji.id|string %}
+                {% set ns.found = true %}
+                {% set ns.selected_name = emoji.name %}
+                {% set ns.selected_url = emoji.url %}
+                {% endif %}
+                {% endfor %}
+                <div class="emoji-select relative w-full" data-name="member_topic_digit_emoji_{{ digit }}">
+                  <input
+                    type="hidden"
+                    name="member_topic_digit_emoji_{{ digit }}"
+                    value="{{ selected_emoji }}"
+                  />
+                  <button
+                    type="button"
+                    class="emoji-select-trigger w-full flex items-center justify-between bg-slate-950 border border-slate-800 rounded-lg py-2 px-3 text-white focus:ring-2 focus:ring-indigo-500 outline-none transition-all group hover:border-slate-700"
+                    aria-haspopup="listbox"
+                    aria-expanded="false"
+                  >
+                    <span class="emoji-select-label flex items-center gap-2 {% if not selected_emoji %}text-muted-foreground{% endif %}">
+                      {% if selected_emoji and ns.found %}
+                      <img
+                        src="{{ ns.selected_url }}"
+                        alt="{{ ns.selected_name }}"
+                        loading="lazy"
+                        class="w-5 h-5 object-contain"
+                      />
+                      <span class="text-slate-600">|</span>
+                      <span>{{ ns.selected_name }}</span>
+                      {% elif selected_emoji %}
+                      <span>{{ selected_emoji }}</span>
+                      {% else %}
+                      Padrao
+                      {% endif %}
+                    </span>
+                    <i
+                      data-lucide="chevron-down"
+                      class="w-4 h-4 text-muted-foreground transition-transform duration-200"
+                    ></i>
+                  </button>
+
+                  <div
+                    class="emoji-select-menu absolute z-50 w-full mt-1 bg-slate-900 border border-slate-800 rounded-lg shadow-xl max-h-60 overflow-y-auto hidden [.open_&]:block custom-scrollbar"
+                  >
+                    <button
+                      type="button"
+                      class="emoji-option w-full flex items-center gap-2 px-3 py-2 hover:bg-slate-800 transition-colors text-left"
+                      data-value=""
+                      data-label="Padrão"
+                    >
+                      <span class="emoji-option-label text-sm text-slate-300">Padrão</span>
+                    </button>
+                    {% for emoji in (guild.emojis or [])|sort(attribute='name') %}
+                    <button
+                      type="button"
+                      class="emoji-option w-full flex items-center gap-2 px-3 py-2 hover:bg-slate-800 transition-colors text-left"
+                      data-value="{{ emoji.id }}"
+                      data-name="{{ emoji.name }}"
+                      data-url="{{ emoji.url }}"
+                    >
+                      <img
+                        src="{{ emoji.url }}"
+                        alt="{{ emoji.name }}"
+                        loading="lazy"
+                        class="w-5 h-5 object-contain"
+                      />
+                      <span class="text-slate-600">|</span>
+                      <span class="emoji-option-label text-sm text-white">{{ emoji.name }}</span>
+                    </button>
+                    {% endfor %}
+                  </div>
+                </div>
+              </div>
+              {% endfor %}
+            </div>
+            <p class="text-[11px] text-slate-500">
+              Selecione somente emojis deste servidor. Deixe em "Padrão" para limpar o dígito.
+            </p>
+          </div>
         </div>
       </div>
     </div>

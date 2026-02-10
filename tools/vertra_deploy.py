@@ -1,4 +1,4 @@
-import argparse
+﻿import argparse
 import json
 import os
 import uuid
@@ -113,6 +113,26 @@ def _auth_fallbacks() -> list[tuple[str, str]]:
         ("X-API-Key", ""),
         ("X-API-Key", "Bearer"),
     ]
+
+
+def _is_auth_error(exc: Exception) -> bool:
+    text = str(exc)
+    return " 401 " in text or " 403 " in text
+
+
+def _auth_candidates(configured_header: str, configured_prefix: str) -> list[tuple[str, str]]:
+    seen: set[tuple[str, str]] = set()
+    ordered: list[tuple[str, str]] = []
+    first = ((configured_header or "Authorization").strip(), (configured_prefix or "").strip())
+    if first not in seen:
+        seen.add(first)
+        ordered.append(first)
+    for pair in _auth_fallbacks():
+        if pair in seen:
+            continue
+        seen.add(pair)
+        ordered.append(pair)
+    return ordered
 
 
 def _request(method: str, url: str, headers: dict[str, str], data: bytes | None) -> dict:
@@ -300,34 +320,49 @@ def main() -> int:
     if "restart=" not in commit_url:
         join_char = "&" if "?" in commit_url else "?"
         commit_url = f"{commit_url}{join_char}restart={restart_value}"
-    response = None
-    last_error: Exception | None = None
+        response = None
     used_header = ""
     used_prefix = ""
     content_type = f"multipart/form-data; boundary={boundary}"
+    configured_header = os.getenv("VERTRA_AUTH_HEADER", "Authorization")
+    configured_prefix = os.getenv("VERTRA_AUTH_PREFIX", "Bearer")
+    errors: list[dict[str, str]] = []
+    for candidate_header, candidate_prefix in _auth_candidates(configured_header, configured_prefix):
+        headers = _build_headers(args.api_key, content_type, candidate_header, candidate_prefix)
+        try:
+            response = _request("POST", commit_url, headers, body)
+            used_header = candidate_header
+            used_prefix = candidate_prefix
+            break
+        except Exception as exc:
+            errors.append(
+                {
+                    "auth_header": candidate_header,
+                    "auth_prefix": candidate_prefix,
+                    "error": str(exc),
+                }
+            )
+            if args.verbose:
+                debug = {
+                    "app_id": args.app_id,
+                    "api_base": api_base,
+                    "commit_url": commit_url,
+                    "auth_header": candidate_header,
+                    "auth_prefix": candidate_prefix,
+                    "api_key_len": len(args.api_key or ""),
+                    "error": str(exc),
+                }
+                print(json.dumps(debug, indent=2, ensure_ascii=False))
+            if not _is_auth_error(exc):
+                raise
+            continue
 
-    ok, used_header, used_prefix = _test_auth(
-        api_base, args.app_id, args.api_key, content_type, commit_url, args.verbose
-    )
-    if not ok:
-        raise RuntimeError("Falha ao autenticar na Vertra. Verifique API key e permissões.")
+    if response is None:
+        raise RuntimeError(
+            "Falha ao autenticar/enviar commit na Vertra. "
+            f"Tentativas: {json.dumps(errors, ensure_ascii=False)}"
+        )
 
-    headers = _build_headers(args.api_key, content_type, used_header, used_prefix)
-    try:
-        response = _request("POST", commit_url, headers, body)
-    except Exception as exc:
-        if args.verbose:
-            debug = {
-                "app_id": args.app_id,
-                "api_base": api_base,
-                "commit_url": commit_url,
-                "auth_header": used_header,
-                "auth_prefix": used_prefix,
-                "api_key_len": len(args.api_key or ""),
-                "error": str(exc),
-            }
-            print(json.dumps(debug, indent=2, ensure_ascii=False))
-        raise
     status = response.get("status") or "unknown"
     http_status = response.get("_http_status")
     if status == "unknown" and isinstance(http_status, int) and 200 <= http_status < 300:
@@ -350,3 +385,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
