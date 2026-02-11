@@ -17,6 +17,7 @@ from app.events.message_helpers import (
     mark_skip_delete,
     should_skip_delete_log,
 )
+from app.commands.support_tickets import enforce_support_ticket_message_policy
 from app.utils import user_tag
 from app.xp.manager import award_message_xp
 from db.repositories import get_guild_config
@@ -848,6 +849,8 @@ async def on_message(message: discord.Message):
     if message.author.bot:
         return
     if await _repost_insta_message(message, guild_config):
+        return
+    if await enforce_support_ticket_message_policy(message, guild_config):
         return
     if is_insta_channel(message, guild_config):
         return

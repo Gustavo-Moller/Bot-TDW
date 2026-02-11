@@ -324,6 +324,13 @@
     const customEmbedModal = document.getElementById("custom-embed-modal");
     const customEmbedDeleteModal = document.getElementById("custom-embed-delete-modal");
 
+    // Keep modals outside hidden tab containers so showModal works from any tab.
+    [embedModal, customEmbedModal, customEmbedDeleteModal].forEach((modal) => {
+      if (modal && modal.parentElement !== document.body) {
+        document.body.appendChild(modal);
+      }
+    });
+
     let currentEmbedKey = null; // To track which embed we are editing (rules, booster, etc.)
     let currentEmbedButton = null;
 
@@ -406,6 +413,9 @@
         const imgInput = document.querySelector(
           `input[name="${key}_embed_image_url"]`,
         );
+        const colorInput = document.querySelector(
+          `input[name="${key}_embed_color"]`,
+        );
 
         // Set Modal Content
 
@@ -426,7 +436,8 @@
 
         const modalColorInput = document.getElementById("embed-modal-color");
         if (modalColorInput) {
-          const colorToUse = /^#[0-9a-fA-F]{6}$/.test(colorAttr) ? colorAttr : "#5865F2";
+          const colorSource = String(colorInput?.value || colorAttr || "#5865F2").trim();
+          const colorToUse = /^#[0-9a-fA-F]{6}$/.test(colorSource) ? colorSource : "#5865F2";
           modalColorInput.value = colorToUse;
           syncDefaultColorPreview();
         }
@@ -465,10 +476,14 @@
         const imgInput = document.querySelector(
           `input[name="${currentEmbedKey}_embed_image_url"]`,
         );
+        const colorInput = document.querySelector(
+          `input[name="${currentEmbedKey}_embed_color"]`,
+        );
 
         if (textInput) textInput.value = textVal;
 
         if (imgInput) imgInput.value = imgVal;
+        if (colorInput) colorInput.value = colorVal;
 
         if (currentEmbedButton) {
           currentEmbedButton.setAttribute("data-embed-color", colorVal);
@@ -907,10 +922,12 @@
     if (form) {
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
-        const btn = form.querySelector('button[type="submit"]');
+        const submitter = e.submitter || document.activeElement;
+        const btn = submitter?.matches?.('button[type="submit"]')
+          ? submitter
+          : form.querySelector('button[type="submit"]');
         if (!btn) return;
         const originalText = btn.innerHTML;
-        const submitter = e.submitter || document.activeElement;
 
         if (activeInput) {
           const tab = new URLSearchParams(window.location.search).get("tab");

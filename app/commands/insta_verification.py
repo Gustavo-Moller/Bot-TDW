@@ -7,6 +7,8 @@ Includes ticket claiming, closing, and logging functionality.
 """
 
 from typing import Optional, Tuple
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import discord
 
@@ -103,6 +105,43 @@ def _build_staff_mentions(guild: discord.Guild, guild_config: GuildConfig) -> st
         if role:
             mentions.append(role.mention)
     return " ".join(mentions).strip()
+
+
+def _parse_hhmm_minutes(value: str, fallback_minutes: int) -> int:
+    raw = str(value or "").strip()
+    try:
+        hour_text, minute_text = raw.split(":", 1)
+        hour = int(hour_text)
+        minute = int(minute_text)
+        if 0 <= hour <= 23 and 0 <= minute <= 59:
+            return (hour * 60) + minute
+    except (ValueError, TypeError):
+        pass
+    return int(fallback_minutes)
+
+
+def _is_within_verification_hours(guild_config: GuildConfig) -> bool:
+    start_minutes = _parse_hhmm_minutes(
+        str(
+            getattr(guild_config, "insta_verification_business_hours_start", "13:00")
+            or "13:00"
+        ),
+        13 * 60,
+    )
+    end_minutes = _parse_hhmm_minutes(
+        str(
+            getattr(guild_config, "insta_verification_business_hours_end", "23:00")
+            or "23:00"
+        ),
+        23 * 60,
+    )
+    now = datetime.now(ZoneInfo("America/Sao_Paulo"))
+    now_minutes = (int(now.hour) * 60) + int(now.minute)
+    if start_minutes == end_minutes:
+        return True
+    if start_minutes < end_minutes:
+        return start_minutes <= now_minutes < end_minutes
+    return now_minutes >= start_minutes or now_minutes < end_minutes
 
 
 async def _fetch_thread_members_safe(thread: discord.Thread) -> list[discord.Member]:
@@ -331,7 +370,7 @@ class InstaVerificationView(discord.ui.View):
         super().__init__(timeout=None)
 
     @discord.ui.button(
-        label="Solicitar verificacao",
+        label="Solicitar verificação",
         style=discord.ButtonStyle.primary,
         custom_id="insta_verification_open",
     )
@@ -355,27 +394,42 @@ class InstaVerificationView(discord.ui.View):
             )
             return
         guild_config = await get_guild_config(interaction.guild.id)
+        if bool(getattr(guild_config, "insta_verification_enforce_business_hours", False)):
+            if not _is_within_verification_hours(guild_config):
+                hours_start = str(
+                    getattr(guild_config, "insta_verification_business_hours_start", "13:00")
+                    or "13:00"
+                )
+                hours_end = str(
+                    getattr(guild_config, "insta_verification_business_hours_end", "23:00")
+                    or "23:00"
+                )
+                await interaction.response.send_message(
+                    f"Atendimento de verificação indisponível agora. Horário: {hours_start} até {hours_end}.",
+                    ephemeral=True,
+                )
+                return
         channel_id = int(
             getattr(guild_config, "insta_verification_ticket_channel_id", 0) or 0
         )
         if channel_id <= 0:
             await interaction.response.send_message(
-                "Canal de tickets de verificacao nao configurado no painel.",
+                "Canal de tickets de verificação não configurado no painel.",
                 ephemeral=True,
             )
             return
         channel = interaction.guild.get_channel(channel_id)
         if not isinstance(channel, discord.TextChannel):
             await interaction.response.send_message(
-                "Canal de tickets de verificacao invalido.",
+                "Canal de tickets de verificação inválido.",
                 ephemeral=True,
             )
             return
         user_perms = channel.permissions_for(interaction.user)
         if not user_perms.view_channel:
             await interaction.response.send_message(
-                "Voce nao tem permissao para ver o canal de tickets. "
-                "Peca para liberarem o acesso ao canal escolhido no painel.",
+                "Você não tem permissão para ver o canal de tickets. "
+                "Peça para liberarem o acesso ao canal escolhido no painel.",
                 ephemeral=True,
             )
             return
@@ -384,7 +438,7 @@ class InstaVerificationView(discord.ui.View):
             perms = channel.permissions_for(me)
             if not perms.create_private_threads or not perms.send_messages:
                 await interaction.response.send_message(
-                    "Bot sem permissao para criar topico neste canal.",
+                    "Bot sem permissão para criar tópico neste canal.",
                     ephemeral=True,
                 )
                 return
@@ -403,10 +457,10 @@ class InstaVerificationView(discord.ui.View):
         )
         await _ensure_thread_participant_can_reply(thread, interaction.user)
         embed = discord.Embed(
-            title="Ticket de verificacao",
+            title="Ticket de verificação",
             description=(
                 "Por favor, envie uma foto segurando um objeto ou um papel\n"
-                "escrito **\"NCT\"**. Nessa foto, o seu rosto deve estar nitido."
+                "escrito **\"NCT\"**. Nessa foto, o seu rosto deve estar nítido."
             ),
             color=discord.Color.purple(),
             timestamp=discord.utils.utcnow(),
@@ -418,7 +472,7 @@ class InstaVerificationView(discord.ui.View):
             inline=True,
         )
         embed.add_field(name="Tipo", value="Verificacao Insta", inline=True)
-        embed.set_footer(text="Todos os direitos reservados. Â© NCT")
+        embed.set_footer(text="Todos os direitos reservados. © NCT")
         view = InstaVerificationActions()
         staff_mentions = _build_staff_mentions(interaction.guild, guild_config)
         if staff_mentions:

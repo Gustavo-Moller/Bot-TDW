@@ -28,7 +28,9 @@
         'Log de expulsão', 'user-x'), ('timeout', 'Timeout', 'Log de timeout',
         'clock'), ('ticket_open', 'Ticket Aberto', 'Ao abrir ticket', 'ticket'),
         ('ticket_close', 'Ticket Fechado', 'Ao fechar ticket', 'check-circle'),
-        ('level_up', 'Level Up', 'Ao subir de nível', 'trophy') ] %} {% for key,
+        ('level_up', 'Level Up', 'Ao subir de nível', 'trophy'),
+        ('support', 'Suporte', 'Formulário de suporte', 'life-buoy'),
+        ('insta_verification', 'Verificação', 'Formulário de verificação', 'badge-check') ] %} {% for key,
         name, desc, icon in embed_types %} {% set embed_data = (current.embeds
         or {}).get(key, {}) %}
         <div

@@ -1,7 +1,7 @@
-"""
-Módulo de configuração centralizado para o Discord Bot.
+﻿"""
+MÃ³dulo de configuraÃ§Ã£o centralizado para o Discord Bot.
 
-Carrega e gerencia todas as variáveis de ambiente e configurações padrão.
+Carrega e gerencia todas as variÃ¡veis de ambiente e configuraÃ§Ãµes padrÃ£o.
 Suporta sobrescrita local via config_local.py.
 """
 
@@ -19,19 +19,19 @@ if load_dotenv:
 
 
 # ============================================================================
-# Funções Auxiliares de Ambiente
+# FunÃ§Ãµes Auxiliares de Ambiente
 # ============================================================================
 
 def _env_bool(name: str, default: bool = False) -> bool:
     """
-    Parse variável de ambiente como booleano.
+    Parse variÃ¡vel de ambiente como booleano.
     
     Args:
-        name: Nome da variável de ambiente.
-        default: Valor padrão se não existir.
+        name: Nome da variÃ¡vel de ambiente.
+        default: Valor padrÃ£o se nÃ£o existir.
     
     Returns:
-        True se a variável é "1", "true", "yes" ou "on", False caso contrário.
+        True se a variÃ¡vel Ã© "1", "true", "yes" ou "on", False caso contrÃ¡rio.
     """
     raw = os.getenv(name)
     if raw is None:
@@ -41,14 +41,14 @@ def _env_bool(name: str, default: bool = False) -> bool:
 
 def _env_int(name: str, default: int) -> int:
     """
-    Parse variável de ambiente como inteiro.
+    Parse variÃ¡vel de ambiente como inteiro.
     
     Args:
-        name: Nome da variável de ambiente.
-        default: Valor padrão se não existir ou for inválido.
+        name: Nome da variÃ¡vel de ambiente.
+        default: Valor padrÃ£o se nÃ£o existir ou for invÃ¡lido.
     
     Returns:
-        Valor inteiro ou padrão se houver erro.
+        Valor inteiro ou padrÃ£o se houver erro.
     """
     raw = os.getenv(name)
     if raw is None:
@@ -64,14 +64,14 @@ def _env_int(name: str, default: int) -> int:
 
 def _env_float(name: str, default: float) -> float:
     """
-    Parse variável de ambiente como float.
+    Parse variÃ¡vel de ambiente como float.
     
     Args:
-        name: Nome da variável de ambiente.
-        default: Valor padrão se não existir ou for inválido.
+        name: Nome da variÃ¡vel de ambiente.
+        default: Valor padrÃ£o se nÃ£o existir ou for invÃ¡lido.
     
     Returns:
-        Valor float ou padrão se houver erro.
+        Valor float ou padrÃ£o se houver erro.
     """
     raw = os.getenv(name)
     if raw is None:
@@ -87,13 +87,13 @@ def _env_float(name: str, default: float) -> float:
 
 def _env_csv_ints(name: str) -> list[int]:
     """
-    Parse lista de inteiros separados por vírgula.
+    Parse lista de inteiros separados por vÃ­rgula.
     
     Args:
-        name: Nome da variável de ambiente.
+        name: Nome da variÃ¡vel de ambiente.
     
     Returns:
-        Lista de inteiros válidos. IDs não-numéricos são ignorados.
+        Lista de inteiros vÃ¡lidos. IDs nÃ£o-numÃ©ricos sÃ£o ignorados.
     """
     raw = os.getenv(name, "")
     parts = [part.strip() for part in raw.split(",") if part.strip()]
@@ -102,14 +102,14 @@ def _env_csv_ints(name: str) -> list[int]:
 
 def _env_csv_strings(name: str, default: list[str] | None = None) -> list[str]:
     """
-    Parse lista de strings separadas por vírgula.
+    Parse lista de strings separadas por vÃ­rgula.
     
     Args:
-        name: Nome da variável de ambiente.
-        default: Valor padrão se não existir.
+        name: Nome da variÃ¡vel de ambiente.
+        default: Valor padrÃ£o se nÃ£o existir.
     
     Returns:
-        Lista de strings ou valor padrão.
+        Lista de strings ou valor padrÃ£o.
     """
     if default is None:
         default = []
@@ -122,14 +122,14 @@ def _env_csv_strings(name: str, default: list[str] | None = None) -> list[str]:
 
 def _env_str(name: str, default: str = "") -> str:
     """
-    Parse variável de ambiente como string.
+    Parse variÃ¡vel de ambiente como string.
     
     Args:
-        name: Nome da variável de ambiente.
-        default: Valor padrão se não existir.
+        name: Nome da variÃ¡vel de ambiente.
+        default: Valor padrÃ£o se nÃ£o existir.
     
     Returns:
-        String limpa ou valor padrão.
+        String limpa ou valor padrÃ£o.
     """
     raw = os.getenv(name)
     if raw is None:
@@ -142,27 +142,27 @@ def _env_str(name: str, default: str = "") -> str:
 # ============================================================================
 
 TOKEN: str = os.getenv("DISCORD_TOKEN", "").strip().strip('"').strip("'")
-"""Token de autenticação do Discord."""
+"""Token de autenticaÃ§Ã£o do Discord."""
 
 DISABLE_LOCK: bool = _env_bool("DISABLE_LOCK", False)
-"""Se True, desabilita o lock de processo (permite múltiplas instâncias)."""
+"""Se True, desabilita o lock de processo (permite mÃºltiplas instÃ¢ncias)."""
 
 DEBUG: bool = _env_bool("DEBUG", False)
 """Modo debug - liga logs e avisos extras."""
 
 GUILD_ID: int = 1407363296327237702
-"""Guild ID para sync rápido de comandos (sync de guild)."""
+"""Guild ID para sync rÃ¡pido de comandos (sync de guild)."""
 
 CLEAR_GLOBAL_COMMANDS: bool = False
 """Se True, remove comandos globais ao sincronizar."""
 
 
 # ============================================================================
-# Painel Web (OAuth2 & Autenticação)
+# Painel Web (OAuth2 & AutenticaÃ§Ã£o)
 # ============================================================================
 
 PANEL_SECRET: str = os.getenv("PANEL_SECRET", "")
-"""Chave secreta para sessões do painel web."""
+"""Chave secreta para sessÃµes do painel web."""
 
 PANEL_HOST: str = os.getenv("PANEL_HOST") or os.getenv("HOST", "127.0.0.1")
 """Host onde o painel roda."""
@@ -173,7 +173,7 @@ PANEL_PORT: int = _env_int("PANEL_PORT", _env_int("PORT", 8000))
 PANEL_COOKIE_SECURE: bool = _env_bool("PANEL_COOKIE_SECURE", False)
 
 PANEL_COOKIE_SAMESITE: str = _env_str("PANEL_COOKIE_SAMESITE", "lax").lower()
-"""Se True, cookies só são enviados via HTTPS."""
+"""Se True, cookies sÃ³ sÃ£o enviados via HTTPS."""
 
 PANEL_TRUST_PROXY_HEADERS: bool = _env_bool("PANEL_TRUST_PROXY_HEADERS", False)
 
@@ -186,10 +186,10 @@ PANEL_OPEN_ADMIN_BOOTSTRAP: bool = _env_bool("PANEL_OPEN_ADMIN_BOOTSTRAP", False
 """Se True, permite bootstrap aberto de admin quando lista estiver vazia."""
 
 PANEL_SESSION_SECONDS: int = _env_int("PANEL_SESSION_SECONDS", 3600)
-"""Duração da sessão em segundos."""
+"""DuraÃ§Ã£o da sessÃ£o em segundos."""
 
 PANEL_PUBLIC_URL: str = (os.getenv("PANEL_PUBLIC_URL", "").strip().rstrip("/"))
-"""URL pública para acessar o painel."""
+"""URL pÃºblica para acessar o painel."""
 
 # OAuth2 - Google
 GOOGLE_CLIENT_ID: str = os.getenv("GOOGLE_CLIENT_ID", "").strip()
@@ -205,7 +205,7 @@ DISCORD_CLIENT_ID: str = os.getenv("DISCORD_CLIENT_ID", "").strip()
 DISCORD_CLIENT_SECRET: str = os.getenv("DISCORD_CLIENT_SECRET", "").strip()
 """Discord OAuth2 Client Secret."""
 
-# Restrições de acesso ao painel
+# RestriÃ§Ãµes de acesso ao painel
 PANEL_ALLOWED_EMAILS: list[str] = _env_csv_strings("PANEL_ALLOWED_EMAILS", [])
 """Emails permitidos para acessar o painel (se vazio, qualquer um pode)."""
 
@@ -213,7 +213,7 @@ PANEL_ALLOWED_DISCORD_IDS: list[str] = _env_csv_strings("PANEL_ALLOWED_DISCORD_I
 """Discord IDs permitidos para acessar o painel."""
 
 PANEL_ACCESS_CODES: list[str] = _env_csv_strings("PANEL_ACCESS_CODES", [])
-"""Códigos de acesso ao painel."""
+"""CÃ³digos de acesso ao painel."""
 
 
 # ============================================================================
@@ -236,25 +236,25 @@ BOOSTER_IMAGE_PATH: str = str(_BASE_DIR / "assets" / "boosters.png")
 """Caminho da imagem de boosters."""
 
 INFLUENCER_CHANNEL_ID: int = _env_int("INFLUENCER_CHANNEL_ID", 0)
-"""Canal de influencers (requisitos/benefícios)."""
+"""Canal de influencers (requisitos/benefÃ­cios)."""
 
 INFLUENCER_IMAGE_PATH: str = str(_BASE_DIR / "assets" / "parcerias.png")
 """Caminho da imagem de influencers."""
 
 NOTIFICATIONS_CHANNEL_ID: int = _env_int("NOTIFICATIONS_CHANNEL_ID", 0)
-"""Canal de notificações (embed com botão)."""
+"""Canal de notificaÃ§Ãµes (embed com botÃ£o)."""
 
 NOTIFICATIONS_ROLE_ID: int = _env_int("NOTIFICATIONS_ROLE_ID", 0)
-"""Cargo de notificações."""
+"""Cargo de notificaÃ§Ãµes."""
 
 CASTIGO_ROLE_ID: int = _env_int("CASTIGO_ROLE_ID", 0)
-"""Cargo de castigo padrão."""
+"""Cargo de castigo padrÃ£o."""
 
 MUTADO_ROLE_ID: int = _env_int("MUTADO_ROLE_ID", 0)
-"""Cargo de mutado padrão."""
+"""Cargo de mutado padrÃ£o."""
 
 NOTIFICATIONS_IMAGE_PATH: str = str(_BASE_DIR / "assets" / "notificar.png")
-"""Caminho da imagem de notificações."""
+"""Caminho da imagem de notificaÃ§Ãµes."""
 
 COMMANDS_CHANNEL_ID: int = _env_int("COMMANDS_CHANNEL_ID", 1407381361278582865)
 """Canal principal para comandos. Restringe uso em outros canais (exceto /limpar)."""
@@ -263,35 +263,35 @@ COMMANDS_CHANNEL_NAME: str = os.getenv("COMMANDS_CHANNEL_NAME", "????comandos")
 """Nome do canal de comandos (sem #). Usado quando COMMANDS_CHANNEL_ID = 0."""
 
 LOG_CATEGORY_ID: int = _env_int("LOG_CATEGORY_ID", 1421516677929242818)
-"""Categoria para logs automáticos. Bot cria canais (logs-entrada, logs-saida, etc)."""
+"""Categoria para logs automÃ¡ticos. Bot cria canais (logs-entrada, logs-saida, etc)."""
 
 # ============================================================================
 # Instagram Reactions
 # ============================================================================
 
 INSTA_REACTIONS_ENABLED: bool = _env_bool("INSTA_REACTIONS_ENABLED", False)
-"""Ativa reações automáticas nos canais de Instagram."""
+"""Ativa reaÃ§Ãµes automÃ¡ticas nos canais de Instagram."""
 
 INSTA_REPOST_ENABLED: bool = _env_bool("INSTA_REPOST_ENABLED", True)
-"""Repostar posts do Instagram com botões e apagar original."""
+"""Repostar posts do Instagram com botÃµes e apagar original."""
 
 INSTA_BOYS_CHANNEL_ID: int = 1465762848281067591
-"""Canal feed Instagram - boys (reações automáticas em fotos)."""
+"""Canal feed Instagram - boys (reaÃ§Ãµes automÃ¡ticas em fotos)."""
 
 INSTA_GIRLS_CHANNEL_ID: int = 1465762852945137694
-"""Canal feed Instagram - girls (reações automáticas em fotos)."""
+"""Canal feed Instagram - girls (reaÃ§Ãµes automÃ¡ticas em fotos)."""
 
 INSTA_REACTION_EMOJI_IDS: tuple[int, ...] = (1419103087183790190, 1424419233961607248)
 """IDs de emojis para reagir em fotos nos canais Instagram."""
 
 INSTA_REACTION_DELAY_SECONDS: float = 0.4
-"""Delay entre o post e a reação automática."""
+"""Delay entre o post e a reaÃ§Ã£o automÃ¡tica."""
 
 INSTA_REACTION_MIN_INTERVAL_SECONDS: int = 10
-"""Intervalo mínimo entre reações no mesmo canal."""
+"""Intervalo mÃ­nimo entre reaÃ§Ãµes no mesmo canal."""
 
 INSTA_REACTION_CACHE_MAX: int = 2000
-"""Tamanho máximo do cache para evitar reações duplicadas."""
+"""Tamanho mÃ¡ximo do cache para evitar reaÃ§Ãµes duplicadas."""
 
 
 # ============================================================================
@@ -299,16 +299,16 @@ INSTA_REACTION_CACHE_MAX: int = 2000
 # ============================================================================
 
 MEMBER_TOPIC_CHANNEL_ID: int = 1407381191535100027
-"""Canal cujo tópico mostra total de membros (0 = desativado)."""
+"""Canal cujo tÃ³pico mostra total de membros (0 = desativado)."""
 
 MEMBER_TOPIC_TEMPLATE: str = "MEMBROS : {count}"
-"""Template do tópico com placeholder {count}."""
+"""Template do tÃ³pico com placeholder {count}."""
 
 MEMBER_TOPIC_COOLDOWN_SECONDS: int = 180
-"""Intervalo entre atualizações do tópico."""
+"""Intervalo entre atualizaÃ§Ãµes do tÃ³pico."""
 
 MEMBER_TOPIC_USE_EMOJI: bool = True
-"""Se True, usa emojis numéricos no tópico."""
+"""Se True, usa emojis numÃ©ricos no tÃ³pico."""
 
 MEMBER_TOPIC_DIGIT_EMOJI_IDS: dict[str, str] = {
     "0": "1461019001076584572",
@@ -322,14 +322,14 @@ MEMBER_TOPIC_DIGIT_EMOJI_IDS: dict[str, str] = {
     "8": "1461018763783835858",
     "9": "1461018822369738793",
 }
-"""Mapa de dígitos para IDs de emojis numéricos."""
+"""Mapa de dÃ­gitos para IDs de emojis numÃ©ricos."""
 
 # ============================================================================
 # Support Tickets
 # ============================================================================
 
 SUPPORT_FORM_CHANNEL_ID: int = _env_int("SUPPORT_FORM_CHANNEL_ID", 0)
-"""Canal com formulário de suporte."""
+"""Canal com formulÃ¡rio de suporte."""
 
 SUPPORT_TICKET_CHANNEL_ID: int = _env_int("SUPPORT_TICKET_CHANNEL_ID", 0)
 """Canal base para criar tickets de suporte."""
@@ -337,47 +337,86 @@ SUPPORT_TICKET_CHANNEL_ID: int = _env_int("SUPPORT_TICKET_CHANNEL_ID", 0)
 SUPPORT_TICKET_LOG_CHANNEL_ID: int = _env_int("SUPPORT_TICKET_LOG_CHANNEL_ID", 0)
 """Canal de logs de tickets de suporte."""
 
+SUPPORT_MENTION_STAFF: bool = _env_bool("SUPPORT_MENTION_STAFF", True)
+"""Se True, menciona os cargos de staff quando ticket for criado."""
+
+SUPPORT_REQUIRE_CLOSE_REASON: bool = _env_bool("SUPPORT_REQUIRE_CLOSE_REASON", False)
+"""Se True, exige motivo ao fechar ticket."""
+
+SUPPORT_LOCK_TO_CLAIMER: bool = _env_bool("SUPPORT_LOCK_TO_CLAIMER", False)
+"""Se True, somente staff que assumiu pode responder no ticket."""
+
+SUPPORT_BUSINESS_HOURS_START: str = _env_str("SUPPORT_BUSINESS_HOURS_START", "13:00")
+"""Horario inicial de atendimento (HH:MM)."""
+
+SUPPORT_BUSINESS_HOURS_END: str = _env_str("SUPPORT_BUSINESS_HOURS_END", "23:00")
+"""Horario final de atendimento (HH:MM)."""
+
+SUPPORT_ENFORCE_BUSINESS_HOURS: bool = _env_bool("SUPPORT_ENFORCE_BUSINESS_HOURS", False)
+"""Se True, bloqueia abertura de ticket fora do horario definido."""
+
+INSTA_VERIFICATION_BUSINESS_HOURS_START: str = _env_str(
+    "INSTA_VERIFICATION_BUSINESS_HOURS_START", "13:00"
+)
+"""Horario inicial de atendimento para verificacao (HH:MM)."""
+
+INSTA_VERIFICATION_BUSINESS_HOURS_END: str = _env_str(
+    "INSTA_VERIFICATION_BUSINESS_HOURS_END", "23:00"
+)
+"""Horario final de atendimento para verificacao (HH:MM)."""
+
+INSTA_VERIFICATION_ENFORCE_BUSINESS_HOURS: bool = _env_bool(
+    "INSTA_VERIFICATION_ENFORCE_BUSINESS_HOURS", False
+)
+"""Se True, bloqueia abertura de verificacao fora do horario definido."""
+
 # Instagram Verification
 INSTA_VERIFICATION_FORM_CHANNEL_ID: int = _env_int("INSTA_VERIFICATION_FORM_CHANNEL_ID", 0)
-"""Canal com formulário de verificação Instagram."""
+"""Canal com formulÃ¡rio de verificaÃ§Ã£o Instagram."""
 
 INSTA_VERIFICATION_TICKET_CHANNEL_ID: int = _env_int("INSTA_VERIFICATION_TICKET_CHANNEL_ID", 0)
-"""Canal base para tickets de verificação Instagram."""
+"""Canal base para tickets de verificaÃ§Ã£o Instagram."""
 
 INSTA_VERIFICATION_LOG_CHANNEL_ID: int = _env_int("INSTA_VERIFICATION_LOG_CHANNEL_ID", 0)
-"""Canal de logs de verificação Instagram."""
+"""Canal de logs de verificaÃ§Ã£o Instagram."""
 
 # Staff roles
 SUPPORT_STAFF_ROLE_IDS: list[int] = _env_csv_ints("SUPPORT_STAFF_ROLE_IDS")
-"""Cargos com permissão para responder tickets de suporte."""
+"""Cargos com permissÃ£o para responder tickets de suporte."""
 
 INSTA_VERIFICATION_STAFF_ROLE_IDS: list[int] = _env_csv_ints("INSTA_VERIFICATION_STAFF_ROLE_IDS")
-"""Cargos com permissão para respon der tickets de verificação Instagram."""
+"""Cargos com permissÃ£o para respon der tickets de verificaÃ§Ã£o Instagram."""
 
 # Embeds
 SUPPORT_EMBED_TEXT: str = _env_str("SUPPORT_EMBED_TEXT", "")
-"""Texto do embed para formulário de suporte."""
+"""Texto do embed para formulÃ¡rio de suporte."""
 
 SUPPORT_EMBED_IMAGE_URL: str = _env_str("SUPPORT_EMBED_IMAGE_URL", "")
 """URL da imagem do embed de suporte."""
 
+SUPPORT_EMBED_COLOR: str = _env_str("SUPPORT_EMBED_COLOR", "#5865f2")
+"""Cor hexadecimal do embed de suporte."""
+
 INSTA_VERIFICATION_EMBED_TEXT: str = _env_str("INSTA_VERIFICATION_EMBED_TEXT", "")
-"""Texto do embed para formulário de verificação Instagram."""
+"""Texto do embed para formulÃ¡rio de verificaÃ§Ã£o Instagram."""
 
 INSTA_VERIFICATION_EMBED_IMAGE_URL: str = _env_str("INSTA_VERIFICATION_EMBED_IMAGE_URL", "")
-"""URL da imagem do embed de verificação Instagram."""
+"""URL da imagem do embed de verificaÃ§Ã£o Instagram."""
+
+INSTA_VERIFICATION_EMBED_COLOR: str = _env_str("INSTA_VERIFICATION_EMBED_COLOR", "#5865f2")
+"""Cor hexadecimal do embed de verificaÃ§Ã£o Instagram."""
 
 # Tipos de suporte
 SUPPORT_TYPES: list[str] = _env_csv_strings(
     "SUPPORT_TYPES",
     [
-        "Denúncias|Reportar um membro do servidor",
-        "Apelações|Recorrer de punições recebidas",
+        "DenÃºncias|Reportar um membro do servidor",
+        "ApelaÃ§Ãµes|Recorrer de puniÃ§Ãµes recebidas",
         "Reportar Staff|Denunciar um membro da equipe",
-        "Remoção de Cargo|Solicitar remoção de cargos",
+        "RemoÃ§Ã£o de Cargo|Solicitar remoÃ§Ã£o de cargos",
     ],
 )
-"""Tipos de suporte disponíveis (formato: Nome|Descrição)."""
+"""Tipos de suporte disponÃ­veis (formato: Nome|DescriÃ§Ã£o)."""
 
 
 # ============================================================================
@@ -406,7 +445,7 @@ MP_WEBHOOK_URL: str = _env_str("MP_WEBHOOK_URL", "")
 # ============================================================================
 
 XP_ENABLED: bool = _env_bool("XP_ENABLED", False)
-"""Ativa sistema de XP por mensagens, reações e tempo em call."""
+"""Ativa sistema de XP por mensagens, reaÃ§Ãµes e tempo em call."""
 
 XP_MESSAGE_POINTS: int = _env_int("XP_MESSAGE_POINTS", 5)
 """XP por mensagem individual."""
@@ -429,7 +468,7 @@ XP_VOICE_POINTS_PER_HOUR: int = _env_int("XP_VOICE_POINTS_PER_HOUR", 60)
 # ============================================================================
 
 VOICE_CHAT_CLEANUP_ENABLED: bool = _env_bool("VOICE_CHAT_CLEANUP_ENABLED", False)
-"""Ativa limpeza automática de chats de voz."""
+"""Ativa limpeza automÃ¡tica de chats de voz."""
 
 VOICE_CHAT_CLEANUP_TIME: str = os.getenv("VOICE_CHAT_CLEANUP_TIME", "03:00")
 """Hora do dia para limpeza (HH:MM)."""
@@ -442,7 +481,7 @@ VOICE_CHAT_CLEANUP_TIMEZONE: str = os.getenv("VOICE_CHAT_CLEANUP_TIMEZONE", "Ame
 # ============================================================================
 
 MUTE_WATCH_INTERVAL_SECONDS: int = 2
-"""Intervalo para checar expiração de mutes/castigos."""
+"""Intervalo para checar expiraÃ§Ã£o de mutes/castigos."""
 
 INVITES_FETCH_COOLDOWN_SECONDS: int = 15
 """Cooldown para buscar convites do servidor."""
@@ -457,19 +496,19 @@ VOICE_AUDIT_DELAY_SECONDS: int = 6
 """Delay para consultar audit log de voz."""
 
 VOICE_AUDIT_MAX_AGE_SECONDS: int = 20
-"""Idade máxima para aceitar eventos de audit log de voz."""
+"""Idade mÃ¡xima para aceitar eventos de audit log de voz."""
 
 VOICE_AUDIT_STRICT: bool = False
-"""Se True, exige correspondência mais strict no audit log de voz."""
+"""Se True, exige correspondÃªncia mais strict no audit log de voz."""
 
 VOICE_AUDIT_ALLOW_MULTI_DISCONNECT: bool = True
-"""Se True, permite tratar múltiplos disconnects."""
+"""Se True, permite tratar mÃºltiplos disconnects."""
 
 VOICE_CALL_MIN_SECONDS: int = 300
-"""Tempo mínimo em call para contar no ranking."""
+"""Tempo mÃ­nimo em call para contar no ranking."""
 
 CLEAR_PURGE_LIMIT: int = 300
-"""Limite máximo de mensagens por operação de limpar."""
+"""Limite mÃ¡ximo de mensagens por operaÃ§Ã£o de limpar."""
 
 CLEAR_PURGE_BATCH_SIZE: int = 30
 """Tamanho do lote ao apagar mensagens."""
@@ -478,7 +517,7 @@ CLEAR_PURGE_BATCH_DELAY_SECONDS: int = 2
 """Delay entre lotes ao apagar mensagens."""
 
 CALL_TIME_DELETE_SECONDS: int = 5
-"""Tempo antes de apagar o top call do usuário que saiu do canal."""
+"""Tempo antes de apagar o top call do usuÃ¡rio que saiu do canal."""
 
 TOP_CALL_DELETE_SECONDS: int = 240
 """Tempo antes de apagar o top 5 call em canais."""
@@ -494,7 +533,7 @@ except ImportError:
     _config_local = None
 
 if _config_local:
-    # Aplicar sobrescritas de configuração local
+    # Aplicar sobrescritas de configuraÃ§Ã£o local
     for _name in dir(_config_local):
         if _name.isupper() and _name != "TOKEN":
             globals()[_name] = getattr(_config_local, _name)
@@ -504,22 +543,22 @@ if _config_local:
 # Guild Database Defaults
 # ============================================================================
 
-# Valores padrão usado para criar configurações de guild no SQLite.
+# Valores padrÃ£o usado para criar configuraÃ§Ãµes de guild no SQLite.
 
 DEFAULT_PREFIX: str = os.getenv("DEFAULT_PREFIX", "!")
-"""Prefix padrão para comandos."""
+"""Prefix padrÃ£o para comandos."""
 
 DEFAULT_LANGUAGE: str = os.getenv("DEFAULT_LANGUAGE", "pt-BR")
-"""Idioma padrão."""
+"""Idioma padrÃ£o."""
 
 DEFAULT_LOG_CHANNEL_ID: int = _env_int("DEFAULT_LOG_CHANNEL_ID", 0)
-"""ID do canal de logs padrão."""
+"""ID do canal de logs padrÃ£o."""
 
 DEFAULT_COMMAND_CHANNEL_ID: int = _env_int("DEFAULT_COMMAND_CHANNEL_ID", COMMANDS_CHANNEL_ID)
-"""ID do canal de comandos padrão."""
+"""ID do canal de comandos padrÃ£o."""
 
 DEFAULT_WELCOME_CHANNEL_ID: int = _env_int("DEFAULT_WELCOME_CHANNEL_ID", WELCOME_CHANNEL_ID)
-"""ID do canal de boas-vindas padrão."""
+"""ID do canal de boas-vindas padrÃ£o."""
 
 DEFAULT_RULES_CHANNEL_ID: int = _env_int("DEFAULT_RULES_CHANNEL_ID", RULES_CHANNEL_ID)
 DEFAULT_BOOSTER_CHANNEL_ID: int = _env_int("DEFAULT_BOOSTER_CHANNEL_ID", BOOSTER_CHANNEL_ID)
@@ -527,7 +566,7 @@ DEFAULT_INFLUENCER_CHANNEL_ID: int = _env_int("DEFAULT_INFLUENCER_CHANNEL_ID", I
 DEFAULT_NOTIFICATIONS_CHANNEL_ID: int = _env_int("DEFAULT_NOTIFICATIONS_CHANNEL_ID", NOTIFICATIONS_CHANNEL_ID)
 DEFAULT_NOTIFICATIONS_ROLE_ID: int = _env_int("DEFAULT_NOTIFICATIONS_ROLE_ID", NOTIFICATIONS_ROLE_ID)
 
-# Embeds padrão
+# Embeds padrÃ£o
 DEFAULT_RULES_EMBED_TEXT: str = os.getenv("DEFAULT_RULES_EMBED_TEXT", "").strip()
 DEFAULT_RULES_EMBED_IMAGE_URL: str = os.getenv("DEFAULT_RULES_EMBED_IMAGE_URL", "").strip()
 DEFAULT_BOOSTER_EMBED_TEXT: str = os.getenv("DEFAULT_BOOSTER_EMBED_TEXT", "").strip()
@@ -537,28 +576,28 @@ DEFAULT_INFLUENCER_EMBED_IMAGE_URL: str = os.getenv("DEFAULT_INFLUENCER_EMBED_IM
 DEFAULT_NOTIFICATIONS_EMBED_TEXT: str = os.getenv("DEFAULT_NOTIFICATIONS_EMBED_TEXT", "").strip()
 DEFAULT_NOTIFICATIONS_EMBED_IMAGE_URL: str = os.getenv("DEFAULT_NOTIFICATIONS_EMBED_IMAGE_URL", "").strip()
 
-# Cargos padrão
+# Cargos padrÃ£o
 DEFAULT_CASTIGO_ROLE_ID: int = _env_int("DEFAULT_CASTIGO_ROLE_ID", CASTIGO_ROLE_ID)
 DEFAULT_MUTED_ROLE_ID: int = _env_int("DEFAULT_MUTED_ROLE_ID", MUTADO_ROLE_ID)
 DEFAULT_LOG_CATEGORY_ID: int = _env_int("DEFAULT_LOG_CATEGORY_ID", LOG_CATEGORY_ID)
 
-# Timeouts padrão
+# Timeouts padrÃ£o
 DEFAULT_WELCOME_DELETE_SECONDS: int = _env_int("DEFAULT_WELCOME_DELETE_SECONDS", 15)
 DEFAULT_COMMAND_DELETE_SECONDS: int = _env_int("DEFAULT_COMMAND_DELETE_SECONDS", 15)
 DEFAULT_DEFAULT_TIMEOUT_MINUTES: int = _env_int("DEFAULT_DEFAULT_TIMEOUT_MINUTES", 0)
 
-# Admin padrão
+# Admin padrÃ£o
 DEFAULT_ADMIN_USER_IDS: list[int] = _env_csv_ints("DEFAULT_ADMIN_USER_IDS")
 DEFAULT_ADMIN_ROLE_IDS: list[int] = _env_csv_ints("DEFAULT_ADMIN_ROLE_IDS")
 
-# Módulos ativados
+# MÃ³dulos ativados
 DEFAULT_ENABLED_MODULES: list[str] = _env_csv_strings(
     "DEFAULT_ENABLED_MODULES",
     ["moderation", "welcome", "logs", "utilities"],
 )
 
 # Welcome message
-WELCOME_MESSAGE_TEXT: str = os.getenv("WELCOME_MESSAGE_TEXT", "Bem Vindo(a) à TDW")
+WELCOME_MESSAGE_TEXT: str = os.getenv("WELCOME_MESSAGE_TEXT", "Bem Vindo(a) Ã  TDW")
 WELCOME_MESSAGE_PREFIX: str = os.getenv("WELCOME_MESSAGE_PREFIX", "<:tdw:1424419272922366123>")
 DEFAULT_WELCOME_MESSAGE_TEXT: str = os.getenv("DEFAULT_WELCOME_MESSAGE_TEXT", WELCOME_MESSAGE_TEXT)
 DEFAULT_WELCOME_MESSAGE_PREFIX: str = os.getenv("DEFAULT_WELCOME_MESSAGE_PREFIX", WELCOME_MESSAGE_PREFIX)
@@ -643,6 +682,36 @@ DEFAULT_SUPPORT_TICKET_CHANNEL_ID: int = _env_int(
 DEFAULT_SUPPORT_TICKET_LOG_CHANNEL_ID: int = _env_int(
     "DEFAULT_SUPPORT_TICKET_LOG_CHANNEL_ID", SUPPORT_TICKET_LOG_CHANNEL_ID
 )
+DEFAULT_SUPPORT_MENTION_STAFF: bool = _env_bool(
+    "DEFAULT_SUPPORT_MENTION_STAFF", SUPPORT_MENTION_STAFF
+)
+DEFAULT_SUPPORT_REQUIRE_CLOSE_REASON: bool = _env_bool(
+    "DEFAULT_SUPPORT_REQUIRE_CLOSE_REASON", SUPPORT_REQUIRE_CLOSE_REASON
+)
+DEFAULT_SUPPORT_LOCK_TO_CLAIMER: bool = _env_bool(
+    "DEFAULT_SUPPORT_LOCK_TO_CLAIMER", SUPPORT_LOCK_TO_CLAIMER
+)
+DEFAULT_SUPPORT_BUSINESS_HOURS_START: str = _env_str(
+    "DEFAULT_SUPPORT_BUSINESS_HOURS_START", SUPPORT_BUSINESS_HOURS_START
+)
+DEFAULT_SUPPORT_BUSINESS_HOURS_END: str = _env_str(
+    "DEFAULT_SUPPORT_BUSINESS_HOURS_END", SUPPORT_BUSINESS_HOURS_END
+)
+DEFAULT_SUPPORT_ENFORCE_BUSINESS_HOURS: bool = _env_bool(
+    "DEFAULT_SUPPORT_ENFORCE_BUSINESS_HOURS", SUPPORT_ENFORCE_BUSINESS_HOURS
+)
+DEFAULT_INSTA_VERIFICATION_BUSINESS_HOURS_START: str = _env_str(
+    "DEFAULT_INSTA_VERIFICATION_BUSINESS_HOURS_START",
+    INSTA_VERIFICATION_BUSINESS_HOURS_START,
+)
+DEFAULT_INSTA_VERIFICATION_BUSINESS_HOURS_END: str = _env_str(
+    "DEFAULT_INSTA_VERIFICATION_BUSINESS_HOURS_END",
+    INSTA_VERIFICATION_BUSINESS_HOURS_END,
+)
+DEFAULT_INSTA_VERIFICATION_ENFORCE_BUSINESS_HOURS: bool = _env_bool(
+    "DEFAULT_INSTA_VERIFICATION_ENFORCE_BUSINESS_HOURS",
+    INSTA_VERIFICATION_ENFORCE_BUSINESS_HOURS,
+)
 DEFAULT_INSTA_VERIFICATION_FORM_CHANNEL_ID: int = _env_int(
     "DEFAULT_INSTA_VERIFICATION_FORM_CHANNEL_ID", INSTA_VERIFICATION_FORM_CHANNEL_ID
 )
@@ -658,11 +727,17 @@ DEFAULT_SUPPORT_EMBED_TEXT: str = _env_str("DEFAULT_SUPPORT_EMBED_TEXT", SUPPORT
 DEFAULT_SUPPORT_EMBED_IMAGE_URL: str = _env_str(
     "DEFAULT_SUPPORT_EMBED_IMAGE_URL", SUPPORT_EMBED_IMAGE_URL
 )
+DEFAULT_SUPPORT_EMBED_COLOR: str = _env_str(
+    "DEFAULT_SUPPORT_EMBED_COLOR", SUPPORT_EMBED_COLOR
+)
 DEFAULT_INSTA_VERIFICATION_EMBED_TEXT: str = _env_str(
     "DEFAULT_INSTA_VERIFICATION_EMBED_TEXT", INSTA_VERIFICATION_EMBED_TEXT
 )
 DEFAULT_INSTA_VERIFICATION_EMBED_IMAGE_URL: str = _env_str(
     "DEFAULT_INSTA_VERIFICATION_EMBED_IMAGE_URL", INSTA_VERIFICATION_EMBED_IMAGE_URL
+)
+DEFAULT_INSTA_VERIFICATION_EMBED_COLOR: str = _env_str(
+    "DEFAULT_INSTA_VERIFICATION_EMBED_COLOR", INSTA_VERIFICATION_EMBED_COLOR
 )
 DEFAULT_SUPPORT_TYPES: list[str] = _env_csv_strings("DEFAULT_SUPPORT_TYPES", SUPPORT_TYPES)
 
@@ -777,3 +852,4 @@ DEFAULT_SLASH_ENABLED_COMMANDS: list[str] = _env_csv_strings(
 
 # Command Role IDs (nome -> lista de role IDs)
 DEFAULT_COMMAND_ROLE_IDS: dict[str, list[int]] = {}
+

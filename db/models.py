@@ -1,34 +1,34 @@
-"""
-Modelos de dados para configuração de guilds.
+﻿"""
+Modelos de dados para configuraÃ§Ã£o de guilds.
 
-Define a estrutura de dados da configuração persistida no banco de dados SQLite.
+Define a estrutura de dados da configuraÃ§Ã£o persistida no banco de dados SQLite.
 """
 
 from dataclasses import dataclass, field
 from typing import Any
 
 DEFAULT_ENABLED_MODULES = ["moderation", "welcome", "logs", "utilities"]
-"""Módulos habilitados por padrão em nova guild."""
+"""MÃ³dulos habilitados por padrÃ£o em nova guild."""
 
 
 @dataclass
 class GuildConfig:
     """
-    Configuração persistida de uma guild (servidor Discord).
+    ConfiguraÃ§Ã£o persistida de uma guild (servidor Discord).
     
-    Armazena preferências, IDs de canais, cargos, limites e features por guild.
+    Armazena preferÃªncias, IDs de canais, cargos, limites e features por guild.
     Sincronizado com banco de dados SQLite.
     """
 
     # ========================================================================
-    # Identificação
+    # IdentificaÃ§Ã£o
     # ========================================================================
 
     guild_id: int
     """ID da guild (servidor Discord)."""
 
     # ========================================================================
-    # Básico
+    # BÃ¡sico
     # ========================================================================
 
     prefix: str = "!"
@@ -82,19 +82,19 @@ class GuildConfig:
     """URL da imagem do embed de influenciadores."""
 
     notifications_channel_id: int = 0
-    """Canal de notificações."""
+    """Canal de notificaÃ§Ãµes."""
 
     notifications_role_id: int = 0
-    """Cargo para notificações."""
+    """Cargo para notificaÃ§Ãµes."""
 
     notifications_embed_text: str = ""
-    """Texto do embed de notificações."""
+    """Texto do embed de notificaÃ§Ãµes."""
 
     notifications_embed_image_url: str = ""
-    """URL da imagem do embed de notificações."""
+    """URL da imagem do embed de notificaÃ§Ãµes."""
 
     # ========================================================================
-    # Cargos de Punição
+    # Cargos de PuniÃ§Ã£o
     # ========================================================================
 
     castigo_role_id: int = 0
@@ -111,20 +111,20 @@ class GuildConfig:
     """IDs dos cargos VIP."""
 
     vip_settings: dict[str, Any] = field(default_factory=dict)
-    """Configurações customizadas do VIP."""
+    """ConfiguraÃ§Ãµes customizadas do VIP."""
 
     shawty_role_id: int = 0
     """ID do cargo VIP especial."""
 
     vip_call_limit: int = 1
-    """Limite de calls simultâneas para VIP."""
+    """Limite de calls simultÃ¢neas para VIP."""
 
     # ========================================================================
-    # Administração & Permissões
+    # AdministraÃ§Ã£o & PermissÃµes
     # ========================================================================
 
     admin_user_ids: list[int] = field(default_factory=list)
-    """User IDs com permissão de admin."""
+    """User IDs com permissÃ£o de admin."""
 
     admin_role_ids: list[int] = field(default_factory=list)
     """Role IDs considerados admins."""
@@ -132,16 +132,16 @@ class GuildConfig:
     enabled_modules: list[str] = field(
         default_factory=lambda: list(DEFAULT_ENABLED_MODULES)
     )
-    """Módulos ativados (moderation, welcome, logs, utilities)."""
+    """MÃ³dulos ativados (moderation, welcome, logs, utilities)."""
 
     command_role_ids: dict[str, list[int]] = field(default_factory=dict)
-    """Restrições de cargo por comando (nome -> lista de role IDs)."""
+    """RestriÃ§Ãµes de cargo por comando (nome -> lista de role IDs)."""
 
     # ========================================================================
     # Boas-vindas
     # ========================================================================
 
-    welcome_message_text: str = "Bem Vindo(a) à TDW"
+    welcome_message_text: str = "Bem Vindo(a) Ã  TDW"
     """Texto da mensagem de boas-vindas."""
 
     welcome_message_prefix: str = ""
@@ -151,14 +151,14 @@ class GuildConfig:
     """Tempo para deletar mensagem de boas-vindas."""
 
     # ========================================================================
-    # Logs - Configuração Geral
+    # Logs - ConfiguraÃ§Ã£o Geral
     # ========================================================================
 
     log_category_id: int = 0
-    """Categoria onde logs são criados."""
+    """Categoria onde logs sÃ£o criados."""
 
     command_delete_seconds: int = 15
-    """Tempo para deletar confirmação de comando."""
+    """Tempo para deletar confirmaÃ§Ã£o de comando."""
 
     # ========================================================================
     # Logs - Cache & Timing
@@ -177,23 +177,23 @@ class GuildConfig:
     """Delay para consultar audit log de voz."""
 
     voice_audit_max_age_seconds: int = 20
-    """Idade máxima para eventos de audit log de voz."""
+    """Idade mÃ¡xima para eventos de audit log de voz."""
 
     voice_audit_strict: bool = False
-    """Se True, exige correspondência strict no audit log de voz."""
+    """Se True, exige correspondÃªncia strict no audit log de voz."""
 
     voice_audit_allow_multi_disconnect: bool = True
-    """Se True, permite tratar múltiplos disconnects."""
+    """Se True, permite tratar mÃºltiplos disconnects."""
 
     # ========================================================================
     # Call Time & Ranking
     # ========================================================================
 
     voice_call_min_seconds: int = 300
-    """Tempo mínimo em call para contar no ranking."""
+    """Tempo mÃ­nimo em call para contar no ranking."""
 
     call_time_delete_seconds: int = 5
-    """Tempo para deletar top call do usuário que saiu."""
+    """Tempo para deletar top call do usuÃ¡rio que saiu."""
 
     top_call_delete_seconds: int = 240
     """Tempo para deletar top 5 call em canais."""
@@ -203,7 +203,7 @@ class GuildConfig:
     # ========================================================================
 
     clear_purge_limit: int = 300
-    """Limite máximo de mensagens por /limpar."""
+    """Limite mÃ¡ximo de mensagens por /limpar."""
 
     clear_purge_batch_size: int = 30
     """Tamanho do lote ao apagar mensagens."""
@@ -212,11 +212,11 @@ class GuildConfig:
     """Delay entre lotes ao apagar mensagens."""
 
     # ========================================================================
-    # Timeout Padrão
+    # Timeout PadrÃ£o
     # ========================================================================
 
     default_timeout_minutes: int = 0
-    """Timeout padrão em minutos (0 = sem padrão)."""
+    """Timeout padrÃ£o em minutos (0 = sem padrÃ£o)."""
 
     # ========================================================================
     # Instagram Features
@@ -232,39 +232,39 @@ class GuildConfig:
     """IDs de emojis para reagir em fotos Instagram."""
 
     insta_reaction_delay_seconds: float = 0.4
-    """Delay entre post e reação automática."""
+    """Delay entre post e reaÃ§Ã£o automÃ¡tica."""
 
     insta_reaction_min_interval_seconds: int = 10
-    """Intervalo mínimo entre reações no mesmo canal."""
+    """Intervalo mÃ­nimo entre reaÃ§Ãµes no mesmo canal."""
 
     insta_reaction_cache_max: int = 2000
-    """Tamanho máximo do cache para evitar duplicatas."""
+    """Tamanho mÃ¡ximo do cache para evitar duplicatas."""
 
     # ========================================================================
     # Member Topic (Contador de Membros)
     # ========================================================================
 
     member_topic_channel_id: int = 0
-    """Canal cujo tópico mostra total de membros."""
+    """Canal cujo tÃ³pico mostra total de membros."""
 
     member_topic_template: str = "MEMBROS TDW: {count}"
-    """Template do tópico com placeholder {count}."""
+    """Template do tÃ³pico com placeholder {count}."""
 
     member_topic_cooldown_seconds: int = 180
-    """Intervalo entre atualizações do tópico."""
+    """Intervalo entre atualizaÃ§Ãµes do tÃ³pico."""
 
     member_topic_use_emoji: bool = True
-    """Se usar emojis numéricos no tópico."""
+    """Se usar emojis numÃ©ricos no tÃ³pico."""
 
     member_topic_digit_emoji_ids: dict[str, str] = field(default_factory=dict)
-    """Mapa de dígitos para IDs de emojis."""
+    """Mapa de dÃ­gitos para IDs de emojis."""
 
     # ========================================================================
     # Support Tickets
     # ========================================================================
 
     support_form_channel_id: int = 0
-    """Canal com formulário de suporte."""
+    """Canal com formulÃ¡rio de suporte."""
 
     support_ticket_channel_id: int = 0
     """Canal base para criar tickets de suporte."""
@@ -277,41 +277,72 @@ class GuildConfig:
 
     support_embed_image_url: str = ""
     """URL da imagem do embed de suporte."""
+    support_embed_color: str = "#5865f2"
+    """Cor hexadecimal do embed de suporte."""
 
     support_staff_role_ids: list[int] = field(default_factory=list)
-    """Cargos com permissão para responder tickets."""
+    """Cargos com permissÃ£o para responder tickets."""
 
     support_types: list[str] = field(default_factory=list)
-    """Tipos de suporte disponíveis (Nome|Descrição)."""
+    """Tipos de suporte disponÃ­veis (Nome|DescriÃ§Ã£o)."""
+
+    support_mention_staff: bool = True
+    """Se menciona cargos de staff quando ticket for criado."""
+
+    support_require_close_reason: bool = False
+    """Se exige motivo ao fechar ticket."""
+
+    support_lock_to_claimer: bool = False
+    """Se somente staff que assumiu pode responder no ticket."""
+
+    support_business_hours_start: str = "13:00"
+    """Horario inicial de atendimento (HH:MM)."""
+
+    support_business_hours_end: str = "23:00"
+    """Horario final de atendimento (HH:MM)."""
+
+    support_enforce_business_hours: bool = False
+    """Se bloqueia abertura de ticket fora do horario definido."""
 
     # ========================================================================
     # Instagram Verification
     # ========================================================================
 
     insta_verification_form_channel_id: int = 0
-    """Canal com formulário de verificação Instagram."""
+    """Canal com formulÃ¡rio de verificaÃ§Ã£o Instagram."""
 
     insta_verification_ticket_channel_id: int = 0
-    """Canal base para tickets de verificação Instagram."""
+    """Canal base para tickets de verificaÃ§Ã£o Instagram."""
 
     insta_verification_log_channel_id: int = 0
-    """Canal de logs de verificação Instagram."""
+    """Canal de logs de verificaÃ§Ã£o Instagram."""
+
+    insta_verification_business_hours_start: str = "13:00"
+    """Horario inicial de atendimento da verificacao (HH:MM)."""
+
+    insta_verification_business_hours_end: str = "23:00"
+    """Horario final de atendimento da verificacao (HH:MM)."""
+
+    insta_verification_enforce_business_hours: bool = False
+    """Se bloqueia abertura de verificacao fora do horario definido."""
 
     insta_verification_embed_text: str = ""
-    """Texto do embed de verificação Instagram."""
+    """Texto do embed de verificaÃ§Ã£o Instagram."""
 
     insta_verification_embed_image_url: str = ""
-    """URL da imagem do embed de verificação Instagram."""
+    """URL da imagem do embed de verificaÃ§Ã£o Instagram."""
+    insta_verification_embed_color: str = "#5865f2"
+    """Cor hexadecimal do embed de verificaÃ§Ã£o Instagram."""
 
     insta_verification_staff_role_ids: list[int] = field(default_factory=list)
-    """Cargos com permissão para responder verificações."""
+    """Cargos com permissÃ£o para responder verificaÃ§Ãµes."""
 
     # ========================================================================
     # Anti-Spam
     # ========================================================================
 
     anti_spam_enabled: bool = True
-    """Se anti-spam está ativado."""
+    """Se anti-spam estÃ¡ ativado."""
 
     anti_spam_message_limit: int = 6
     """Limite de mensagens antes de trigger."""
@@ -320,7 +351,7 @@ class GuildConfig:
     """Janela de tempo para contar mensagens."""
 
     anti_spam_timeout_minutes: int = 2
-    """Duração do timeout por spam."""
+    """DuraÃ§Ã£o do timeout por spam."""
 
     anti_spam_delete_messages: bool = True
     """Se deleta mensagens de spam."""
@@ -329,7 +360,7 @@ class GuildConfig:
     """Se loga incidents de spam."""
 
     anti_link_enabled: bool = False
-    """Se bloqueio de links está ativado."""
+    """Se bloqueio de links estÃ¡ ativado."""
 
     anti_link_delete_messages: bool = True
     """Se deleta mensagens com links bloqueados."""
@@ -348,7 +379,7 @@ class GuildConfig:
     # ========================================================================
 
     anti_crash_enabled: bool = True
-    """Se anti-crash está ativado."""
+    """Se anti-crash estÃ¡ ativado."""
 
     anti_crash_log: bool = True
     """Se loga incidents de crash."""
@@ -358,7 +389,7 @@ class GuildConfig:
     # ========================================================================
 
     anti_role_delete_enabled: bool = False
-    """Se proteção contra exclusão de cargos está ativada."""
+    """Se proteÃ§Ã£o contra exclusÃ£o de cargos estÃ¡ ativada."""
 
     anti_role_delete_limit: int = 3
     """Limite de deletions em janela."""
@@ -370,14 +401,14 @@ class GuildConfig:
     """Canal de logs para role deletes."""
 
     anti_role_delete_action: str = "remove_roles"
-    """Ação ao detectar m ultiplicação (remove_roles)."""
+    """AÃ§Ã£o ao detectar m ultiplicaÃ§Ã£o (remove_roles)."""
 
     # ========================================================================
     # Anti-Kick
     # ========================================================================
 
     anti_kick_enabled: bool = False
-    """Se proteção contra kicks em massa está ativada."""
+    """Se proteÃ§Ã£o contra kicks em massa estÃ¡ ativada."""
 
     anti_kick_limit: int = 3
     """Limite de kicks em janela."""
@@ -389,14 +420,14 @@ class GuildConfig:
     """Canal de logs para kicks."""
 
     anti_kick_action: str = "remove_roles"
-    """Ação ao detectar kicks em massa."""
+    """AÃ§Ã£o ao detectar kicks em massa."""
 
     # ========================================================================
     # Anti-Ban
     # ========================================================================
 
     anti_ban_enabled: bool = False
-    """Se proteção contra bans em massa está ativada."""
+    """Se proteÃ§Ã£o contra bans em massa estÃ¡ ativada."""
 
     anti_ban_limit: int = 3
     """Limite de bans em janela."""
@@ -408,14 +439,14 @@ class GuildConfig:
     """Canal de logs para bans."""
 
     anti_ban_action: str = "remove_roles"
-    """Ação ao detectar bans em massa."""
+    """AÃ§Ã£o ao detectar bans em massa."""
 
     # ========================================================================
     # Anti-Channel Delete
     # ========================================================================
 
     anti_channel_delete_enabled: bool = False
-    """Se proteção contra exclusão de canais está ativada."""
+    """Se proteÃ§Ã£o contra exclusÃ£o de canais estÃ¡ ativada."""
 
     anti_channel_delete_limit: int = 3
     """Limite de deletions em janela."""
@@ -427,24 +458,24 @@ class GuildConfig:
     """Canal de logs para channel deletes."""
 
     anti_channel_delete_action: str = "remove_roles"
-    """Ação ao detectar deletions em massa de canais."""
+    """AÃ§Ã£o ao detectar deletions em massa de canais."""
 
     # ========================================================================
     # Min Account Age
     # ========================================================================
 
     min_account_age_enabled: bool = False
-    """Se verificação de idade de conta está ativada."""
+    """Se verificaÃ§Ã£o de idade de conta estÃ¡ ativada."""
 
     min_account_age_days: int = 0
-    """Idade mínima de conta em dias."""
+    """Idade mÃ­nima de conta em dias."""
 
     # ========================================================================
     # XP System
     # ========================================================================
 
     xp_enabled: bool = False
-    """Se sistema XP está ativado."""
+    """Se sistema XP estÃ¡ ativado."""
 
     xp_message_points: int = 5
     """XP por mensagem individual."""
@@ -466,7 +497,7 @@ class GuildConfig:
     # ========================================================================
 
     voice_chat_cleanup_enabled: bool = False
-    """Se limpeza automática de chats de voz está ativada."""
+    """Se limpeza automÃ¡tica de chats de voz estÃ¡ ativada."""
 
     voice_chat_cleanup_time: str = "03:00"
     """Hora para limpeza (HH:MM)."""

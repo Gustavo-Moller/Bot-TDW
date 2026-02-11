@@ -391,6 +391,30 @@ def _parse_policy_fields(form, errors: list[str]) -> dict[str, object]:
     )
     if err:
         errors.append(f"voice_chat_cleanup_time: {err}")
+    support_business_hours_start, err = parse_time_hhmm(
+        form.get("support_business_hours_start"),
+        str(config.DEFAULT_SUPPORT_BUSINESS_HOURS_START or "13:00"),
+    )
+    if err:
+        errors.append(f"support_business_hours_start: {err}")
+    support_business_hours_end, err = parse_time_hhmm(
+        form.get("support_business_hours_end"),
+        str(config.DEFAULT_SUPPORT_BUSINESS_HOURS_END or "23:00"),
+    )
+    if err:
+        errors.append(f"support_business_hours_end: {err}")
+    insta_verification_business_hours_start, err = parse_time_hhmm(
+        form.get("insta_verification_business_hours_start"),
+        str(config.DEFAULT_INSTA_VERIFICATION_BUSINESS_HOURS_START or "13:00"),
+    )
+    if err:
+        errors.append(f"insta_verification_business_hours_start: {err}")
+    insta_verification_business_hours_end, err = parse_time_hhmm(
+        form.get("insta_verification_business_hours_end"),
+        str(config.DEFAULT_INSTA_VERIFICATION_BUSINESS_HOURS_END or "23:00"),
+    )
+    if err:
+        errors.append(f"insta_verification_business_hours_end: {err}")
     return {
         "anti_link_allowed_domains": anti_link_allowed_domains,
         "anti_role_delete_action": anti_role_delete_action,
@@ -398,6 +422,10 @@ def _parse_policy_fields(form, errors: list[str]) -> dict[str, object]:
         "anti_ban_action": anti_ban_action,
         "anti_channel_delete_action": anti_channel_delete_action,
         "voice_chat_cleanup_time": voice_chat_cleanup_time,
+        "support_business_hours_start": support_business_hours_start,
+        "support_business_hours_end": support_business_hours_end,
+        "insta_verification_business_hours_start": insta_verification_business_hours_start,
+        "insta_verification_business_hours_end": insta_verification_business_hours_end,
     }
 
 
@@ -413,8 +441,10 @@ def _parse_embed_form_fields(form) -> dict[str, str]:
         "notifications_embed_image_url": _safe_text(form.get("notifications_embed_image_url"), 500, ""),
         "support_embed_text": _safe_text(form.get("support_embed_text"), 4000, ""),
         "support_embed_image_url": _safe_text(form.get("support_embed_image_url"), 500, ""),
+        "support_embed_color": _normalize_embed_color(form.get("support_embed_color")) or "#5865f2",
         "insta_verification_embed_text": _safe_text(form.get("insta_verification_embed_text"), 4000, ""),
         "insta_verification_embed_image_url": _safe_text(form.get("insta_verification_embed_image_url"), 500, ""),
+        "insta_verification_embed_color": _normalize_embed_color(form.get("insta_verification_embed_color")) or "#5865f2",
     }
 
 
@@ -683,6 +713,15 @@ def _build_guild_form_data(
     voice_audit_allow_multi_disconnect: bool,
     member_topic_use_emoji: bool,
     member_topic_digit_emoji_ids: dict[str, str],
+    support_mention_staff: bool,
+    support_require_close_reason: bool,
+    support_lock_to_claimer: bool,
+    support_business_hours_start: str,
+    support_business_hours_end: str,
+    support_enforce_business_hours: bool,
+    insta_verification_business_hours_start: str,
+    insta_verification_business_hours_end: str,
+    insta_verification_enforce_business_hours: bool,
     support_staff_role_ids: list[int],
     insta_verification_staff_role_ids: list[int],
     support_types: list[str],
@@ -705,6 +744,15 @@ def _build_guild_form_data(
         "voice_audit_allow_multi_disconnect": voice_audit_allow_multi_disconnect,
         "member_topic_use_emoji": member_topic_use_emoji,
         "member_topic_digit_emoji_ids": member_topic_digit_emoji_ids,
+        "support_mention_staff": support_mention_staff,
+        "support_require_close_reason": support_require_close_reason,
+        "support_lock_to_claimer": support_lock_to_claimer,
+        "support_business_hours_start": support_business_hours_start,
+        "support_business_hours_end": support_business_hours_end,
+        "support_enforce_business_hours": support_enforce_business_hours,
+        "insta_verification_business_hours_start": insta_verification_business_hours_start,
+        "insta_verification_business_hours_end": insta_verification_business_hours_end,
+        "insta_verification_enforce_business_hours": insta_verification_enforce_business_hours,
         "support_staff_role_ids": support_staff_role_ids,
         "insta_verification_staff_role_ids": insta_verification_staff_role_ids,
         "support_types": support_types,
@@ -715,11 +763,49 @@ def _build_guild_form_data(
     }
 
 
+def _should_auto_send_support_form(previous_config, updates: dict[str, object]) -> bool:
+    support_keys = {
+        "support_form_channel_id",
+        "support_types",
+        "support_embed_text",
+        "support_embed_image_url",
+        "support_embed_color",
+        "support_business_hours_start",
+        "support_business_hours_end",
+    }
+    for key in support_keys:
+        if key not in updates:
+            continue
+        if updates.get(key) != getattr(previous_config, key, None):
+            return True
+    return False
+
+
+def _should_auto_send_insta_verification_form(previous_config, updates: dict[str, object]) -> bool:
+    insta_keys = {
+        "insta_verification_form_channel_id",
+        "insta_verification_embed_text",
+        "insta_verification_embed_image_url",
+        "insta_verification_embed_color",
+        "insta_verification_staff_role_ids",
+        "insta_verification_business_hours_start",
+        "insta_verification_business_hours_end",
+        "insta_verification_enforce_business_hours",
+    }
+    for key in insta_keys:
+        if key not in updates:
+            continue
+        if updates.get(key) != getattr(previous_config, key, None):
+            return True
+    return False
+
+
 async def _run_post_save_actions(
     *,
     form,
     guild: discord.Guild,
     form_data: dict[str, object],
+    previous_config,
     config_obj,
 ) -> str | None:
     if form.get("send_rules"):
@@ -746,17 +832,36 @@ async def _run_post_save_actions(
         if err:
             return err
 
-    if form.get("send_support_form"):
-        support_form_channel_id = int(form_data.get("support_form_channel_id") or 0)
+    support_form_channel_id = int(form_data.get("support_form_channel_id") or 0)
+    manual_send_support_form = bool(form.get("send_support_form"))
+    auto_send_support_form = _should_auto_send_support_form(previous_config, form_data)
+    if manual_send_support_form:
         err = await _send_support_form_message(guild, support_form_channel_id, config_obj)
         if err:
             return err
 
-    if form.get("send_insta_verification"):
-        verification_channel_id = int(form_data.get("insta_verification_form_channel_id") or 0)
+    verification_channel_id = int(form_data.get("insta_verification_form_channel_id") or 0)
+    manual_send_insta_verification = bool(form.get("send_insta_verification"))
+    auto_send_insta_verification = _should_auto_send_insta_verification_form(
+        previous_config, form_data
+    )
+    if manual_send_insta_verification:
         err = await _send_insta_verification_message(guild, verification_channel_id, config_obj)
         if err:
             return err
+
+    # Auto re-send only on regular save flow, never when a manual re-send button was used.
+    if not manual_send_support_form and not manual_send_insta_verification:
+        if auto_send_support_form and support_form_channel_id > 0:
+            err = await _send_support_form_message(guild, support_form_channel_id, config_obj)
+            if err:
+                return err
+        if auto_send_insta_verification and verification_channel_id > 0:
+            err = await _send_insta_verification_message(
+                guild, verification_channel_id, config_obj
+            )
+            if err:
+                return err
     return None
 
 
@@ -1172,6 +1277,8 @@ async def _send_embed_to_channel(
     image_path: str,
     image_url: str,
     view: discord.ui.View | None = None,
+    upsert_custom_id: str | None = None,
+    upsert_title: str | None = None,
     missing_channel_message: str,
     invalid_channel_message: str,
     forbidden_message: str,
@@ -1193,7 +1300,57 @@ async def _send_embed_to_channel(
             if embed.title:
                 embed.title = None
 
+    def _message_has_custom_id(message: discord.Message, custom_id: str) -> bool:
+        for row in (getattr(message, "components", None) or []):
+            for child in (getattr(row, "children", None) or []):
+                if str(getattr(child, "custom_id", "") or "") == custom_id:
+                    return True
+        return False
+
     async def _send():
+        def _build_send_kwargs() -> dict:
+            if image_url:
+                embed.set_image(url=image_url)
+                return {"embed": embed, "view": view}
+            if image_path and os.path.exists(image_path):
+                filename = os.path.basename(image_path)
+                embed.set_image(url=f"attachment://{filename}")
+                return {
+                    "embed": embed,
+                    "file": discord.File(image_path, filename=filename),
+                    "view": view,
+                }
+            return {"embed": embed, "view": view}
+
+        # Upsert mode: edit the most recent matching form message and delete old duplicates.
+        if upsert_custom_id:
+            matches: list[discord.Message] = []
+            me = guild.me
+            me_id = int(getattr(me, "id", 0) or 0)
+            async for message in channel.history(limit=80):
+                if me_id > 0 and int(getattr(message.author, "id", 0) or 0) != me_id:
+                    continue
+                if not _message_has_custom_id(message, upsert_custom_id):
+                    continue
+                if upsert_title and message.embeds:
+                    msg_title = str(message.embeds[0].title or "").strip().lower()
+                    if msg_title and msg_title != str(upsert_title).strip().lower():
+                        continue
+                matches.append(message)
+            if matches:
+                primary = matches[0]
+                try:
+                    await primary.edit(**_build_send_kwargs())
+                except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                    await channel.send(**_build_send_kwargs())
+                for duplicate in matches[1:]:
+                    try:
+                        await duplicate.delete()
+                    except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                        pass
+                return
+
+        # Default: send new message.
         if image_url:
             embed.set_image(url=image_url)
             await channel.send(embed=embed, view=view)
@@ -1316,9 +1473,17 @@ async def _send_support_form_message(
     if guild_config is None:
         guild_config = await get_guild_config(guild.id)
     support_types = list(getattr(guild_config, "support_types", []) or [])
-    view = SupportTicketView(support_types=support_types)
+    view = SupportTicketView(
+        support_types=support_types,
+        support_require_close_reason=bool(
+            getattr(guild_config, "support_require_close_reason", False)
+        ),
+        support_lock_to_claimer=bool(getattr(guild_config, "support_lock_to_claimer", False)),
+    )
     description = str(getattr(guild_config, "support_embed_text", "") or "").strip()
     if not description:
+        hours_start = str(getattr(guild_config, "support_business_hours_start", "13:00") or "13:00")
+        hours_end = str(getattr(guild_config, "support_business_hours_end", "23:00") or "23:00")
         description = (
             "Alguem no servidor esta te incomodando?\n"
             "Utilize esse sistema para reportar um membro ou pedir suporte.\n\n"
@@ -1326,12 +1491,22 @@ async def _send_support_form_message(
             "01 Escolha uma das opcoes abaixo;\n"
             "02 Preencha o formulario;\n"
             "03 Aguarde nosso atendimento.\n\n"
-            "Horario de atendimento garantido: 13:00 ate as 23:00."
+            f"Horario de atendimento garantido: {hours_start} ate as {hours_end}."
         )
     embed = discord.Embed(
         title="Suporte",
         description=description,
-        color=discord.Color.purple(),
+        color=discord.Color(
+            int(
+                (
+                    _normalize_embed_color(
+                        getattr(guild_config, "support_embed_color", "#5865f2")
+                    )
+                    or "#5865f2"
+                )[1:],
+                16,
+            )
+        ),
     )
     image_url = _normalize_image_url_for_send(
         _coerce_embed_image_url(getattr(guild_config, "support_embed_image_url", "")),
@@ -1344,6 +1519,8 @@ async def _send_support_form_message(
         image_path="",
         image_url=image_url,
         view=view,
+        upsert_custom_id="support_ticket_select_type",
+        upsert_title="Suporte",
         missing_channel_message="Canal do suporte nao definido.",
         invalid_channel_message="Canal do suporte invalido.",
         forbidden_message="Sem permissao para enviar mensagens no canal do suporte.",
@@ -1369,9 +1546,19 @@ async def _send_insta_verification_message(
             "O descumprimento pode resultar em remocao da verificacao."
         )
     embed = discord.Embed(
-        title="Verificacao",
+        title="Verificação",
         description=description,
-        color=discord.Color.purple(),
+        color=discord.Color(
+            int(
+                (
+                    _normalize_embed_color(
+                        getattr(guild_config, "insta_verification_embed_color", "#5865f2")
+                    )
+                    or "#5865f2"
+                )[1:],
+                16,
+            )
+        ),
     )
     image_url = _normalize_image_url_for_send(
         _coerce_embed_image_url(getattr(guild_config, "insta_verification_embed_image_url", "")),
@@ -1384,10 +1571,12 @@ async def _send_insta_verification_message(
         image_path="",
         image_url=image_url,
         view=view,
-        missing_channel_message="Canal de verificacao nao definido.",
-        invalid_channel_message="Canal de verificacao invalido.",
-        forbidden_message="Sem permissao para enviar mensagens no canal de verificacao.",
-        failure_prefix="Falha ao enviar verificacao",
+        upsert_custom_id="insta_verification_open",
+        upsert_title="Verificação",
+        missing_channel_message="Canal de verificação não definido.",
+        invalid_channel_message="Canal de verificação inválido.",
+        forbidden_message="Sem permissão para enviar mensagens no canal de verificação.",
+        failure_prefix="Falha ao enviar verificação",
     )
 
 def _build_guild_context(guild, config_obj, commands=None):
@@ -1479,10 +1668,15 @@ def _serialize_guild_bootstrap(
             "notifications_text": _default_notifications_text(),
             "support_text": str(config.DEFAULT_SUPPORT_EMBED_TEXT or "").strip(),
             "support_image_url": str(config.DEFAULT_SUPPORT_EMBED_IMAGE_URL or "").strip(),
+            "support_color": _normalize_embed_color(config.DEFAULT_SUPPORT_EMBED_COLOR) or "#5865f2",
             "insta_verification_text": str(config.DEFAULT_INSTA_VERIFICATION_EMBED_TEXT or "").strip(),
             "insta_verification_image_url": str(
                 config.DEFAULT_INSTA_VERIFICATION_EMBED_IMAGE_URL or ""
             ).strip(),
+            "insta_verification_color": _normalize_embed_color(
+                config.DEFAULT_INSTA_VERIFICATION_EMBED_COLOR
+            )
+            or "#5865f2",
         },
         "embed_values": {
             "rules_text": _fix_mojibake(getattr(config_obj, "rules_embed_text", "")),
@@ -1497,12 +1691,20 @@ def _serialize_guild_bootstrap(
             ),
             "support_text": _fix_mojibake(getattr(config_obj, "support_embed_text", "")),
             "support_image_url": str(getattr(config_obj, "support_embed_image_url", "") or ""),
+            "support_color": _normalize_embed_color(
+                getattr(config_obj, "support_embed_color", "#5865f2")
+            )
+            or "#5865f2",
             "insta_verification_text": _fix_mojibake(
                 getattr(config_obj, "insta_verification_embed_text", "")
             ),
             "insta_verification_image_url": str(
                 getattr(config_obj, "insta_verification_embed_image_url", "") or ""
             ),
+            "insta_verification_color": _normalize_embed_color(
+                getattr(config_obj, "insta_verification_embed_color", "#5865f2")
+            )
+            or "#5865f2",
         },
         "custom_embeds": [
             _serialize_custom_embed(emb) for emb in (list_custom_embeds(guild.id) if guild else [])
@@ -1568,12 +1770,18 @@ def _render_guild_page(
                 "support_image_url": str(
                     config.DEFAULT_SUPPORT_EMBED_IMAGE_URL or ""
                 ).strip(),
+                "support_color": _normalize_embed_color(config.DEFAULT_SUPPORT_EMBED_COLOR)
+                or "#5865f2",
                 "insta_verification_text": str(
                     config.DEFAULT_INSTA_VERIFICATION_EMBED_TEXT or ""
                 ).strip(),
                 "insta_verification_image_url": str(
                     config.DEFAULT_INSTA_VERIFICATION_EMBED_IMAGE_URL or ""
                 ).strip(),
+                "insta_verification_color": _normalize_embed_color(
+                    config.DEFAULT_INSTA_VERIFICATION_EMBED_COLOR
+                )
+                or "#5865f2",
             },
             embed_values={
                 "rules_text": _fix_mojibake(getattr(config_obj, "rules_embed_text", "")),
@@ -1598,12 +1806,20 @@ def _render_guild_page(
                 "support_image_url": str(
                     getattr(config_obj, "support_embed_image_url", "") or ""
                 ),
+                "support_color": _normalize_embed_color(
+                    getattr(config_obj, "support_embed_color", "#5865f2")
+                )
+                or "#5865f2",
                 "insta_verification_text": _fix_mojibake(
                     getattr(config_obj, "insta_verification_embed_text", "")
                 ),
                 "insta_verification_image_url": str(
                     getattr(config_obj, "insta_verification_embed_image_url", "") or ""
                 ),
+                "insta_verification_color": _normalize_embed_color(
+                    getattr(config_obj, "insta_verification_embed_color", "#5865f2")
+                )
+                or "#5865f2",
             },
             custom_embeds=[
                 {
@@ -2429,6 +2645,11 @@ async def guild_config_update(request: Request, guild_id: int):
             "voice_audit_strict",
             "voice_audit_allow_multi_disconnect",
             "member_topic_use_emoji",
+            "support_mention_staff",
+            "support_require_close_reason",
+            "support_lock_to_claimer",
+            "support_enforce_business_hours",
+            "insta_verification_enforce_business_hours",
         ],
     )
     anti_spam_enabled = bool_flags["anti_spam_enabled"]
@@ -2452,7 +2673,22 @@ async def guild_config_update(request: Request, guild_id: int):
     min_account_age_enabled = bool_flags["min_account_age_enabled"]
     voice_chat_cleanup_enabled = bool_flags["voice_chat_cleanup_enabled"]
     voice_chat_cleanup_time = policy_fields["voice_chat_cleanup_time"]
+    support_business_hours_start = policy_fields["support_business_hours_start"]
+    support_business_hours_end = policy_fields["support_business_hours_end"]
+    insta_verification_business_hours_start = policy_fields[
+        "insta_verification_business_hours_start"
+    ]
+    insta_verification_business_hours_end = policy_fields[
+        "insta_verification_business_hours_end"
+    ]
     xp_enabled = bool_flags["xp_enabled"]
+    support_mention_staff = bool_flags["support_mention_staff"]
+    support_require_close_reason = bool_flags["support_require_close_reason"]
+    support_lock_to_claimer = bool_flags["support_lock_to_claimer"]
+    support_enforce_business_hours = bool_flags["support_enforce_business_hours"]
+    insta_verification_enforce_business_hours = bool_flags[
+        "insta_verification_enforce_business_hours"
+    ]
     command_role_ids = _parse_command_role_ids(guild, form, commands)
     slash_enabled_commands = parse_selected_commands(
         form.getlist("slash_enabled_commands"),
@@ -2567,6 +2803,15 @@ async def guild_config_update(request: Request, guild_id: int):
         voice_audit_allow_multi_disconnect=voice_audit_allow_multi_disconnect,
         member_topic_use_emoji=member_topic_use_emoji,
         member_topic_digit_emoji_ids=member_topic_digit_emoji_ids,
+        support_mention_staff=support_mention_staff,
+        support_require_close_reason=support_require_close_reason,
+        support_lock_to_claimer=support_lock_to_claimer,
+        support_business_hours_start=support_business_hours_start,
+        support_business_hours_end=support_business_hours_end,
+        support_enforce_business_hours=support_enforce_business_hours,
+        insta_verification_business_hours_start=insta_verification_business_hours_start,
+        insta_verification_business_hours_end=insta_verification_business_hours_end,
+        insta_verification_enforce_business_hours=insta_verification_enforce_business_hours,
         support_staff_role_ids=support_staff_role_ids,
         insta_verification_staff_role_ids=insta_verification_staff_role_ids,
         support_types=support_types,
@@ -2609,6 +2854,7 @@ async def guild_config_update(request: Request, guild_id: int):
     updates = dict(form_data)
     _log_guild_save_updates(request=request, guild=guild, updates=updates)
 
+    previous_config = config_obj
     config_obj = await update_guild_config(guild.id, updates)
     await upsert_vip_payment_settings(guild.id, vip_payment_updates)
     form_data = updates
@@ -2619,6 +2865,7 @@ async def guild_config_update(request: Request, guild_id: int):
         form=form,
         guild=guild,
         form_data=form_data,
+        previous_config=previous_config,
         config_obj=config_obj,
     )
     if post_save_error:

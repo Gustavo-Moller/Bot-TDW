@@ -173,6 +173,11 @@ NÉCTAR{% endblock %} {% block content %}
           name="support_embed_image_url"
           value="{{ embed_values.support_image_url }}"
         />
+        <input
+          type="hidden"
+          name="support_embed_color"
+          value="{{ embed_values.support_color or '#5865f2' }}"
+        />
         <!-- Insta Verification -->
         <input
           type="hidden"
@@ -183,6 +188,11 @@ NÉCTAR{% endblock %} {% block content %}
           type="hidden"
           name="insta_verification_embed_image_url"
           value="{{ embed_values.insta_verification_image_url }}"
+        />
+        <input
+          type="hidden"
+          name="insta_verification_embed_color"
+          value="{{ embed_values.insta_verification_color or '#5865f2' }}"
         />
       </div>
 

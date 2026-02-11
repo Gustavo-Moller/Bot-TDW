@@ -57,6 +57,21 @@ def _normalize_domains(values) -> list[str]:
     return result
 
 
+def _normalize_embed_color(value: Any, fallback: str = "#5865f2") -> str:
+    raw = str(value or "").strip()
+    if raw.startswith("#"):
+        raw = raw[1:]
+    if len(raw) == 3:
+        raw = "".join(ch * 2 for ch in raw)
+    if len(raw) != 6:
+        raw = fallback.lstrip("#")
+    try:
+        int(raw, 16)
+    except ValueError:
+        raw = fallback.lstrip("#")
+    return f"#{raw.lower()}"
+
+
 def init_guild_config_table() -> None:
     """Initialize the guild_configs table with all required columns.
     
@@ -154,6 +169,43 @@ def init_guild_config_table() -> None:
         ("support_form_channel_id", "INTEGER NOT NULL", config.DEFAULT_SUPPORT_FORM_CHANNEL_ID),
         ("support_ticket_channel_id", "INTEGER NOT NULL", config.DEFAULT_SUPPORT_TICKET_CHANNEL_ID),
         ("support_ticket_log_channel_id", "INTEGER NOT NULL", config.DEFAULT_SUPPORT_TICKET_LOG_CHANNEL_ID),
+        ("support_mention_staff", "INTEGER NOT NULL", config.DEFAULT_SUPPORT_MENTION_STAFF),
+        (
+            "support_require_close_reason",
+            "INTEGER NOT NULL",
+            config.DEFAULT_SUPPORT_REQUIRE_CLOSE_REASON,
+        ),
+        ("support_lock_to_claimer", "INTEGER NOT NULL", config.DEFAULT_SUPPORT_LOCK_TO_CLAIMER),
+        (
+            "support_business_hours_start",
+            "TEXT NOT NULL",
+            config.DEFAULT_SUPPORT_BUSINESS_HOURS_START,
+        ),
+        (
+            "support_business_hours_end",
+            "TEXT NOT NULL",
+            config.DEFAULT_SUPPORT_BUSINESS_HOURS_END,
+        ),
+        (
+            "support_enforce_business_hours",
+            "INTEGER NOT NULL",
+            config.DEFAULT_SUPPORT_ENFORCE_BUSINESS_HOURS,
+        ),
+        (
+            "insta_verification_business_hours_start",
+            "TEXT NOT NULL",
+            config.DEFAULT_INSTA_VERIFICATION_BUSINESS_HOURS_START,
+        ),
+        (
+            "insta_verification_business_hours_end",
+            "TEXT NOT NULL",
+            config.DEFAULT_INSTA_VERIFICATION_BUSINESS_HOURS_END,
+        ),
+        (
+            "insta_verification_enforce_business_hours",
+            "INTEGER NOT NULL",
+            config.DEFAULT_INSTA_VERIFICATION_ENFORCE_BUSINESS_HOURS,
+        ),
         (
             "insta_verification_form_channel_id",
             "INTEGER NOT NULL",
@@ -171,6 +223,7 @@ def init_guild_config_table() -> None:
         ),
         ("support_embed_text", "TEXT NOT NULL", config.DEFAULT_SUPPORT_EMBED_TEXT),
         ("support_embed_image_url", "TEXT NOT NULL", config.DEFAULT_SUPPORT_EMBED_IMAGE_URL),
+        ("support_embed_color", "TEXT NOT NULL", config.DEFAULT_SUPPORT_EMBED_COLOR),
         (
             "insta_verification_embed_text",
             "TEXT NOT NULL",
@@ -180,6 +233,11 @@ def init_guild_config_table() -> None:
             "insta_verification_embed_image_url",
             "TEXT NOT NULL",
             config.DEFAULT_INSTA_VERIFICATION_EMBED_IMAGE_URL,
+        ),
+        (
+            "insta_verification_embed_color",
+            "TEXT NOT NULL",
+            config.DEFAULT_INSTA_VERIFICATION_EMBED_COLOR,
         ),
         ("support_staff_role_ids", "TEXT NOT NULL", config.DEFAULT_SUPPORT_STAFF_ROLE_IDS),
         (
@@ -428,6 +486,29 @@ def _build_default_config(guild_id: int) -> GuildConfig:
         support_ticket_log_channel_id=_coerce_int(
             config.DEFAULT_SUPPORT_TICKET_LOG_CHANNEL_ID, 0
         ),
+        support_mention_staff=_coerce_bool(config.DEFAULT_SUPPORT_MENTION_STAFF, True),
+        support_require_close_reason=_coerce_bool(
+            config.DEFAULT_SUPPORT_REQUIRE_CLOSE_REASON, False
+        ),
+        support_lock_to_claimer=_coerce_bool(config.DEFAULT_SUPPORT_LOCK_TO_CLAIMER, False),
+        support_business_hours_start=_normalize_hhmm(
+            config.DEFAULT_SUPPORT_BUSINESS_HOURS_START, "13:00"
+        ),
+        support_business_hours_end=_normalize_hhmm(
+            config.DEFAULT_SUPPORT_BUSINESS_HOURS_END, "23:00"
+        ),
+        support_enforce_business_hours=_coerce_bool(
+            config.DEFAULT_SUPPORT_ENFORCE_BUSINESS_HOURS, False
+        ),
+        insta_verification_business_hours_start=_normalize_hhmm(
+            config.DEFAULT_INSTA_VERIFICATION_BUSINESS_HOURS_START, "13:00"
+        ),
+        insta_verification_business_hours_end=_normalize_hhmm(
+            config.DEFAULT_INSTA_VERIFICATION_BUSINESS_HOURS_END, "23:00"
+        ),
+        insta_verification_enforce_business_hours=_coerce_bool(
+            config.DEFAULT_INSTA_VERIFICATION_ENFORCE_BUSINESS_HOURS, False
+        ),
         insta_verification_form_channel_id=_coerce_int(
             config.DEFAULT_INSTA_VERIFICATION_FORM_CHANNEL_ID, 0
         ),
@@ -439,12 +520,16 @@ def _build_default_config(guild_id: int) -> GuildConfig:
         ),
         support_embed_text=str(config.DEFAULT_SUPPORT_EMBED_TEXT or "").strip(),
         support_embed_image_url=str(config.DEFAULT_SUPPORT_EMBED_IMAGE_URL or "").strip(),
+        support_embed_color=_normalize_embed_color(config.DEFAULT_SUPPORT_EMBED_COLOR),
         insta_verification_embed_text=str(
             config.DEFAULT_INSTA_VERIFICATION_EMBED_TEXT or ""
         ).strip(),
         insta_verification_embed_image_url=str(
             config.DEFAULT_INSTA_VERIFICATION_EMBED_IMAGE_URL or ""
         ).strip(),
+        insta_verification_embed_color=_normalize_embed_color(
+            config.DEFAULT_INSTA_VERIFICATION_EMBED_COLOR
+        ),
         support_staff_role_ids=_normalize_ids(config.DEFAULT_SUPPORT_STAFF_ROLE_IDS),
         insta_verification_staff_role_ids=_normalize_ids(
             config.DEFAULT_INSTA_VERIFICATION_STAFF_ROLE_IDS
@@ -607,13 +692,24 @@ def _row_to_config(row: tuple) -> GuildConfig:
         support_form_channel_id,
         support_ticket_channel_id,
         support_ticket_log_channel_id,
+        support_mention_staff,
+        support_require_close_reason,
+        support_lock_to_claimer,
+        support_business_hours_start,
+        support_business_hours_end,
+        support_enforce_business_hours,
+        insta_verification_business_hours_start,
+        insta_verification_business_hours_end,
+        insta_verification_enforce_business_hours,
         insta_verification_form_channel_id,
         insta_verification_ticket_channel_id,
         insta_verification_log_channel_id,
         support_embed_text,
         support_embed_image_url,
+        support_embed_color,
         insta_verification_embed_text,
         insta_verification_embed_image_url,
+        insta_verification_embed_color,
         support_staff_role_ids,
         insta_verification_staff_role_ids,
         support_types,
@@ -737,6 +833,23 @@ def _row_to_config(row: tuple) -> GuildConfig:
         support_form_channel_id=_coerce_int(support_form_channel_id, 0),
         support_ticket_channel_id=_coerce_int(support_ticket_channel_id, 0),
         support_ticket_log_channel_id=_coerce_int(support_ticket_log_channel_id, 0),
+        support_mention_staff=_coerce_bool(support_mention_staff, True),
+        support_require_close_reason=_coerce_bool(support_require_close_reason, False),
+        support_lock_to_claimer=_coerce_bool(support_lock_to_claimer, False),
+        support_business_hours_start=_normalize_hhmm(support_business_hours_start, "13:00"),
+        support_business_hours_end=_normalize_hhmm(support_business_hours_end, "23:00"),
+        support_enforce_business_hours=_coerce_bool(
+            support_enforce_business_hours, False
+        ),
+        insta_verification_business_hours_start=_normalize_hhmm(
+            insta_verification_business_hours_start, "13:00"
+        ),
+        insta_verification_business_hours_end=_normalize_hhmm(
+            insta_verification_business_hours_end, "23:00"
+        ),
+        insta_verification_enforce_business_hours=_coerce_bool(
+            insta_verification_enforce_business_hours, False
+        ),
         insta_verification_form_channel_id=_coerce_int(
             insta_verification_form_channel_id, 0
         ),
@@ -748,10 +861,14 @@ def _row_to_config(row: tuple) -> GuildConfig:
         ),
         support_embed_text=str(support_embed_text or "").strip(),
         support_embed_image_url=str(support_embed_image_url or "").strip(),
+        support_embed_color=_normalize_embed_color(support_embed_color),
         insta_verification_embed_text=str(insta_verification_embed_text or "").strip(),
         insta_verification_embed_image_url=str(
             insta_verification_embed_image_url or ""
         ).strip(),
+        insta_verification_embed_color=_normalize_embed_color(
+            insta_verification_embed_color
+        ),
         support_staff_role_ids=_normalize_ids(
             _deserialize_json_list(support_staff_role_ids, config.DEFAULT_SUPPORT_STAFF_ROLE_IDS)
         ),
@@ -992,13 +1109,24 @@ def _fetch_config(guild_id: int) -> GuildConfig | None:
             support_form_channel_id,
             support_ticket_channel_id,
             support_ticket_log_channel_id,
+            support_mention_staff,
+            support_require_close_reason,
+            support_lock_to_claimer,
+            support_business_hours_start,
+            support_business_hours_end,
+            support_enforce_business_hours,
+            insta_verification_business_hours_start,
+            insta_verification_business_hours_end,
+            insta_verification_enforce_business_hours,
             insta_verification_form_channel_id,
             insta_verification_ticket_channel_id,
             insta_verification_log_channel_id,
             support_embed_text,
             support_embed_image_url,
+            support_embed_color,
             insta_verification_embed_text,
             insta_verification_embed_image_url,
+            insta_verification_embed_color,
             support_staff_role_ids,
             insta_verification_staff_role_ids,
             support_types,
@@ -1227,6 +1355,36 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
     config_obj.support_ticket_log_channel_id = max(
         0, _coerce_int(config_obj.support_ticket_log_channel_id, 0)
     )
+    config_obj.support_mention_staff = _coerce_bool(
+        config_obj.support_mention_staff, True
+    )
+    config_obj.support_require_close_reason = _coerce_bool(
+        config_obj.support_require_close_reason, False
+    )
+    config_obj.support_lock_to_claimer = _coerce_bool(
+        config_obj.support_lock_to_claimer, False
+    )
+    config_obj.support_business_hours_start = _normalize_hhmm(
+        config_obj.support_business_hours_start, "13:00"
+    )
+    config_obj.support_business_hours_end = _normalize_hhmm(
+        config_obj.support_business_hours_end, "23:00"
+    )
+    config_obj.support_enforce_business_hours = _coerce_bool(
+        config_obj.support_enforce_business_hours, False
+    )
+    config_obj.insta_verification_business_hours_start = _normalize_hhmm(
+        getattr(config_obj, "insta_verification_business_hours_start", "13:00"),
+        "13:00",
+    )
+    config_obj.insta_verification_business_hours_end = _normalize_hhmm(
+        getattr(config_obj, "insta_verification_business_hours_end", "23:00"),
+        "23:00",
+    )
+    config_obj.insta_verification_enforce_business_hours = _coerce_bool(
+        getattr(config_obj, "insta_verification_enforce_business_hours", False),
+        False,
+    )
     config_obj.insta_verification_form_channel_id = max(
         0, _coerce_int(config_obj.insta_verification_form_channel_id, 0)
     )
@@ -1240,12 +1398,18 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
     config_obj.support_embed_image_url = str(
         config_obj.support_embed_image_url or ""
     ).strip()
+    config_obj.support_embed_color = _normalize_embed_color(
+        getattr(config_obj, "support_embed_color", "#5865f2")
+    )
     config_obj.insta_verification_embed_text = str(
         config_obj.insta_verification_embed_text or ""
     ).strip()
     config_obj.insta_verification_embed_image_url = str(
         config_obj.insta_verification_embed_image_url or ""
     ).strip()
+    config_obj.insta_verification_embed_color = _normalize_embed_color(
+        getattr(config_obj, "insta_verification_embed_color", "#5865f2")
+    )
     config_obj.support_staff_role_ids = _normalize_ids(
         config_obj.support_staff_role_ids
     )
@@ -1426,13 +1590,24 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             support_form_channel_id = ?,
             support_ticket_channel_id = ?,
             support_ticket_log_channel_id = ?,
+            support_mention_staff = ?,
+            support_require_close_reason = ?,
+            support_lock_to_claimer = ?,
+            support_business_hours_start = ?,
+            support_business_hours_end = ?,
+            support_enforce_business_hours = ?,
+            insta_verification_business_hours_start = ?,
+            insta_verification_business_hours_end = ?,
+            insta_verification_enforce_business_hours = ?,
             insta_verification_form_channel_id = ?,
             insta_verification_ticket_channel_id = ?,
             insta_verification_log_channel_id = ?,
             support_embed_text = ?,
             support_embed_image_url = ?,
+            support_embed_color = ?,
             insta_verification_embed_text = ?,
             insta_verification_embed_image_url = ?,
+            insta_verification_embed_color = ?,
             support_staff_role_ids = ?,
             insta_verification_staff_role_ids = ?,
             support_types = ?,
@@ -1544,13 +1719,24 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             int(config_obj.support_form_channel_id),
             int(config_obj.support_ticket_channel_id),
             int(config_obj.support_ticket_log_channel_id),
+            1 if config_obj.support_mention_staff else 0,
+            1 if config_obj.support_require_close_reason else 0,
+            1 if config_obj.support_lock_to_claimer else 0,
+            str(config_obj.support_business_hours_start or "13:00"),
+            str(config_obj.support_business_hours_end or "23:00"),
+            1 if config_obj.support_enforce_business_hours else 0,
+            str(getattr(config_obj, "insta_verification_business_hours_start", "13:00") or "13:00"),
+            str(getattr(config_obj, "insta_verification_business_hours_end", "23:00") or "23:00"),
+            1 if getattr(config_obj, "insta_verification_enforce_business_hours", False) else 0,
             int(config_obj.insta_verification_form_channel_id),
             int(config_obj.insta_verification_ticket_channel_id),
             int(config_obj.insta_verification_log_channel_id),
             str(config_obj.support_embed_text or ""),
             str(config_obj.support_embed_image_url or ""),
+            str(config_obj.support_embed_color or "#5865f2"),
             str(config_obj.insta_verification_embed_text or ""),
             str(config_obj.insta_verification_embed_image_url or ""),
+            str(config_obj.insta_verification_embed_color or "#5865f2"),
             json.dumps(config_obj.support_staff_role_ids),
             json.dumps(config_obj.insta_verification_staff_role_ids),
             json.dumps(config_obj.support_types),
