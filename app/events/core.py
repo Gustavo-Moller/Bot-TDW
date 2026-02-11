@@ -272,6 +272,9 @@ async def on_ready():
 
     bot.add_view(GiveawayView())
     await warm_invites_cache(bot.guilds)
+    from app.events.recruitment import setup_recruitment_events
+    setup_recruitment_events()
+
     if not _synced:
         from app.events.command_access import apply_command_visibility
 

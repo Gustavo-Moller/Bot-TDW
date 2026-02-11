@@ -532,6 +532,9 @@ class GuildConfig:
     suggestion_channel_id: int = 0
     """Canal para envio de sugestões."""
 
+    migration_channel_id: int = 0
+    migration_log_channel_id: int = 0
+
     # ========================================================================
     # Slash Commands
     # ========================================================================

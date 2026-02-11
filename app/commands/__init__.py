@@ -22,3 +22,6 @@ from . import warns  # noqa: F401
 from . import backup  # noqa: F401
 from . import suggestions  # noqa: F401
 from . import giveaways  # noqa: F401
+from . import migration  # noqa: F401
+from . import recruitment  # noqa: F401
+from . import server_template  # noqa: F401

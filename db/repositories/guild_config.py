@@ -384,6 +384,8 @@ def init_guild_config_table() -> None:
         ("warn_limit", "INTEGER NOT NULL", config.DEFAULT_WARN_LIMIT),
         ("warn_action", "TEXT NOT NULL", config.DEFAULT_WARN_ACTION),
         ("suggestion_channel_id", "INTEGER NOT NULL", 0),
+        ("migration_channel_id", "INTEGER NOT NULL", 0),
+        ("migration_log_channel_id", "INTEGER NOT NULL", 0),
     ]
     normalized = _normalize_columns(columns)
     column_defs = [definition for _, definition in normalized]
