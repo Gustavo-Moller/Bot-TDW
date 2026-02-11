@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="refresh" content="30" />
+    <title>Status do Bot - NÉCTAR</title>
+
+    <!-- Tailwind CSS (CDN) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              background: "#0f172a", // slate-950
+              surface: "#1e293b", // slate-800
+              primary: "#8b5cf6", // violet-500
+              secondary: "#64748b", // slate-500
+              success: "#10b981", // emerald-500
+              danger: "#ef4444", // red-500
+              warning: "#f59e0b", // amber-500
+            },
+            fontFamily: {
+              sans: ["Inter", "sans-serif"],
+            },
+          },
+        },
+      };
+    </script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://unpkg.com/lucide@latest"></script>
+  </head>
+  <body class="bg-background text-slate-200 font-sans antialiased min-h-screen flex flex-col items-center justify-center p-4">
+    
+    <!-- Status Card -->
+    <div class="w-full max-w-2xl animate-in fade-in zoom-in duration-500">
+      
+      <!-- Header -->
+      <div class="text-center mb-8">
+        <div class="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-surface border-2 border-slate-700 shadow-xl mb-4 relative">
+            {% if bot_user.avatar %}
+            <img src="{{ bot_user.avatar.url }}" alt="Bot Avatar" class="w-full h-full rounded-xl object-cover">
+            {% else %}
+            <i data-lucide="bot" class="w-10 h-10 text-primary"></i>
+            {% endif %}
+            <div class="absolute -bottom-2 -right-2 w-6 h-6 bg-success rounded-full border-4 border-background"></div>
+        </div>
+        <h1 class="text-3xl font-bold text-white mb-2">{{ bot_user.name }}</h1>
+        <p class="text-slate-400">Status Operacional do Sistema</p>
+      </div>
+
+      <!-- Main Status Grid -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        
+        <!-- Latency -->
+        <div class="bg-surface/50 border border-slate-700/50 rounded-xl p-6 backdrop-blur-sm flex items-center justify-between group hover:border-primary/50 transition-colors">
+            <div>
+                <p class="text-sm font-medium text-slate-400 mb-1">Latência (Ping)</p>
+                <h3 class="text-2xl font-bold text-white flex items-center gap-2">
+                    <span class="{{ 'text-success' if latency < 100 else 'text-warning' if latency < 200 else 'text-danger' }}">
+                        {{ latency }}ms
+                    </span>
+                </h3>
+            </div>
+            <div class="w-12 h-12 rounded-lg bg-surface flex items-center justify-center text-slate-400 group-hover:text-primary transition-colors">
+                <i data-lucide="activity" class="w-6 h-6"></i>
+            </div>
+        </div>
+
+        <!-- Uptime -->
+        <div class="bg-surface/50 border border-slate-700/50 rounded-xl p-6 backdrop-blur-sm flex items-center justify-between group hover:border-primary/50 transition-colors">
+            <div>
+                <p class="text-sm font-medium text-slate-400 mb-1">Tempo Online</p>
+                <h3 class="text-2xl font-bold text-white">{{ uptime }}</h3>
+            </div>
+            <div class="w-12 h-12 rounded-lg bg-surface flex items-center justify-center text-slate-400 group-hover:text-primary transition-colors">
+                <i data-lucide="clock" class="w-6 h-6"></i>
+            </div>
+        </div>
+
+        <!-- Servers -->
+        <div class="bg-surface/50 border border-slate-700/50 rounded-xl p-6 backdrop-blur-sm flex items-center justify-between group hover:border-primary/50 transition-colors">
+            <div>
+                <p class="text-sm font-medium text-slate-400 mb-1">Servidores</p>
+                <h3 class="text-2xl font-bold text-white">{{ guilds }}</h3>
+            </div>
+            <div class="w-12 h-12 rounded-lg bg-surface flex items-center justify-center text-slate-400 group-hover:text-primary transition-colors">
+                <i data-lucide="server" class="w-6 h-6"></i>
+            </div>
+        </div>
+
+        <!-- Members -->
+        <div class="bg-surface/50 border border-slate-700/50 rounded-xl p-6 backdrop-blur-sm flex items-center justify-between group hover:border-primary/50 transition-colors">
+            <div>
+                <p class="text-sm font-medium text-slate-400 mb-1">Usuários</p>
+                <h3 class="text-2xl font-bold text-white">{{ members }}</h3>
+            </div>
+            <div class="w-12 h-12 rounded-lg bg-surface flex items-center justify-center text-slate-400 group-hover:text-primary transition-colors">
+                <i data-lucide="users" class="w-6 h-6"></i>
+            </div>
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <div class="mt-8 text-center">
+        <a href="/" class="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white transition-colors">
+            <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            Voltar ao Painel
+        </a>
+        <p class="mt-4 text-xs text-slate-600">Atualizado automaticamente a cada 30s</p>
+      </div>
+
+    </div>
+
+    <script>
+      lucide.createIcons();
+    </script>
+  </body>
+</html>

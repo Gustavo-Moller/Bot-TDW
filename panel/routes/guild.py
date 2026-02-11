@@ -100,6 +100,38 @@ os.makedirs(UPLOADS_DIR, exist_ok=True)
 # Helpers
 # ============================================================================
 
+@router.get("/guild/{guild_id}/stats_json")
+async def guild_stats_json(
+    request: Request,
+    guild_id: int,
+):
+    guild, err = _get_guild_or_error(request, guild_id)
+    if err:
+        return err
+
+    async def _fetch():
+        member_count = int(getattr(guild, "member_count", 0) or 0)
+        
+        # Count online (approximate)
+        online_count = 0
+        if hasattr(guild, "members"):
+             online_count = len([m for m in guild.members if str(m.status) != "offline"])
+        
+        return {
+            "member_count": member_count,
+            "online_count": online_count,
+            "role_count": len(guild.roles),
+            "text_channel_count": len(guild.text_channels),
+            "voice_channel_count": len(guild.voice_channels),
+            "boost_count": int(guild.premium_subscription_count),
+        }
+
+    stats, err = await run_in_bot_loop_safe(_fetch())
+    if err:
+        return JSONResponse({"error": str(err)}, status_code=500)
+
+    return JSONResponse(stats)
+
 def _guess_image_extension(filename: str | None, content_type: str | None) -> str:
     name = (filename or "").lower().strip()
     if "." in name:
@@ -142,6 +174,9 @@ def _guild_asset_url(asset) -> str:
     return ""
 
 _SECTION_ALIASES = {
+    "overview": "sec-overview",
+    "dashboard": "sec-overview",
+    "stats": "sec-overview",
     "basico": "sec-basico",
     "canais": "sec-canais",
     "embeds": "sec-embeds",
@@ -169,7 +204,7 @@ def _normalize_section(value) -> str:
     value = str(value or "").strip()
     if value in _ALLOWED_SECTIONS:
         return value
-    return _SECTION_ALIASES.get(value, "sec-basico")
+    return _SECTION_ALIASES.get(value, "sec-overview")
 
 
 def _wants_json_response(request: Request) -> bool:

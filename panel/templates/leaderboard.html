@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ranking - {{ guild.name }}</title>
+
+    <!-- Tailwind CSS (CDN) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              background: "#0f172a", // slate-950
+              surface: "#1e293b", // slate-800
+              primary: "#8b5cf6", // violet-500
+              secondary: "#64748b", // slate-500
+              gold: "#fbbf24", // amber-400
+              silver: "#94a3b8", // slate-400
+              bronze: "#b45309", // amber-700
+            },
+            fontFamily: {
+              sans: ["Inter", "sans-serif"],
+            },
+          },
+        },
+      };
+    </script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+      .rank-1 { color: #fbbf24; text-shadow: 0 0 10px rgba(251, 191, 36, 0.5); }
+      .rank-2 { color: #94a3b8; text-shadow: 0 0 10px rgba(148, 163, 184, 0.5); }
+      .rank-3 { color: #d97706; text-shadow: 0 0 10px rgba(217, 119, 6, 0.5); }
+    </style>
+  </head>
+  <body class="bg-background text-slate-200 font-sans antialiased min-h-screen p-4 md:p-8">
+    
+    <div class="max-w-4xl mx-auto animate-in fade-in duration-500">
+      
+      <!-- Header -->
+      <div class="flex flex-col md:flex-row items-center justify-between gap-6 mb-8 bg-surface/50 p-6 rounded-2xl border border-slate-700/50 backdrop-blur-sm">
+        <div class="flex items-center gap-4">
+            {% if guild.icon %}
+            <img src="{{ guild.icon.url }}" alt="Guild Icon" class="w-16 h-16 rounded-2xl object-cover ring-2 ring-primary/20">
+            {% else %}
+            <div class="w-16 h-16 rounded-2xl bg-slate-700 flex items-center justify-center ring-2 ring-primary/20">
+                <span class="text-2xl font-bold text-slate-400">{{ guild.name[:2] }}</span>
+            </div>
+            {% endif %}
+            <div>
+                <h1 class="text-2xl font-bold text-white">{{ guild.name }}</h1>
+                <p class="text-slate-400">Ranking Global de XP</p>
+            </div>
+        </div>
+        
+        <div class="flex gap-3">
+            <a href="/public/status" class="px-4 py-2 rounded-lg bg-surface hover:bg-slate-700 transition-colors text-sm font-medium border border-slate-700">
+                Status Bot
+            </a>
+            {% if request.user %}
+            <a href="/dashboard" class="px-4 py-2 rounded-lg bg-primary hover:bg-primary/90 transition-colors text-sm font-medium text-white shadow-lg shadow-primary/20">
+                Dashboard
+            </a>
+            {% else %}
+            <a href="/auth/login" class="px-4 py-2 rounded-lg bg-primary hover:bg-primary/90 transition-colors text-sm font-medium text-white shadow-lg shadow-primary/20">
+                Login
+            </a>
+            {% endif %}
+        </div>
+      </div>
+
+      <!-- Leaderboard List -->
+      <div class="space-y-3">
+        {% for user in leaderboard %}
+        <div class="group relative overflow-hidden bg-surface/50 hover:bg-surface border border-slate-700/50 hover:border-primary/30 rounded-xl p-4 transition-all duration-300 transform hover:-translate-y-1">
+            
+            <!-- Rank Background Number (Visual Effect) -->
+            <div class="absolute -right-4 -bottom-8 text-9xl font-black text-slate-800/30 select-none group-hover:text-primary/10 transition-colors">
+                {{ user.rank }}
+            </div>
+
+            <div class="relative flex items-center gap-4 z-10">
+                
+                <!-- Rank Badge -->
+                <div class="w-12 h-12 flex-shrink-0 flex items-center justify-center font-bold text-xl
+                    {% if user.rank == 1 %}rank-1{% elif user.rank == 2 %}rank-2{% elif user.rank == 3 %}rank-3{% else %}text-slate-500{% endif %}">
+                    #{{ user.rank }}
+                </div>
+
+                <!-- Avatar -->
+                <img src="{{ user.avatar }}" alt="{{ user.username }}" class="w-12 h-12 rounded-full border-2 border-slate-700 group-hover:border-primary transition-colors object-cover">
+
+                <!-- Info -->
+                <div class="flex-grow min-w-0">
+                    <h3 class="text-white font-semibold truncate flex items-center gap-2">
+                        {{ user.name }}
+                    </h3>
+                    <p class="text-sm text-slate-400 truncate">{{ user.username }}</p>
+                </div>
+
+                <!-- Stats -->
+                <div class="text-right flex-shrink-0 flex flex-col md:flex-row md:items-center gap-2 md:gap-8 mr-4">
+                    <div>
+                        <p class="text-xs text-slate-500 uppercase tracking-wider font-bold">Nível</p>
+                        <p class="text-xl font-bold text-white">{{ user.level }}</p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-500 uppercase tracking-wider font-bold">XP Total</p>
+                        <p class="text-xl font-mono text-primary">{{ "{:,}".format(user.xp).replace(",", ".") }}</p>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+        {% else %}
+        <div class="text-center py-12 text-slate-500 bg-surface/30 rounded-xl border border-slate-800 border-dashed">
+            <i data-lucide="ghost" class="w-12 h-12 mx-auto mb-3 opacity-50"></i>
+            <p>Nenhum dado de XP encontrado para este servidor.</p>
+        </div>
+        {% endfor %}
+      </div>
+
+      <!-- Footer -->
+      <div class="mt-8 text-center pb-8">
+        <p class="text-xs text-slate-600">
+            Top 50 • Atualizado em tempo real
+        </p>
+      </div>
+
+    </div>
+
+    <script>
+      lucide.createIcons();
+    </script>
+  </body>
+</html>

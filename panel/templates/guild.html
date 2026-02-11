@@ -76,7 +76,7 @@ NÉCTAR{% endblock %} {% block content %}
         <nav
           class="space-y-1 custom-scrollbar overflow-y-auto max-h-[60vh] lg:max-h-none lg:flex-1 lg:min-h-0 pr-2"
         >
-          {% set nav_items = [ ('sec-basico', 'settings-2', 'Básico'),
+          {% set nav_items = [ ('sec-overview', 'bar-chart-3', 'Visão Geral'), ('sec-basico', 'settings-2', 'Básico'),
           ('sec-canais', 'hash', 'Canais'), ('sec-boas', 'party-popper',
           'Boas-vindas'), ('sec-tempos', 'timer', 'Tempos'), ('sec-admins',
           'shield', 'Admins'), ('sec-suporte', 'life-buoy', 'Suporte'),
@@ -215,7 +215,7 @@ NÉCTAR{% endblock %} {% block content %}
       </div>
 
       <div class="flex-1">
-        {% include 'guild_parts/basico.html' %} {% include
+        {% include 'guild_parts/overview.html' %} {% include 'guild_parts/basico.html' %} {% include
         'guild_parts/canais.html' %} {% include 'guild_parts/boas_vindas.html'
         %} {% include 'guild_parts/tempos.html' %} {% include
         'guild_parts/admins.html' %} {% include 'guild_parts/suporte.html' %} {%

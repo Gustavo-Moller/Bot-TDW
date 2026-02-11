@@ -94,9 +94,15 @@ Configurado com:
 
 
 # Events de Lifecycle
+from datetime import datetime
+
+# ... (imports)
+
 @bot.event
 async def on_ready() -> None:
     """Evento disparado quando o bot está pronto."""
+    if not hasattr(bot, "start_time"):
+        bot.start_time = datetime.now()
     logger.info(f"Bot conectado como {bot.user} (ID: {bot.user.id})")
     logger.info(f"Servidor(es) conectado(s): {len(bot.guilds)}")
 
