@@ -55,6 +55,20 @@ def _member_has_vip_role(member: discord.Member, guild_config) -> bool:
     return any(role.id in vip_ids for role in member.roles)
 
 
+def _admin_role_ids(guild_config) -> set[int]:
+    raw = getattr(guild_config, "admin_role_ids", []) or []
+    return {int(role_id) for role_id in raw if int(role_id)}
+
+
+def _vip_revoke_reason_on_role_update(before: discord.Member, after: discord.Member, guild_config) -> str:
+    admin_ids = _admin_role_ids(guild_config)
+    if admin_ids:
+        added_role_ids = {int(role.id) for role in after.roles if role not in before.roles}
+        if added_role_ids.intersection(admin_ids):
+            return "Usuario virou administrador"
+    return "VIP removido/expirado"
+
+
 async def _vip_role_id_set(guild_id: int, guild_config) -> set[int]:
     vip_ids = {int(role_id) for role_id in (getattr(guild_config, "vip_role_ids", []) or []) if int(role_id)}
     try:
@@ -83,16 +97,20 @@ def _current_member_vip_role_id(member: discord.Member, vip_ids: set[int]) -> in
     return None
 
 
-async def _maybe_revoke_vip_benefits(before: discord.Member, after: discord.Member, guild_config) -> None:
+async def _maybe_revoke_vip_benefits(before: discord.Member, after: discord.Member, guild_config) -> str | None:
     if before.bot or after.bot:
-        return
+        return None
     if _member_has_vip_role(before, guild_config) and not _member_has_vip_role(after, guild_config):
+        reason = _vip_revoke_reason_on_role_update(before, after, guild_config)
         await revoke_vip_benefits(
             after.guild,
             after.id,
-            reason="VIP removido/expirado",
+            reason=reason,
             guild_config=guild_config,
+            emit_log=False,
         )
+        return reason
+    return None
 
 
 def _welcome_message(member: discord.Member, guild_config) -> str:
@@ -386,7 +404,7 @@ async def on_member_update(before: discord.Member, after: discord.Member):
     if before.roles == after.roles:
         return
     guild_config = await get_guild_config(after.guild.id)
-    await _maybe_revoke_vip_benefits(before, after, guild_config)
+    vip_revoke_reason = await _maybe_revoke_vip_benefits(before, after, guild_config)
     if not module_enabled(guild_config, "logs"):
         return
     excluded_role_ids = _excluded_role_ids(guild_config)
@@ -487,6 +505,8 @@ async def on_member_update(before: discord.Member, after: discord.Member):
             "Cargos VIP removidos:",
             moderator_text,
         )
+        if vip_revoke_reason:
+            embed.add_field(name="Motivo", value=vip_revoke_reason, inline=False)
         await channel_vip.send(embed=embed)
 
     if before.premium_since is None and after.premium_since is not None:

@@ -95,6 +95,7 @@ async def revoke_vip_benefits(
     user_id: int,
     reason: str,
     guild_config=None,
+    emit_log: bool = True,
 ) -> dict[str, object]:
     uid = int(user_id)
     cfg = guild_config or await get_guild_config(guild.id)
@@ -155,7 +156,8 @@ async def revoke_vip_benefits(
     await repositories.clear_shawty_targets(guild.id, uid)
     await repositories.deactivate_vip_member(guild.id, uid, source=str(reason or "automatico"))
 
-    await _log_vip_revoke(guild, uid, reason, actions, errors, cfg)
+    if emit_log:
+        await _log_vip_revoke(guild, uid, reason, actions, errors, cfg)
     return {
         "ok": not errors,
         "guild_id": int(guild.id),

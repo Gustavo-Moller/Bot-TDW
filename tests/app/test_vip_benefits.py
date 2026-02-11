@@ -137,8 +137,8 @@ def test_member_update_triggers_vip_revoke_on_vip_loss(monkeypatch):
     after = SimpleNamespace(bot=False, id=10, guild=guild, roles=[SimpleNamespace(id=777)])
     cfg = SimpleNamespace(vip_role_ids=[101])
 
-    async def _fake_revoke(guild_obj, user_id, reason, guild_config=None):
-        calls.append((guild_obj.id, user_id, reason, guild_config))
+    async def _fake_revoke(guild_obj, user_id, reason, guild_config=None, emit_log=True):
+        calls.append((guild_obj.id, user_id, reason, guild_config, emit_log))
         return {"ok": True}
 
     monkeypatch.setattr(members_event, "revoke_vip_benefits", _fake_revoke)
@@ -149,6 +149,7 @@ def test_member_update_triggers_vip_revoke_on_vip_loss(monkeypatch):
     assert calls[0][0] == 1
     assert calls[0][1] == 10
     assert "expirado" in calls[0][2]
+    assert calls[0][4] is False
 
 
 def test_split_vip_roles_routes_vip_roles_to_vip_log_group():
