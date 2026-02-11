@@ -268,6 +268,9 @@ async def on_ready():
     from app.commands.suggestions import SuggestionVoteView
 
     bot.add_view(SuggestionVoteView())
+    from app.commands.giveaways import GiveawayView, start_giveaway_watcher
+
+    bot.add_view(GiveawayView())
     await warm_invites_cache(bot.guilds)
     if not _synced:
         from app.events.command_access import apply_command_visibility
@@ -317,4 +320,5 @@ async def on_ready():
     if not _vip_purchase_panel_task_started:
         bot.loop.create_task(_vip_purchase_panel_watcher())
         _vip_purchase_panel_task_started = True
+    start_giveaway_watcher()
     print(f"Logado como {bot.user}")

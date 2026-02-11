@@ -241,6 +241,7 @@ def init_db():
     repositories.init_blacklist_table()
     repositories.init_warns_table()
     repositories.init_suggestions_tables()
+    repositories.init_giveaways_tables()
     
     # Migrate legacy JSON data
     _migrate_json_data()

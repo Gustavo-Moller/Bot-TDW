@@ -10,3 +10,4 @@ from .vip_payments import *
 from .blacklist import *
 from .warns import *
 from .suggestions import *
+from .giveaways import *

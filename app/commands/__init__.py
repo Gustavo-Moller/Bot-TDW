@@ -21,3 +21,4 @@ from . import blacklist  # noqa: F401
 from . import warns  # noqa: F401
 from . import backup  # noqa: F401
 from . import suggestions  # noqa: F401
+from . import giveaways  # noqa: F401
