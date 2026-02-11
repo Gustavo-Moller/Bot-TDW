@@ -244,9 +244,94 @@ async def _find_recent_audit_entry(
     return None
 
 
+
+def _is_admin(user: discord.Member | discord.User, guild_config) -> bool:
+    if not isinstance(user, (discord.Member, discord.User)):
+        return False
+        
+    # Check ID whitelist
+    admin_user_ids = {int(uid) for uid in (getattr(guild_config, "admin_user_ids", []) or []) if int(uid)}
+    if user.id in admin_user_ids:
+        return True
+        
+    # Check Permissions/Roles (only if Member)
+    if isinstance(user, discord.Member):
+        if user.guild_permissions.administrator:
+            return True
+        admin_role_ids = _admin_role_ids(guild_config)
+        if any(role.id in admin_role_ids for role in user.roles):
+            return True
+            
+    return False
+
+
 @bot.event
 async def on_member_join(member: discord.Member):
     guild_config = await get_guild_config(member.guild.id)
+    
+    # ========================================================================
+    # Blacklist Check
+    # ========================================================================
+    blacklist_entry = repositories.check_blacklist(member.guild.id, member.id)
+    if blacklist_entry:
+        reason = blacklist_entry.get("reason", "Sem motivo")
+        try:
+            await member.ban(reason=f"Blacklist: {reason}")
+        except (discord.Forbidden, discord.HTTPException):
+            pass
+            
+        if module_enabled(guild_config, "logs"):
+             channel_bans = await ensure_log_channel(member.guild, LOGS_BANS, guild_config=guild_config)
+             if channel_bans:
+                 embed = _build_mod_action_embed(
+                     "Banimento automÃ¡tico (Blacklist)",
+                     discord.Color.dark_red(),
+                     member,
+                     None,
+                     reason,
+                     "blacklist"
+                 )
+                 await channel_bans.send(embed=embed)
+        return
+    
+    # ========================================================================
+    # Anti-Bot Check
+    # ========================================================================
+    if member.bot and getattr(guild_config, "anti_bot_enabled", False):
+        authorized = False
+        # Check who added the bot
+        entry = await _find_recent_audit_entry(member.guild, discord.AuditLogAction.bot_add, member.id, max_age_seconds=60)
+        
+        executor = None
+        if entry and entry.user:
+            executor = member.guild.get_member(entry.user.id) or entry.user
+            if _is_admin(executor, guild_config):
+                authorized = True
+        
+        if not authorized:
+            reason = "Anti-Bot: Bot não autorizado (adicionado por desconhecido ou não-admin)"
+            try:
+                await member.kick(reason=reason)
+            except (discord.Forbidden, discord.HTTPException):
+                pass
+            
+            if module_enabled(guild_config, "logs"):
+                channel_logs = await ensure_log_channel(
+                    member.guild, LOGS_ENTRADA, guild_config=guild_config
+                )
+                if channel_logs:
+                    embed = _build_mod_action_embed(
+                        "Bot Bloqueado",
+                        discord.Color.red(),
+                        member,
+                        executor or (entry.user if entry else None),
+                        reason,
+                        "anti-bot"
+                    )
+                    await channel_logs.send(embed=embed)
+            return
+
+    # Check Account Age
     created_days = account_age_days(member)
     min_age_enabled = bool(getattr(guild_config, "min_account_age_enabled", False))
     min_age_days = int(getattr(guild_config, "min_account_age_days", 0) or 0)

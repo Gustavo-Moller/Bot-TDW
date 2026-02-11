@@ -374,114 +374,16 @@ def init_guild_config_table() -> None:
             config.DEFAULT_VOICE_CHAT_CLEANUP_TIME,
         ),
         (
-            "anti_role_delete_enabled",
-            "INTEGER NOT NULL",
-            config.DEFAULT_ANTI_ROLE_DELETE_ENABLED,
-        ),
-        (
-            "anti_role_delete_limit",
-            "INTEGER NOT NULL",
-            config.DEFAULT_ANTI_ROLE_DELETE_LIMIT,
-        ),
-        (
-            "anti_role_delete_window_minutes",
-            "INTEGER NOT NULL",
-            config.DEFAULT_ANTI_ROLE_DELETE_WINDOW_MINUTES,
-        ),
-        (
-            "anti_role_delete_log_channel_id",
-            "INTEGER NOT NULL",
-            config.DEFAULT_ANTI_ROLE_DELETE_LOG_CHANNEL_ID,
-        ),
-        (
-            "anti_role_delete_action",
-            "TEXT NOT NULL",
-            config.DEFAULT_ANTI_ROLE_DELETE_ACTION,
-        ),
-        ("anti_kick_enabled", "INTEGER NOT NULL", config.DEFAULT_ANTI_KICK_ENABLED),
-        ("anti_kick_limit", "INTEGER NOT NULL", config.DEFAULT_ANTI_KICK_LIMIT),
-        (
-            "anti_kick_window_minutes",
-            "INTEGER NOT NULL",
-            config.DEFAULT_ANTI_KICK_WINDOW_MINUTES,
-        ),
-        (
-            "anti_kick_log_channel_id",
-            "INTEGER NOT NULL",
-            config.DEFAULT_ANTI_KICK_LOG_CHANNEL_ID,
-        ),
-        ("anti_kick_action", "TEXT NOT NULL", config.DEFAULT_ANTI_KICK_ACTION),
-        ("anti_ban_enabled", "INTEGER NOT NULL", config.DEFAULT_ANTI_BAN_ENABLED),
-        ("anti_ban_limit", "INTEGER NOT NULL", config.DEFAULT_ANTI_BAN_LIMIT),
-        (
-            "anti_ban_window_minutes",
-            "INTEGER NOT NULL",
-            config.DEFAULT_ANTI_BAN_WINDOW_MINUTES,
-        ),
-        (
-            "anti_ban_log_channel_id",
-            "INTEGER NOT NULL",
-            config.DEFAULT_ANTI_BAN_LOG_CHANNEL_ID,
-        ),
-        ("anti_ban_action", "TEXT NOT NULL", config.DEFAULT_ANTI_BAN_ACTION),
-        (
-            "anti_channel_delete_enabled",
-            "INTEGER NOT NULL",
-            config.DEFAULT_ANTI_CHANNEL_DELETE_ENABLED,
-        ),
-        (
-            "anti_channel_delete_limit",
-            "INTEGER NOT NULL",
-            config.DEFAULT_ANTI_CHANNEL_DELETE_LIMIT,
-        ),
-        (
-            "anti_channel_delete_window_minutes",
-            "INTEGER NOT NULL",
-            config.DEFAULT_ANTI_CHANNEL_DELETE_WINDOW_MINUTES,
-        ),
-        (
-            "anti_channel_delete_log_channel_id",
-            "INTEGER NOT NULL",
-            config.DEFAULT_ANTI_CHANNEL_DELETE_LOG_CHANNEL_ID,
-        ),
-        (
-            "anti_channel_delete_action",
-            "TEXT NOT NULL",
-            config.DEFAULT_ANTI_CHANNEL_DELETE_ACTION,
-        ),
-        ("min_account_age_enabled", "INTEGER NOT NULL", config.DEFAULT_MIN_ACCOUNT_AGE_ENABLED),
-        ("min_account_age_days", "INTEGER NOT NULL", config.DEFAULT_MIN_ACCOUNT_AGE_DAYS),
-        ("xp_enabled", "INTEGER NOT NULL", config.DEFAULT_XP_ENABLED),
-        ("xp_message_points", "INTEGER NOT NULL", config.DEFAULT_XP_MESSAGE_POINTS),
-        ("xp_message_batch_size", "INTEGER NOT NULL", config.DEFAULT_XP_MESSAGE_BATCH_SIZE),
-        ("xp_message_batch_points", "INTEGER NOT NULL", config.DEFAULT_XP_MESSAGE_BATCH_POINTS),
-        (
-            "xp_message_cooldown_seconds",
-            "INTEGER NOT NULL",
-            config.DEFAULT_XP_MESSAGE_COOLDOWN_SECONDS,
-        ),
-        (
-            "xp_voice_points_per_hour",
-            "INTEGER NOT NULL",
-            config.DEFAULT_XP_VOICE_POINTS_PER_HOUR,
-        ),
-        (
-            "voice_chat_cleanup_enabled",
-            "INTEGER NOT NULL",
-            config.DEFAULT_VOICE_CHAT_CLEANUP_ENABLED,
-        ),
-        (
-            "voice_chat_cleanup_time",
-            "TEXT NOT NULL",
-            config.DEFAULT_VOICE_CHAT_CLEANUP_TIME,
-        ),
-        (
             "slash_enabled_commands",
             "TEXT NOT NULL",
             config.DEFAULT_SLASH_ENABLED_COMMANDS,
         ),
         ("command_role_ids", "TEXT NOT NULL", config.DEFAULT_COMMAND_ROLE_IDS),
         ("default_embed_color", "TEXT NOT NULL", config.DEFAULT_EMBED_COLOR),
+        ("anti_bot_enabled", "INTEGER NOT NULL", 0),
+        ("warn_limit", "INTEGER NOT NULL", config.DEFAULT_WARN_LIMIT),
+        ("warn_action", "TEXT NOT NULL", config.DEFAULT_WARN_ACTION),
+        ("suggestion_channel_id", "INTEGER NOT NULL", 0),
     ]
     normalized = _normalize_columns(columns)
     column_defs = [definition for _, definition in normalized]
@@ -718,6 +620,9 @@ def _build_default_config(guild_id: int) -> GuildConfig:
             config.DEFAULT_SLASH_ENABLED_COMMANDS
         ),
         command_role_ids=_normalize_command_role_ids(config.DEFAULT_COMMAND_ROLE_IDS),
+        anti_bot_enabled=_coerce_bool(config.DEFAULT_ANTI_BOT_ENABLED, False),
+        warn_limit=int(config.DEFAULT_WARN_LIMIT),
+        warn_action=str(config.DEFAULT_WARN_ACTION),
     )
 
 
@@ -862,6 +767,9 @@ def _row_to_config(row: tuple) -> GuildConfig:
         voice_chat_cleanup_time,
         slash_enabled_commands,
         command_role_ids,
+        anti_bot_enabled,
+        warn_limit,
+        warn_action,
         *_extra,
     ) = row
     default_embed_color = _extra[0] if _extra else config.DEFAULT_EMBED_COLOR
@@ -1050,6 +958,9 @@ def _row_to_config(row: tuple) -> GuildConfig:
         command_role_ids=_normalize_command_role_ids(
             _deserialize_json_dict(command_role_ids, {})
         ),
+        anti_bot_enabled=_coerce_bool(anti_bot_enabled, False),
+        warn_limit=int(warn_limit or config.DEFAULT_WARN_LIMIT),
+        warn_action=str(warn_action or config.DEFAULT_WARN_ACTION),
     )
     return config_obj
 
@@ -1281,7 +1192,10 @@ def _fetch_config(guild_id: int) -> GuildConfig | None:
             voice_chat_cleanup_enabled,
             voice_chat_cleanup_time,
             slash_enabled_commands,
-            command_role_ids
+            command_role_ids,
+            anti_bot_enabled,
+            warn_limit,
+            warn_action
         FROM guild_configs
         WHERE guild_id = ?
         """,
@@ -1619,6 +1533,9 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
     config_obj.command_role_ids = _normalize_command_role_ids(config_obj.command_role_ids)
 
     config_obj.command_role_ids = _normalize_command_role_ids(config_obj.command_role_ids)
+    config_obj.anti_bot_enabled = _coerce_bool(config_obj.anti_bot_enabled, False)
+    config_obj.warn_limit = int(config_obj.warn_limit or config.DEFAULT_WARN_LIMIT)
+    config_obj.warn_action = str(config_obj.warn_action or config.DEFAULT_WARN_ACTION)
 
     logger.info(
         json.dumps(
@@ -1762,7 +1679,10 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             voice_chat_cleanup_enabled = ?,
             voice_chat_cleanup_time = ?,
             slash_enabled_commands = ?,
-            command_role_ids = ?
+            command_role_ids = ?,
+            anti_bot_enabled = ?,
+            warn_limit = ?,
+            warn_action = ?
         WHERE guild_id = ?
         """,
         (
@@ -1892,6 +1812,9 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             str(config_obj.voice_chat_cleanup_time or "03:00"),
             json.dumps(config_obj.slash_enabled_commands),
             json.dumps(config_obj.command_role_ids),
+            1 if config_obj.anti_bot_enabled else 0,
+            int(config_obj.warn_limit),
+            str(config_obj.warn_action),
             int(config_obj.guild_id),
         ),
     )

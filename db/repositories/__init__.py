@@ -7,3 +7,6 @@ from .voice import *
 from .social import *
 from .vip import *
 from .vip_payments import *
+from .blacklist import *
+from .warns import *
+from .suggestions import *

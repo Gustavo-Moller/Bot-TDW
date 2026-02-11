@@ -65,6 +65,81 @@
         </div>
       </div>
 
+      <!-- Anti Bot -->
+      <div class="subcard space-y-4 pt-4 border-t border-slate-800/50">
+        <h4 class="text-base font-semibold text-white flex items-center gap-2">
+          <i data-lucide="bot" class="w-4 h-4 text-green-400"></i>
+          Anti-Bot
+        </h4>
+        <div
+          class="bg-slate-950/30 border border-slate-800 rounded-xl p-4 space-y-3"
+        >
+          <label class="flex items-center gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              name="anti_bot_enabled"
+              {%
+              if
+              current.anti_bot_enabled
+              %}checked{%
+              endif
+              %}
+              class="rounded border-slate-700 text-green-500 focus:ring-green-500 bg-slate-950 w-5 h-5"
+            />
+            <div>
+              <span class="block text-sm font-medium text-slate-200"
+                >Bloquear Bots</span
+              >
+              <span class="block text-xs text-muted-foreground"
+                >Expulsa automaticamente bots não verificados inseridos por
+                usuários não autorizados.</span
+              >
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <!-- Warn System -->
+      <div class="subcard space-y-4 pt-4 border-t border-slate-800/50">
+        <h4 class="text-base font-semibold text-white flex items-center gap-2">
+          <i data-lucide="alert-triangle" class="w-4 h-4 text-orange-400"></i>
+          Sistema de Avisos
+        </h4>
+        <div
+          class="bg-slate-950/30 border border-slate-800 rounded-xl p-4 space-y-4"
+        >
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400"
+                >Limite de Avisos</label
+              >
+              <input
+                type="number"
+                name="warn_limit"
+                min="1"
+                max="100"
+                value="{{ current.warn_limit or 3 }}"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-orange-500 outline-none"
+              />
+            </div>
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400"
+                >Punição Automática</label
+              >
+              {% set w_action = current.warn_action or 'timeout' %}
+              <select
+                name="warn_action"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-orange-500 outline-none"
+              >
+                <option value="timeout" {{ "selected" if w_action == "timeout" else "" }}>Castigo (Timeout)</option>
+                <option value="kick" {{ "selected" if w_action == "kick" else "" }}>Expulsar</option>
+                <option value="ban" {{ "selected" if w_action == "ban" else "" }}>Banir</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- Anti Role Delete -->
       <div class="subcard space-y-4 pt-4 border-t border-slate-800/50">
         <h4 class="text-base font-semibold text-white flex items-center gap-2">
@@ -145,7 +220,7 @@
                   if
                   (current.anti_role_delete_log_channel_id
                   or
-                  0) == channel.id
+                  0) == "channel.id"
                   %}selected{%
                   endif
                   %}
@@ -302,7 +377,7 @@
                   if
                   (current.anti_kick_log_channel_id
                   or
-                  0) == channel.id
+                  0) == "channel.id"
                   %}selected{%
                   endif
                   %}
@@ -458,7 +533,7 @@
                   if
                   (current.anti_ban_log_channel_id
                   or
-                  0) == channel.id
+                  0) == "channel.id"
                   %}selected{%
                   endif
                   %}
@@ -614,7 +689,7 @@
                   if
                   (current.anti_channel_delete_log_channel_id
                   or
-                  0) == channel.id
+                  0) == "channel.id"
                   %}selected{%
                   endif
                   %}
@@ -922,9 +997,12 @@
               rows="4"
               class="w-full bg-slate-900 border border-slate-800 rounded-lg py-2 px-3 text-sm text-white focus:ring-2 focus:ring-cyan-500 outline-none"
               placeholder="discord.com&#10;discord.gg&#10;youtube.com"
-            >{{ (current.anti_link_allowed_domains or []) | join('\n') }}</textarea>
+            >
+{{ (current.anti_link_allowed_domains or []) | join('\n') }}</textarea
+            >
             <p class="text-xs text-slate-500">
-              Um domínio por linha (ou separado por vírgula). Ex.: <code>discord.com</code>.
+              Um domínio por linha (ou separado por vírgula). Ex.:
+              <code>discord.com</code>.
             </p>
           </div>
         </div>

@@ -17,3 +17,7 @@ from . import support_tickets  # noqa: F401
 from . import insta_verification  # noqa: F401
 from . import nectarvip  # noqa: F401
 from . import vip_checkout  # noqa: F401
+from . import blacklist  # noqa: F401
+from . import warns  # noqa: F401
+from . import backup  # noqa: F401
+from . import suggestions  # noqa: F401

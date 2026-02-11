@@ -751,6 +751,9 @@ DEFAULT_SHAWTY_ROLE_ID: int = _env_int("DEFAULT_SHAWTY_ROLE_ID", SHAWTY_ROLE_ID)
 DEFAULT_VIP_CALL_LIMIT: int = _env_int("DEFAULT_VIP_CALL_LIMIT", VIP_CALL_LIMIT)
 DEFAULT_VIP_SETTINGS: dict = {}
 
+# Anti-Bot defaults
+DEFAULT_ANTI_BOT_ENABLED: bool = _env_bool("DEFAULT_ANTI_BOT_ENABLED", False)
+
 # Anti-Spam defaults
 DEFAULT_ANTI_SPAM_ENABLED: bool = _env_bool("DEFAULT_ANTI_SPAM_ENABLED", True)
 DEFAULT_ANTI_SPAM_MESSAGE_LIMIT: int = _env_int("DEFAULT_ANTI_SPAM_MESSAGE_LIMIT", 6)
@@ -794,6 +797,10 @@ DEFAULT_ANTI_KICK_LOG_CHANNEL_ID: int = _env_int("DEFAULT_ANTI_KICK_LOG_CHANNEL_
 DEFAULT_ANTI_KICK_ACTION: str = (
     os.getenv("DEFAULT_ANTI_KICK_ACTION", "remove_roles").strip() or "remove_roles"
 )
+
+# Warn System defaults
+DEFAULT_WARN_LIMIT: int = _env_int("DEFAULT_WARN_LIMIT", 3)
+DEFAULT_WARN_ACTION: str = os.getenv("DEFAULT_WARN_ACTION", "timeout").strip() or "timeout"
 
 # Anti-Ban defaults
 DEFAULT_ANTI_BAN_ENABLED: bool = _env_bool("DEFAULT_ANTI_BAN_ENABLED", False)

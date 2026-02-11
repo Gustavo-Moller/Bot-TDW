@@ -238,6 +238,9 @@ def init_db():
     repositories.init_guild_config_table()
     repositories.init_custom_embeds_table()
     repositories.init_vip_payment_tables()
+    repositories.init_blacklist_table()
+    repositories.init_warns_table()
+    repositories.init_suggestions_tables()
     
     # Migrate legacy JSON data
     _migrate_json_data()

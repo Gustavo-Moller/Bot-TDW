@@ -308,6 +308,23 @@ class GuildConfig:
     """Se bloqueia abertura de ticket fora do horario definido."""
 
     # ========================================================================
+    # Anti-Bot (Bloqueio)
+    # ========================================================================
+
+    anti_bot_enabled: bool = False
+    """Se bots sao expulsos automaticamente ao entrar (exceto se adicionados por admins)."""
+
+    # ========================================================================
+    # Warn System
+    # ========================================================================
+
+    warn_limit: int = 3
+    """Limite de avisos antes de punicao."""
+
+    warn_action: str = "timeout"
+    """Acao ao atingir limite: timeout, kick, ban."""
+
+    # ========================================================================
     # Instagram Verification
     # ========================================================================
 
@@ -507,6 +524,13 @@ class GuildConfig:
 
     voice_chat_cleanup_timezone: str = "America/Sao_Paulo"
     """Timezone para agendamento."""
+
+    # ========================================================================
+    # Sugestões
+    # ========================================================================
+
+    suggestion_channel_id: int = 0
+    """Canal para envio de sugestões."""
 
     # ========================================================================
     # Slash Commands

@@ -265,6 +265,9 @@ async def on_ready():
     from app.commands.insta_verification import register_insta_verification_view
 
     register_insta_verification_view()
+    from app.commands.suggestions import SuggestionVoteView
+
+    bot.add_view(SuggestionVoteView())
     await warm_invites_cache(bot.guilds)
     if not _synced:
         from app.events.command_access import apply_command_visibility

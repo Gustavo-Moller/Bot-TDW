@@ -665,6 +665,9 @@ def _build_security_payload(
     xp_enabled: bool,
     slash_enabled_commands: list[str],
     command_role_ids: dict[str, list[int]],
+    anti_bot_enabled: bool,
+    warn_limit: int,
+    warn_action: str,
 ) -> dict[str, object]:
     return {
         "anti_role_delete_log_channel_id": anti_role_delete_log_channel_id,
@@ -694,6 +697,9 @@ def _build_security_payload(
         "xp_enabled": xp_enabled,
         "slash_enabled_commands": slash_enabled_commands,
         "command_role_ids": command_role_ids,
+        "anti_bot_enabled": anti_bot_enabled,
+        "warn_limit": warn_limit,
+        "warn_action": warn_action,
     }
 
 
@@ -728,7 +734,11 @@ def _build_guild_form_data(
     support_types: list[str],
     vip_role_ids: list[int],
     vip_settings: dict[str, dict[str, object]],
+    anti_bot_enabled: bool,
+    warn_limit: int,
+    warn_action: str,
     security_payload: dict[str, object],
+
 ) -> dict[str, object]:
     return {
         **basic_payload,
@@ -760,6 +770,9 @@ def _build_guild_form_data(
         "vip_role_ids": vip_role_ids,
         "vip_settings": vip_settings,
         "vip_call_limit": int(getattr(config_obj, "vip_call_limit", 1) or 1),
+        "anti_bot_enabled": anti_bot_enabled,
+        "warn_limit": warn_limit,
+        "warn_action": warn_action,
         **security_payload,
     }
 
@@ -2651,6 +2664,7 @@ async def guild_config_update(request: Request, guild_id: int):
             "support_lock_to_claimer",
             "support_enforce_business_hours",
             "insta_verification_enforce_business_hours",
+            "anti_bot_enabled",
         ],
     )
     anti_spam_enabled = bool_flags["anti_spam_enabled"]
@@ -2690,6 +2704,16 @@ async def guild_config_update(request: Request, guild_id: int):
     insta_verification_enforce_business_hours = bool_flags[
         "insta_verification_enforce_business_hours"
     ]
+    anti_bot_enabled = bool_flags["anti_bot_enabled"]
+
+    warn_limit, err = parse_limited_int(form.get("warn_limit"), 1, 100)
+    if err:
+        errors.append(f"warn_limit: {err}")
+    
+    warn_action = str(form.get("warn_action") or "").strip().lower()
+    if warn_action not in {"timeout", "kick", "ban"}:
+        warn_action = "timeout"
+
     command_role_ids = _parse_command_role_ids(guild, form, commands)
     slash_enabled_commands = parse_selected_commands(
         form.getlist("slash_enabled_commands"),
@@ -2778,6 +2802,9 @@ async def guild_config_update(request: Request, guild_id: int):
         xp_enabled=xp_enabled,
         slash_enabled_commands=slash_enabled_commands,
         command_role_ids=command_role_ids,
+        anti_bot_enabled=anti_bot_enabled,
+        warn_limit=warn_limit,
+        warn_action=warn_action,
     )
 
     basic_payload = _build_basic_payload(
@@ -2819,6 +2846,9 @@ async def guild_config_update(request: Request, guild_id: int):
         vip_role_ids=vip_role_ids,
         vip_settings=vip_settings,
         security_payload=security_payload,
+        anti_bot_enabled=anti_bot_enabled,
+        warn_limit=warn_limit,
+        warn_action=warn_action,
     )
     vip_payment_updates = {
         "mp_enabled": bool(mp_enabled),
