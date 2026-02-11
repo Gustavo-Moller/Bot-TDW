@@ -49,71 +49,80 @@ NÉCTAR{% endblock %} {% block content %}
       ></div>
 
       <div class="p-4 pt-0 lg:flex-1 lg:flex lg:flex-col lg:min-h-0">
-        <div class="flex items-center gap-3 mb-4 px-1 -mt-4">
-          {% if guild_icon_url %}
-          <img
-            src="{{ guild_icon_url }}"
-            alt="{{ guild.name }}"
-            class="w-10 h-10 sm:w-11 sm:h-11 lg:w-12 lg:h-12 rounded-xl border-2 border-slate-900 object-cover bg-slate-900"
-          />
-          {% else %}
-          <div
-            class="w-10 h-10 sm:w-11 sm:h-11 lg:w-12 lg:h-12 rounded-xl bg-slate-800 flex items-center justify-center text-slate-400 font-bold border-2 border-slate-900"
-          >
-            {{ guild.name[:2] }}
+        <div class="flex items-center justify-between gap-3 mb-4 px-1 -mt-4">
+          <div class="flex items-center gap-3 overflow-hidden">
+             {% if guild_icon_url %}
+             <img
+                src="{{ guild_icon_url }}"
+                alt="{{ guild.name }}"
+                class="w-10 h-10 sm:w-11 sm:h-11 lg:w-12 lg:h-12 rounded-xl border-2 border-slate-900 object-cover bg-slate-900"
+             />
+             {% else %}
+             <div
+                class="w-10 h-10 sm:w-11 sm:h-11 lg:w-12 lg:h-12 rounded-xl bg-slate-800 flex items-center justify-center text-slate-400 font-bold border-2 border-slate-900"
+             >
+                {{ guild.name[:2] }}
+             </div>
+             {% endif %}
+             <div class="overflow-hidden">
+                <h1 class="font-bold text-white truncate" title="{{ guild.name }}">
+                   {{ guild.name }}
+                </h1>
+                <p class="text-xs text-muted-foreground truncate">
+                   ID: {{ guild.id }}
+                </p>
+             </div>
           </div>
-          {% endif %}
-          <div class="overflow-hidden">
-            <h1 class="font-bold text-white truncate" title="{{ guild.name }}">
-              {{ guild.name }}
-            </h1>
-            <p class="text-xs text-muted-foreground truncate">
-              ID: {{ guild.id }}
-            </p>
-          </div>
+          <!-- Mobile Menu Toggle -->
+          <button type="button" id="guild-menu-toggle" class="lg:hidden p-2 text-slate-400 hover:text-white bg-slate-800/50 rounded-lg">
+             <i data-lucide="chevron-down" id="guild-menu-icon" class="transition-transform duration-300"></i>
+          </button>
         </div>
 
-        <nav
-          class="space-y-1 custom-scrollbar overflow-y-auto max-h-[60vh] lg:max-h-none lg:flex-1 lg:min-h-0 pr-2"
-        >
-          {% set nav_items = [ ('sec-overview', 'bar-chart-3', 'Visão Geral'), ('sec-basico', 'settings-2', 'Básico'),
-          ('sec-canais', 'hash', 'Canais'), ('sec-boas', 'party-popper',
-          'Boas-vindas'), ('sec-tempos', 'timer', 'Tempos'), ('sec-admins',
-          'shield', 'Admins'), ('sec-suporte', 'life-buoy', 'Suporte'),
-          ('sec-modulos', 'blocks', 'Módulos'), ('sec-slash', 'terminal-square',
-          'Slash Cmds'), ('sec-perms', 'lock', 'Permissões'), ('sec-vip',
-          'crown', 'VIP'), ('sec-seguranca', 'shield-alert', 'Segurança'),
-          ('sec-embeds', 'palette', 'Embeds'), ('sec-avancado', 'cpu',
-          'Avançado') ] %} {% for id, icon, label in nav_items %}
-          <a
-            href="#{{ id }}"
-            class="panel-link flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-white hover:bg-slate-800/50 transition-all group"
-            data-target="{{ id }}"
-          >
-            <i
-              data-lucide="{{ icon }}"
-              class="w-4 h-4 group-hover:text-primary transition-colors"
-            ></i>
-            {{ label }}
-          </a>
-          {% endfor %}
-        </nav>
-
-        <div class="mt-6 pt-4 border-t border-slate-800">
-          <a
-            href="/dashboard"
-            class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-red-400 hover:bg-red-500/10 transition-colors"
-          >
-            <i data-lucide="arrow-left" class="w-4 h-4"></i>
-            Voltar ao Dashboard
-          </a>
+        <div id="guild-nav-content" class="hidden lg:block lg:flex-1 lg:flex lg:flex-col lg:min-h-0 transition-all duration-300">
+            <nav
+              class="space-y-1 custom-scrollbar overflow-y-auto max-h-[60vh] lg:max-h-none lg:flex-1 lg:min-h-0 pr-2"
+            >
+              {% set nav_items = [ ('sec-overview', 'bar-chart-3', 'Visão Geral'), ('sec-basico', 'settings-2', 'Básico'),
+              ('sec-canais', 'hash', 'Canais'), ('sec-boas', 'party-popper',
+              'Boas-vindas'), ('sec-tempos', 'timer', 'Tempos'), ('sec-admins',
+              'shield', 'Admins'), ('sec-suporte', 'life-buoy', 'Suporte'),
+              ('sec-modulos', 'blocks', 'Módulos'), ('sec-slash', 'terminal-square',
+              'Slash Cmds'), ('sec-perms', 'lock', 'Permissões'), ('sec-vip',
+              'crown', 'VIP'), ('sec-seguranca', 'shield-alert', 'Segurança'),
+              ('sec-embeds', 'palette', 'Embeds'), ('sec-avancado', 'cpu',
+              'Avançado') ] %} {% for id, icon, label in nav_items %}
+              <a
+                href="#{{ id }}"
+                class="panel-link flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-white hover:bg-slate-800/50 transition-all group"
+                data-target="{{ id }}"
+                onclick="closeGuildMobileMenu()"
+              >
+                <i
+                  data-lucide="{{ icon }}"
+                  class="w-4 h-4 group-hover:text-primary transition-colors"
+                ></i>
+                {{ label }}
+              </a>
+              {% endfor %}
+            </nav>
+    
+            <div class="mt-6 pt-4 border-t border-slate-800 pb-4 lg:pb-0">
+              <a
+                href="/dashboard"
+                class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-red-400 hover:bg-red-500/10 transition-colors"
+              >
+                <i data-lucide="arrow-left" class="w-4 h-4"></i>
+                Voltar ao Dashboard
+              </a>
+            </div>
         </div>
       </div>
     </div>
   </aside>
 
   <!-- Main Content -->
-  <main class="flex-1 min-w-0 pb-20 pr-2">
+  <main class="flex-1 min-w-0 pb-24 lg:pb-20 pr-0 lg:pr-2">
     <form
       method="post"
       action="/guild/{{ guild.id }}"
@@ -228,11 +237,11 @@ NÉCTAR{% endblock %} {% block content %}
 
       <!-- Floating Save Bar -->
       <div
-        class="fixed bottom-6 right-6 z-40 animate-in slide-in-from-bottom-4 duration-500"
+        class="fixed bottom-0 left-0 right-0 p-4 md:bottom-6 md:right-6 md:left-auto md:p-0 z-40 animate-in slide-in-from-bottom-4 duration-500 bg-gradient-to-t from-slate-950/90 to-transparent md:bg-none"
       >
         <button
           type="submit"
-          class="flex items-center gap-2 px-6 py-3 bg-primary hover:bg-primary/90 text-white font-bold rounded-full shadow-lg shadow-primary/25 transition-all hover:scale-105 active:scale-95"
+          class="w-full md:w-auto flex items-center justify-center gap-2 px-6 py-3 bg-primary hover:bg-primary/90 text-white font-bold rounded-xl md:rounded-full shadow-lg shadow-primary/25 transition-all hover:scale-105 active:scale-95"
         >
           <i data-lucide="save" class="w-5 h-5"></i>
           Salvar Alterações
@@ -251,4 +260,26 @@ NÉCTAR{% endblock %} {% block content %}
   {% endfor %}
   ]
 </script>
-{% endif %} {% include 'guild_parts/scripts.html' %} {% endblock %}
+{% endif %} 
+<script>
+    const guildMenuToggle = document.getElementById('guild-menu-toggle');
+    const guildNavContent = document.getElementById('guild-nav-content');
+    const guildMenuIcon = document.getElementById('guild-menu-icon');
+
+    if (guildMenuToggle && guildNavContent) {
+        guildMenuToggle.addEventListener('click', () => {
+            guildNavContent.classList.toggle('hidden');
+            if (guildMenuIcon) {
+                guildMenuIcon.classList.toggle('rotate-180');
+            }
+        });
+    }
+
+    function closeGuildMobileMenu() {
+        if (window.innerWidth < 1024 && guildNavContent) { // lg breakpoint
+             guildNavContent.classList.add('hidden');
+             if (guildMenuIcon) guildMenuIcon.classList.remove('rotate-180');
+        }
+    }
+</script>
+{% include 'guild_parts/scripts.html' %} {% endblock %}
