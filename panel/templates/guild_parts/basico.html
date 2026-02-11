@@ -58,5 +58,46 @@
         </div>
       </div>
     </div>
+
+    <div class="space-y-2">
+      <label class="text-sm font-medium text-slate-300 flex items-center gap-2">
+        Cor padrão dos embeds
+        <span
+          class="text-muted-foreground cursor-help"
+          title="Cor usada nos embeds do bot (formato hex, ex: #5865f2)."
+          ><i data-lucide="help-circle" class="w-3 h-3"></i
+        ></span>
+      </label>
+      <div class="flex items-center gap-3">
+        <input
+          type="color"
+          id="default_embed_color_picker"
+          value="{{ current.default_embed_color or '#5865f2' }}"
+          class="w-10 h-10 rounded-lg border border-slate-800 bg-slate-950 cursor-pointer"
+          oninput="
+            document.getElementById('default_embed_color_text').value =
+              this.value;
+            document.querySelector('input[name=default_embed_color]').value =
+              this.value;
+          "
+        />
+        <input
+          type="text"
+          id="default_embed_color_text"
+          value="{{ current.default_embed_color or '#5865f2' }}"
+          maxlength="7"
+          placeholder="#5865f2"
+          class="w-28 bg-slate-950 border border-slate-800 rounded-lg py-2 px-3 text-white font-mono text-sm focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all placeholder:text-slate-700"
+          oninput="
+            if (/^#[0-9a-fA-F]{6}$/.test(this.value)) {
+              document.getElementById('default_embed_color_picker').value =
+                this.value;
+              document.querySelector('input[name=default_embed_color]').value =
+                this.value;
+            }
+          "
+        />
+      </div>
+    </div>
   </div>
 </div>

@@ -73,6 +73,24 @@ def build_embed(title: str, color: discord.Color, fields: list[tuple[str, str]])
     return embed
 
 
+def get_embed_color(guild_config: Optional[GuildConfig] = None) -> discord.Color:
+    """Retorna a cor padrão de embed configurada para a guild.
+
+    Args:
+        guild_config: Configuração da guild. Se None, usa o fallback do config.
+
+    Returns:
+        discord.Color com a cor configurada.
+    """
+    hex_color = "#5865f2"
+    if guild_config is not None:
+        hex_color = getattr(guild_config, "default_embed_color", hex_color) or hex_color
+    try:
+        return discord.Color(int(hex_color.lstrip("#"), 16))
+    except (ValueError, AttributeError):
+        return discord.Color(0x5865F2)
+
+
 def get_muted_role_id(guild_config) -> int:
     if guild_config is not None:
         role_id = int(getattr(guild_config, "muted_role_id", 0) or 0)

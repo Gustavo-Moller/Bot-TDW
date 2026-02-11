@@ -9,7 +9,11 @@ NÉCTAR{% endblock %} {% block content %}
     margin-top: 0;
   }
   .vip-mini-card {
-    background: linear-gradient(180deg, rgba(15, 23, 42, 0.55), rgba(15, 23, 42, 0.2));
+    background: linear-gradient(
+      180deg,
+      rgba(15, 23, 42, 0.55),
+      rgba(15, 23, 42, 0.2)
+    );
     border: 1px solid rgba(51, 65, 85, 0.6);
   }
   .vip-table-row:nth-child(even) {
@@ -26,14 +30,22 @@ NÉCTAR{% endblock %} {% block content %}
 </style>
 <div class="flex flex-col lg:flex-row gap-4 items-start">
   <!-- Sidebar Navigation -->
-  <aside class="w-full lg:w-72 shrink-0 lg:sticky lg:top-0 lg:self-start lg:max-h-[calc(100vh-2rem)]">
+  <aside
+    class="w-full lg:w-72 shrink-0 lg:sticky lg:top-0 lg:self-start lg:max-h-[calc(100vh-2rem)]"
+  >
     <div class="glass rounded-xl overflow-hidden lg:h-full lg:flex lg:flex-col">
-      {% set guild_banner = guild_banner_url or guild_splash_url or guild_discovery_splash_url %}
+      {% set guild_banner = guild_banner_url or guild_splash_url or
+      guild_discovery_splash_url %}
       <div
         class="h-14 sm:h-16 lg:h-20 bg-gradient-to-r from-slate-800 to-slate-900 bg-cover bg-center"
-        {% if guild_banner %}
+        {%
+        if
+        guild_banner
+        %}
         style="background-image: linear-gradient(to right, rgba(15,23,42,0.60), rgba(15,23,42,0.80)), url('{{ guild_banner }}');"
-        {% endif %}
+        {%
+        endif
+        %}
       ></div>
 
       <div class="p-4 pt-0 lg:flex-1 lg:flex lg:flex-col lg:min-h-0">
@@ -64,27 +76,27 @@ NÉCTAR{% endblock %} {% block content %}
         <nav
           class="space-y-1 custom-scrollbar overflow-y-auto max-h-[60vh] lg:max-h-none lg:flex-1 lg:min-h-0 pr-2"
         >
-        {% set nav_items = [ ('sec-basico', 'settings-2', 'Básico'),
-        ('sec-canais', 'hash', 'Canais'), ('sec-boas', 'party-popper',
-        'Boas-vindas'), ('sec-tempos', 'timer', 'Tempos'), ('sec-admins',
-        'shield', 'Admins'), ('sec-suporte', 'life-buoy', 'Suporte'),
-        ('sec-modulos', 'blocks', 'Módulos'), ('sec-slash', 'terminal-square',
-        'Slash Cmds'), ('sec-perms', 'lock', 'Permissões'), ('sec-vip', 'crown',
-        'VIP'), ('sec-seguranca', 'shield-alert', 'Segurança'), ('sec-embeds',
-        'palette', 'Embeds'), ('sec-avancado', 'cpu', 'Avançado') ] %} {% for
-        id, icon, label in nav_items %}
-        <a
-          href="#{{ id }}"
-          class="panel-link flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-white hover:bg-slate-800/50 transition-all group"
-          data-target="{{ id }}"
-        >
-          <i
-            data-lucide="{{ icon }}"
-            class="w-4 h-4 group-hover:text-primary transition-colors"
-          ></i>
-          {{ label }}
-        </a>
-        {% endfor %}
+          {% set nav_items = [ ('sec-basico', 'settings-2', 'Básico'),
+          ('sec-canais', 'hash', 'Canais'), ('sec-boas', 'party-popper',
+          'Boas-vindas'), ('sec-tempos', 'timer', 'Tempos'), ('sec-admins',
+          'shield', 'Admins'), ('sec-suporte', 'life-buoy', 'Suporte'),
+          ('sec-modulos', 'blocks', 'Módulos'), ('sec-slash', 'terminal-square',
+          'Slash Cmds'), ('sec-perms', 'lock', 'Permissões'), ('sec-vip',
+          'crown', 'VIP'), ('sec-seguranca', 'shield-alert', 'Segurança'),
+          ('sec-embeds', 'palette', 'Embeds'), ('sec-avancado', 'cpu',
+          'Avançado') ] %} {% for id, icon, label in nav_items %}
+          <a
+            href="#{{ id }}"
+            class="panel-link flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-white hover:bg-slate-800/50 transition-all group"
+            data-target="{{ id }}"
+          >
+            <i
+              data-lucide="{{ icon }}"
+              class="w-4 h-4 group-hover:text-primary transition-colors"
+            ></i>
+            {{ label }}
+          </a>
+          {% endfor %}
         </nav>
 
         <div class="mt-6 pt-4 border-t border-slate-800">
@@ -193,6 +205,12 @@ NÉCTAR{% endblock %} {% block content %}
           type="hidden"
           name="insta_verification_embed_color"
           value="{{ embed_values.insta_verification_color or '#5865f2' }}"
+        />
+        <!-- Default Embed Color -->
+        <input
+          type="hidden"
+          name="default_embed_color"
+          value="{{ current.default_embed_color or '#5865f2' }}"
         />
       </div>
 

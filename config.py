@@ -741,6 +741,10 @@ DEFAULT_INSTA_VERIFICATION_EMBED_COLOR: str = _env_str(
 )
 DEFAULT_SUPPORT_TYPES: list[str] = _env_csv_strings("DEFAULT_SUPPORT_TYPES", SUPPORT_TYPES)
 
+# Cor global de embed
+DEFAULT_EMBED_COLOR: str = _env_str("DEFAULT_EMBED_COLOR", "#5865f2")
+"""Cor hexadecimal padrão para embeds do bot."""
+
 # VIP defaults
 DEFAULT_VIP_ROLE_IDS: list[int] = _env_csv_ints("DEFAULT_VIP_ROLE_IDS")
 DEFAULT_SHAWTY_ROLE_ID: int = _env_int("DEFAULT_SHAWTY_ROLE_ID", SHAWTY_ROLE_ID)

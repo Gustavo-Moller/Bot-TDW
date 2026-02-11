@@ -445,6 +445,7 @@ def _parse_embed_form_fields(form) -> dict[str, str]:
         "insta_verification_embed_text": _safe_text(form.get("insta_verification_embed_text"), 4000, ""),
         "insta_verification_embed_image_url": _safe_text(form.get("insta_verification_embed_image_url"), 500, ""),
         "insta_verification_embed_color": _normalize_embed_color(form.get("insta_verification_embed_color")) or "#5865f2",
+        "default_embed_color": _normalize_embed_color(form.get("default_embed_color")) or "#5865f2",
     }
 
 

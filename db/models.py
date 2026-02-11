@@ -37,6 +37,9 @@ class GuildConfig:
     language: str = "pt-BR"
     """Idioma da guild."""
 
+    default_embed_color: str = "#5865f2"
+    """Cor hexadecimal padrão para embeds do bot."""
+
     # ========================================================================
     # Canais Principais
     # ========================================================================

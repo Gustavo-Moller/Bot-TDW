@@ -236,3 +236,72 @@ def test_guild_post_preserves_member_topic_fields_when_missing_from_form(monkeyp
     assert saved.member_topic_template == "MEMBROS : {count}"
     assert saved.member_topic_use_emoji is True
     assert saved.member_topic_digit_emoji_ids == {"1": "1461018856536408075"}
+
+
+def test_default_embed_color_persists(monkeypatch):
+    migrations.init_db()
+    guild_id = 999000999
+    fake_guild = _FakeGuild(id=guild_id)
+
+    monkeypatch.setattr(guild_route, "require_login", lambda request: None)
+    monkeypatch.setattr(
+        guild_route, "_get_guild_or_error", lambda request, _gid: (fake_guild, None)
+    )
+    # Mocking parsers to avoid complex setup
+    monkeypatch.setattr(guild_route, "_parse_channel_fields", lambda g, f, n, e: {name: 0 for name in n})
+    monkeypatch.setattr(guild_route, "_parse_category_fields", lambda g, f, n, e: {name: 0 for name in n})
+    monkeypatch.setattr(guild_route, "_parse_role_fields", lambda g, f, n, e: {name: 0 for name in n})
+    monkeypatch.setattr(guild_route, "_parse_int_fields", lambda f, fields, e: {name: m for name, m, _ in fields})
+    monkeypatch.setattr(guild_route, "_parse_float_fields", lambda f, fields, e: {name: m for name, m, _ in fields})
+    monkeypatch.setattr(guild_route, "_parse_channel_field", lambda g, f, n, e: 0)
+
+    app = FastAPI()
+    app.add_middleware(SessionMiddleware, secret_key="test-secret")
+    app.include_router(guild_route.router)
+
+    @app.get("/seed")
+    async def seed(request: Request):
+        request.session["auth"] = True
+        request.session["csrf_token"] = "csrf-test"
+        return JSONResponse({"ok": True})
+
+    client = TestClient(app)
+    client.get("/seed")  # Auth setup
+
+    # Test saving a custom color
+    custom_color = "#ff0099"
+    response = client.post(
+        f"/guild/{guild_id}",
+        data={
+            "csrf_token": "csrf-test",
+            "active_section": "sec-basico",
+            "default_embed_color": custom_color,
+            "prefix": "!", # Required field
+            "language": "pt-BR", # Required field
+        },
+        headers={"x-requested-with": "fetch", "accept": "application/json"},
+    )
+    assert response.status_code == 200
+    assert response.json()["ok"] is True
+
+    # Verify persistence
+    saved = asyncio.run(get_guild_config(guild_id))
+    assert saved.default_embed_color == custom_color
+
+    # Test updating to another color
+    new_color = "#123456"
+    response = client.post(
+        f"/guild/{guild_id}",
+        data={
+            "csrf_token": "csrf-test",
+            "active_section": "sec-basico",
+            "default_embed_color": new_color,
+            "prefix": "!",
+            "language": "pt-BR",
+        },
+        headers={"x-requested-with": "fetch", "accept": "application/json"},
+    )
+    assert response.status_code == 200
+
+    saved = asyncio.run(get_guild_config(guild_id))
+    assert saved.default_embed_color == new_color
