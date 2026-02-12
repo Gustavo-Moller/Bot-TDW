@@ -21,9 +21,9 @@ install_http_layer(app)
 
 _session_secret = str(config.PANEL_SECRET or "").strip() or secrets.token_urlsafe(32)
 if not str(config.PANEL_SECRET or "").strip():
-    logging.getLogger("panel.app").warning(
-        "PANEL_SECRET nao definido; usando chave efemera para sessao."
-    )
+    if bool(getattr(config, "PANEL_REQUIRE_SECRET", True)):
+        raise RuntimeError("PANEL_SECRET nao definido. Defina no ambiente para iniciar o painel.")
+    logging.getLogger("panel.app").warning("PANEL_SECRET nao definido; usando chave efemera para sessao.")
 
 _cookie_samesite = str(getattr(config, "PANEL_COOKIE_SAMESITE", "lax") or "lax").lower()
 if _cookie_samesite not in {"lax", "strict", "none"}:
@@ -37,6 +37,13 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+if str(getattr(config, "PANEL_PUBLIC_URL", "") or "").startswith("https://") and not bool(
+    getattr(config, "PANEL_COOKIE_SECURE", True)
+):
+    logging.getLogger("panel.app").warning(
+        "PANEL_PUBLIC_URL usa HTTPS, mas PANEL_COOKIE_SECURE=false. Isso reduz seguranca da sessao."
+    )
 
 app.add_middleware(
     SessionMiddleware,

@@ -2,6 +2,7 @@ import asyncio
 import json
 import time
 import uuid
+import threading
 from decimal import Decimal, InvalidOperation
 
 from db import database
@@ -23,6 +24,9 @@ PAYMENT_SELECT_COLUMNS = (
     "source_message_id, source_channel_id, source_thread_id, "
     "created_at, updated_at, expires_at, tenant_owner_id"
 )
+
+_vip_payment_tables_ready = False
+_vip_payment_tables_lock = threading.Lock()
 
 
 def _to_bool(value) -> bool:
@@ -124,6 +128,44 @@ def init_vip_payment_tables() -> None:
         "vip_payments",
         "tenant_owner_id, guild_id, status",
     )
+    database.execute(
+        """
+        CREATE TABLE IF NOT EXISTS vip_webhook_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            payment_id TEXT NOT NULL,
+            external_reference TEXT NOT NULL DEFAULT '',
+            event_type TEXT NOT NULL DEFAULT '',
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            status TEXT NOT NULL DEFAULT 'pending',
+            attempts INTEGER NOT NULL DEFAULT 0,
+            last_error TEXT NOT NULL DEFAULT '',
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL,
+            next_retry_at REAL NOT NULL
+        )
+        """
+    )
+    ensure_index(
+        "idx_vip_webhook_events_status_retry",
+        "vip_webhook_events",
+        "status, next_retry_at",
+    )
+    ensure_index(
+        "idx_vip_webhook_events_payment",
+        "vip_webhook_events",
+        "payment_id",
+    )
+
+
+def _ensure_vip_payment_tables() -> None:
+    global _vip_payment_tables_ready
+    if _vip_payment_tables_ready:
+        return
+    with _vip_payment_tables_lock:
+        if _vip_payment_tables_ready:
+            return
+        init_vip_payment_tables()
+        _vip_payment_tables_ready = True
 
 
 def _serialize_payment_row(row):
@@ -386,3 +428,120 @@ def _list_expired_pending_vip_payments(now_ts: float):
 
 async def list_expired_pending_vip_payments(now_ts: float):
     return await asyncio.to_thread(_list_expired_pending_vip_payments, now_ts)
+
+
+def _create_vip_webhook_event(
+    *,
+    payment_id: str,
+    external_reference: str = "",
+    event_type: str = "",
+    payload: dict | None = None,
+    next_retry_at: float | None = None,
+) -> int:
+    _ensure_vip_payment_tables()
+    now = float(time.time())
+    retry_at = float(next_retry_at if next_retry_at is not None else now)
+    database.execute(
+        """
+        INSERT INTO vip_webhook_events (
+            payment_id, external_reference, event_type, payload_json, status,
+            attempts, last_error, created_at, updated_at, next_retry_at
+        )
+        VALUES (?, ?, ?, ?, 'pending', 0, '', ?, ?, ?)
+        """,
+        (
+            str(payment_id or "").strip(),
+            str(external_reference or "").strip(),
+            str(event_type or "").strip().lower(),
+            json.dumps(payload or {}, ensure_ascii=True),
+            now,
+            now,
+            retry_at,
+        ),
+    )
+    row = database.fetchone("SELECT last_insert_rowid()")
+    return int((row or [0])[0] or 0)
+
+
+async def create_vip_webhook_event(**kwargs) -> int:
+    return await asyncio.to_thread(_create_vip_webhook_event, **kwargs)
+
+
+def _list_pending_vip_webhook_events(now_ts: float, limit: int = 50) -> list[dict]:
+    _ensure_vip_payment_tables()
+    rows = database.fetchall(
+        """
+        SELECT id, payment_id, external_reference, event_type, payload_json, status, attempts, last_error, created_at, updated_at, next_retry_at
+        FROM vip_webhook_events
+        WHERE status IN ('pending', 'retry')
+          AND next_retry_at <= ?
+        ORDER BY next_retry_at ASC, id ASC
+        LIMIT ?
+        """,
+        (float(now_ts), max(1, int(limit or 50))),
+    )
+    items: list[dict] = []
+    for row in rows:
+        raw_payload = str(row[4] or "{}")
+        try:
+            payload = json.loads(raw_payload)
+        except json.JSONDecodeError:
+            payload = {}
+        items.append(
+            {
+                "id": int(row[0] or 0),
+                "payment_id": str(row[1] or ""),
+                "external_reference": str(row[2] or ""),
+                "event_type": str(row[3] or ""),
+                "payload": payload,
+                "status": str(row[5] or "pending"),
+                "attempts": int(row[6] or 0),
+                "last_error": str(row[7] or ""),
+                "created_at": float(row[8] or 0.0),
+                "updated_at": float(row[9] or 0.0),
+                "next_retry_at": float(row[10] or 0.0),
+            }
+        )
+    return items
+
+
+async def list_pending_vip_webhook_events(now_ts: float, limit: int = 50) -> list[dict]:
+    return await asyncio.to_thread(_list_pending_vip_webhook_events, now_ts, limit)
+
+
+def _mark_vip_webhook_event_processed(event_id: int) -> None:
+    _ensure_vip_payment_tables()
+    now = float(time.time())
+    database.execute(
+        """
+        UPDATE vip_webhook_events
+        SET status = 'processed', updated_at = ?, next_retry_at = ?
+        WHERE id = ?
+        """,
+        (now, now, int(event_id)),
+    )
+
+
+async def mark_vip_webhook_event_processed(event_id: int) -> None:
+    await asyncio.to_thread(_mark_vip_webhook_event_processed, event_id)
+
+
+def _mark_vip_webhook_event_retry(event_id: int, *, error: str, retry_at: float) -> None:
+    _ensure_vip_payment_tables()
+    now = float(time.time())
+    database.execute(
+        """
+        UPDATE vip_webhook_events
+        SET status = 'retry',
+            attempts = attempts + 1,
+            last_error = ?,
+            updated_at = ?,
+            next_retry_at = ?
+        WHERE id = ?
+        """,
+        (str(error or "")[:500], now, float(retry_at), int(event_id)),
+    )
+
+
+async def mark_vip_webhook_event_retry(event_id: int, *, error: str, retry_at: float) -> None:
+    await asyncio.to_thread(_mark_vip_webhook_event_retry, event_id, error=error, retry_at=retry_at)

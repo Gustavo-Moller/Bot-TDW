@@ -70,13 +70,14 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
 - Variaveis novas:
   - `DATABASE_URL`
   - `DB_ENABLE_POSTGRES_BETA`
+  - `DB_FORCE_SQLITE`
   - `LICENSE_ENFORCE_TENANCY`
   - `DB_POOL_SIZE`
   - `DB_MAX_OVERFLOW`
   - `DB_POOL_TIMEOUT_SECONDS`
   - `DB_POOL_RECYCLE_SECONDS`
-- Por seguranca, o Postgres so ativa quando `DB_ENABLE_POSTGRES_BETA=true`.
-- Com `DB_ENABLE_POSTGRES_BETA=false`, o projeto continua em SQLite (compatibilidade total).
+- Se `DATABASE_URL` apontar para Postgres e `DB_ENABLE_POSTGRES_BETA=true`, o backend usa Postgres.
+- Para forcar SQLite, use `DB_FORCE_SQLITE=true`.
 - Migracoes versionadas (Alembic):
   - `python tools/db_upgrade.py`
   - (requer `DATABASE_URL` apontando para PostgreSQL)

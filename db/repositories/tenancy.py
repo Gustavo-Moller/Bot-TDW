@@ -4,9 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import time
+import threading
 
 from db import database
 from db.schema_helpers import ensure_index
+
+
+_tenancy_ready = False
+_tenancy_lock = threading.Lock()
 
 
 def init_tenancy_tables() -> None:
@@ -41,7 +46,19 @@ def init_tenancy_tables() -> None:
     )
 
 
+def _ensure_tenancy_tables() -> None:
+    global _tenancy_ready
+    if _tenancy_ready:
+        return
+    with _tenancy_lock:
+        if _tenancy_ready:
+            return
+        init_tenancy_tables()
+        _tenancy_ready = True
+
+
 def _set_tenant_owner(guild_id: int, tenant_owner_id: int) -> None:
+    _ensure_tenancy_tables()
     database.execute(
         """
         INSERT INTO tenant_guild_owners (guild_id, tenant_owner_id, updated_at)
@@ -63,6 +80,7 @@ def set_tenant_owner_sync(guild_id: int, tenant_owner_id: int) -> None:
 
 
 def _get_tenant_owner(guild_id: int) -> int:
+    _ensure_tenancy_tables()
     row = database.fetchone(
         "SELECT tenant_owner_id FROM tenant_guild_owners WHERE guild_id = ?",
         (int(guild_id),),
@@ -81,6 +99,7 @@ def get_tenant_owner_sync(guild_id: int) -> int:
 
 
 def _list_tenant_guild_ids(tenant_owner_id: int) -> list[int]:
+    _ensure_tenancy_tables()
     rows = database.fetchall(
         "SELECT guild_id FROM tenant_guild_owners WHERE tenant_owner_id = ? ORDER BY guild_id ASC",
         (int(tenant_owner_id or 0),),
@@ -97,6 +116,7 @@ def list_tenant_guild_ids_sync(tenant_owner_id: int) -> list[int]:
 
 
 def _list_tenant_staff_ids(guild_id: int) -> list[int]:
+    _ensure_tenancy_tables()
     rows = database.fetchall(
         "SELECT discord_user_id FROM tenant_staff_access WHERE guild_id = ? ORDER BY discord_user_id ASC",
         (int(guild_id),),
@@ -113,6 +133,7 @@ async def list_tenant_staff_ids(guild_id: int) -> list[int]:
 
 
 def _is_tenant_staff(guild_id: int, discord_user_id: int) -> bool:
+    _ensure_tenancy_tables()
     row = database.fetchone(
         """
         SELECT 1
@@ -134,6 +155,7 @@ async def is_tenant_staff(guild_id: int, discord_user_id: int) -> bool:
 
 
 def _grant_tenant_staff(guild_id: int, discord_user_id: int) -> None:
+    _ensure_tenancy_tables()
     database.execute(
         """
         INSERT INTO tenant_staff_access (guild_id, discord_user_id, updated_at)
@@ -154,6 +176,7 @@ async def grant_tenant_staff(guild_id: int, discord_user_id: int) -> None:
 
 
 def _revoke_tenant_staff(guild_id: int, discord_user_id: int) -> None:
+    _ensure_tenancy_tables()
     database.execute(
         "DELETE FROM tenant_staff_access WHERE guild_id = ? AND discord_user_id = ?",
         (int(guild_id), int(discord_user_id)),

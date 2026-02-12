@@ -26,6 +26,7 @@ _cleanup_task_started = False
 _vip_expiry_task_started = False
 _vip_payment_expiry_task_started = False
 _vip_purchase_panel_task_started = False
+_vip_webhook_retry_task_started = False
 _CASTIGO_ROLE_FALLBACK = "Castigo"
 _MUTED_ROLE_FALLBACK = "mutadokkkj"
 _voice_chat_last_run: dict[int, str] = {}
@@ -102,6 +103,11 @@ def _install_loop_exception_handler() -> None:
 
     loop.set_exception_handler(_handler)
     _loop_handler_installed = True
+
+
+def _webhook_retry_backoff_seconds(attempts: int) -> int:
+    base = 5 * (2 ** max(0, min(int(attempts), 6)))
+    return max(5, min(base, 600))
 
 
 async def _mute_watcher():
@@ -194,6 +200,87 @@ async def _vip_purchase_panel_watcher():
         await asyncio.sleep(300)
 
 
+async def _vip_webhook_retry_watcher():
+    await bot.wait_until_ready()
+    while not bot.is_closed():
+        now_ts = time.time()
+        events = await repositories.list_pending_vip_webhook_events(now_ts, limit=40)
+        for event in events:
+            event_id = int(event.get("id") or 0)
+            payment_id = str(event.get("payment_id") or "").strip()
+            external_reference = str(event.get("external_reference") or "").strip()
+            attempts = int(event.get("attempts") or 0)
+            if event_id <= 0:
+                continue
+            if not payment_id:
+                await repositories.mark_vip_webhook_event_processed(event_id)
+                continue
+            try:
+                payment_data = await asyncio.to_thread(
+                    vip_checkout.mercadopago.get_payment,
+                    payment_id,
+                    access_token=str(getattr(config, "MP_ACCESS_TOKEN", "") or "").strip(),
+                )
+            except Exception as exc:
+                retry_at = time.time() + _webhook_retry_backoff_seconds(attempts + 1)
+                await repositories.mark_vip_webhook_event_retry(
+                    event_id,
+                    error=str(exc),
+                    retry_at=retry_at,
+                )
+                continue
+
+            mp_external_reference = str(payment_data.get("external_reference") or external_reference).strip()
+            row = await repositories.get_vip_payment_by_mp_payment_id(payment_id)
+            if row is None and mp_external_reference:
+                row = await repositories.get_vip_payment_by_external_reference(mp_external_reference)
+            if row is None:
+                await repositories.mark_vip_webhook_event_processed(event_id)
+                continue
+
+            updates = {"mp_payment_id": str(payment_data.get("id") or payment_id)}
+            if mp_external_reference and not str(row.get("mp_external_reference") or "").strip():
+                updates["mp_external_reference"] = mp_external_reference
+            row = await repositories.update_vip_payment(int(row["id"]), updates)
+            status = vip_checkout.mercadopago.map_mp_status(
+                payment_data.get("status"),
+                payment_data.get("status_detail"),
+            )
+
+            guild = bot.get_guild(int(row.get("guild_id") or 0))
+            if guild is None:
+                await repositories.update_vip_payment(int(row["id"]), {"status": status})
+                await repositories.mark_vip_webhook_event_processed(event_id)
+                continue
+
+            try:
+                result = await vip_checkout.apply_status_effects(
+                    guild,
+                    row,
+                    new_status=status,
+                    source="webhook_retry",
+                )
+            except Exception as exc:
+                retry_at = time.time() + _webhook_retry_backoff_seconds(attempts + 1)
+                await repositories.mark_vip_webhook_event_retry(
+                    event_id,
+                    error=str(exc),
+                    retry_at=retry_at,
+                )
+                continue
+
+            if not bool((result or {}).get("ok", True)):
+                retry_at = time.time() + _webhook_retry_backoff_seconds(attempts + 1)
+                await repositories.mark_vip_webhook_event_retry(
+                    event_id,
+                    error=str((result or {}).get("error") or "apply_status_effects_failed"),
+                    retry_at=retry_at,
+                )
+                continue
+            await repositories.mark_vip_webhook_event_processed(event_id)
+        await asyncio.sleep(15)
+
+
 async def _process_expired_vips_once(now_ts: float | None = None):
     target_now = float(now_ts if now_ts is not None else time.time())
     expired_rows = await repositories.list_expired_active_vip_members(target_now)
@@ -253,7 +340,7 @@ async def _resolve_enabled_slash_commands() -> set[str]:
 
 @bot.event
 async def on_ready():
-    global _synced, _mute_task_started, _cleanup_task_started, _vip_expiry_task_started, _vip_payment_expiry_task_started, _vip_purchase_panel_task_started
+    global _synced, _mute_task_started, _cleanup_task_started, _vip_expiry_task_started, _vip_payment_expiry_task_started, _vip_purchase_panel_task_started, _vip_webhook_retry_task_started
     _install_loop_exception_handler()
     from app.events.messages import register_insta_view, register_notifications_view
 
@@ -323,5 +410,8 @@ async def on_ready():
     if not _vip_purchase_panel_task_started:
         bot.loop.create_task(_vip_purchase_panel_watcher())
         _vip_purchase_panel_task_started = True
+    if not _vip_webhook_retry_task_started:
+        bot.loop.create_task(_vip_webhook_retry_watcher())
+        _vip_webhook_retry_task_started = True
     start_giveaway_watcher()
     print(f"Logado como {bot.user}")

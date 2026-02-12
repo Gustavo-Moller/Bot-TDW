@@ -74,16 +74,17 @@ def _get_db() -> tuple[str, Any]:
         return _db_backend, _db_conn
 
     database_url = str(getattr(config, "DATABASE_URL", "") or "").strip()
-    postgres_beta_enabled = bool(getattr(config, "DB_ENABLE_POSTGRES_BETA", False))
-    if _is_postgres_url(database_url) and postgres_beta_enabled:
+    postgres_beta_enabled = bool(getattr(config, "DB_ENABLE_POSTGRES_BETA", True))
+    force_sqlite = bool(getattr(config, "DB_FORCE_SQLITE", False))
+    if _is_postgres_url(database_url) and not force_sqlite and postgres_beta_enabled:
         _db_engine = _init_postgres_engine(database_url)
         _db_backend = "postgres"
         logger.info("Database backend ativo: postgres")
         return _db_backend, _db_engine
-    if _is_postgres_url(database_url) and not postgres_beta_enabled:
+    if _is_postgres_url(database_url) and (force_sqlite or not postgres_beta_enabled):
         logger.warning(
-            "DATABASE_URL de Postgres detectada, mas DB_ENABLE_POSTGRES_BETA=false. "
-            "Mantendo backend sqlite para compatibilidade."
+            "DATABASE_URL de Postgres detectada, mas backend SQLite foi mantido "
+            "(DB_FORCE_SQLITE=true ou DB_ENABLE_POSTGRES_BETA=false)."
         )
 
     sqlite_path = _sqlite_path_from_url(database_url)

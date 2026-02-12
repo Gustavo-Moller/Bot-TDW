@@ -156,6 +156,9 @@ DATABASE_URL: str = _env_str("DATABASE_URL", "")
 DB_ENABLE_POSTGRES_BETA: bool = _env_bool("DB_ENABLE_POSTGRES_BETA", False)
 """Flag de migracao gradual. So habilita Postgres quando explicitamente ativada."""
 
+DB_FORCE_SQLITE: bool = _env_bool("DB_FORCE_SQLITE", False)
+"""Se True, força backend SQLite mesmo com DATABASE_URL postgres."""
+
 DB_POOL_SIZE: int = _env_int("DB_POOL_SIZE", 10)
 """Tamanho base do pool de conexoes para PostgreSQL."""
 
@@ -188,10 +191,13 @@ PANEL_HOST: str = os.getenv("PANEL_HOST") or os.getenv("HOST", "127.0.0.1")
 PANEL_PORT: int = _env_int("PANEL_PORT", _env_int("PORT", 8000))
 """Porta do painel web."""
 
-PANEL_COOKIE_SECURE: bool = _env_bool("PANEL_COOKIE_SECURE", False)
+PANEL_COOKIE_SECURE: bool = _env_bool("PANEL_COOKIE_SECURE", True)
 
 PANEL_COOKIE_SAMESITE: str = _env_str("PANEL_COOKIE_SAMESITE", "lax").lower()
 """Se True, cookies sÃ³ sÃ£o enviados via HTTPS."""
+
+PANEL_REQUIRE_SECRET: bool = _env_bool("PANEL_REQUIRE_SECRET", True)
+"""Se True, painel nao inicia sem PANEL_SECRET definido."""
 
 PANEL_TRUST_PROXY_HEADERS: bool = _env_bool("PANEL_TRUST_PROXY_HEADERS", False)
 
@@ -233,7 +239,7 @@ PANEL_ALLOWED_DISCORD_IDS: list[str] = _env_csv_strings("PANEL_ALLOWED_DISCORD_I
 PANEL_ACCESS_CODES: list[str] = _env_csv_strings("PANEL_ACCESS_CODES", [])
 """CÃ³digos de acesso ao painel."""
 
-LICENSE_ENFORCE_TENANCY: bool = _env_bool("LICENSE_ENFORCE_TENANCY", False)
+LICENSE_ENFORCE_TENANCY: bool = _env_bool("LICENSE_ENFORCE_TENANCY", True)
 """Quando True, aplica controle Buyer/Staff/Root por tenant nas rotas de guild."""
 
 
