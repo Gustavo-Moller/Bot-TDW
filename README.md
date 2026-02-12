@@ -31,7 +31,10 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
 1. Instale dependencias: `python -m pip install -r requirements.txt`
 2. Copie `.env.example` para `.env` e preencha `DISCORD_TOKEN` e `PANEL_SECRET`.
 3. (Opcional Mercado Pago) preencha `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `MP_WEBHOOK_URL` e `MP_ENV`.
-4. Rode o bot: `python main.py`
+4. Rode a aplicacao:
+   - `python main.py` (bot + painel)
+   - `python run_bot.py` (somente bot)
+   - `python run_panel.py` (somente painel)
 5. Abra o painel em `http://PANEL_HOST:PANEL_PORT` e configure canais/cargos por guild.
 6. Em producao, mantenha `DEBUG=false` e `PANEL_TRUST_PROXY_HEADERS=false` (ative apenas se proxy confiavel estiver configurado).
 
@@ -68,6 +71,7 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
 ## PostgreSQL (fase SaaS)
 
 - Variaveis novas:
+  - `APP_RUN_MODE` (`all|bot|panel`)
   - `DATABASE_URL`
   - `DB_ENABLE_POSTGRES_BETA`
   - `DB_FORCE_SQLITE`
@@ -91,6 +95,17 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
    - `docker compose logs -f app`
 4. Parar stack:
    - `docker compose down`
+
+### Docker Compose SaaS (bot separado do painel)
+
+1. Ajuste `.env` com segredos.
+2. Suba stack separada:
+   - `docker compose -f docker-compose.saas.yml up --build -d`
+3. Logs:
+   - `docker compose -f docker-compose.saas.yml logs -f bot`
+   - `docker compose -f docker-compose.saas.yml logs -f panel`
+4. Parar:
+   - `docker compose -f docker-compose.saas.yml down`
 
 ## API de Tenancy (staff delegada)
 

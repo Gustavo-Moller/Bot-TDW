@@ -150,6 +150,9 @@ DISABLE_LOCK: bool = _env_bool("DISABLE_LOCK", False)
 DEBUG: bool = _env_bool("DEBUG", False)
 """Modo debug - liga logs e avisos extras."""
 
+APP_RUN_MODE: str = _env_str("APP_RUN_MODE", "all").lower()
+"""Modo de execucao: all|bot|panel (main.py)."""
+
 DATABASE_URL: str = _env_str("DATABASE_URL", "")
 """URL de banco de dados. Ex: postgresql://user:pass@host:5432/dbname."""
 
