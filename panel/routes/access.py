@@ -15,6 +15,15 @@ from panel.dependencies import (
     _get_portal_lists,
     _is_portal_admin,
     _render_login,
+    _get_logged_discord_user_id,
+    _is_root_super_admin,
+    is_guild_visible_for_request,
+)
+from db.repositories.tenancy import (
+    get_tenant_owner_sync,
+    grant_tenant_staff_sync,
+    list_tenant_staff_ids_sync,
+    revoke_tenant_staff_sync,
 )
 
 router = APIRouter()
@@ -54,6 +63,18 @@ def _export_access_logs_csv(logs: list[dict]):
         )
     output.seek(0)
     return output
+
+
+def _can_manage_tenant_staff(request: Request, guild_id: int) -> bool:
+    if _is_portal_admin(request) or _is_root_super_admin(request):
+        return True
+    user_id = _get_logged_discord_user_id(request)
+    if user_id <= 0:
+        return False
+    owner_id = int(get_tenant_owner_sync(guild_id) or 0)
+    if owner_id <= 0:
+        return is_guild_visible_for_request(request, guild_id)
+    return user_id == owner_id
 
 
 @router.get("/access", response_class=HTMLResponse)
@@ -243,4 +264,72 @@ async def access_logs_clear_api(request: Request):
     data = _load_access_store()
     data["logs"] = []
     _save_access_store(data)
+    return JSONResponse({"ok": True})
+
+
+@router.get("/api/tenancy/{guild_id}/staff", response_class=JSONResponse)
+async def list_tenant_staff_api(request: Request, guild_id: int):
+    redirect = require_login(request)
+    if redirect:
+        return JSONResponse({"ok": False, "error": "Nao autorizado."}, status_code=401)
+    if not _can_manage_tenant_staff(request, int(guild_id)):
+        return JSONResponse({"ok": False, "error": "Sem permissao."}, status_code=403)
+    owner_id = int(get_tenant_owner_sync(int(guild_id)) or 0)
+    staff_ids = list_tenant_staff_ids_sync(int(guild_id))
+    return JSONResponse(
+        {
+            "ok": True,
+            "guild_id": int(guild_id),
+            "tenant_owner_id": owner_id,
+            "staff_discord_ids": staff_ids,
+        }
+    )
+
+
+@router.post("/api/tenancy/{guild_id}/staff/grant", response_class=JSONResponse)
+async def grant_tenant_staff_api(request: Request, guild_id: int):
+    redirect = require_login(request)
+    if redirect:
+        return JSONResponse({"ok": False, "error": "Nao autorizado."}, status_code=401)
+    if not _can_manage_tenant_staff(request, int(guild_id)):
+        return JSONResponse({"ok": False, "error": "Sem permissao."}, status_code=403)
+
+    body = await request.json()
+    csrf_token = str(request.session.get("csrf_token") or "")
+    if not csrf_token or not secrets.compare_digest(str(body.get("csrf_token") or ""), csrf_token):
+        return JSONResponse({"ok": False, "error": "Sessao expirada."}, status_code=400)
+
+    raw_user_id = str(body.get("discord_user_id") or "").strip()
+    if not raw_user_id.isdigit():
+        return JSONResponse({"ok": False, "error": "discord_user_id invalido."}, status_code=400)
+    user_id = int(raw_user_id)
+    if user_id <= 0:
+        return JSONResponse({"ok": False, "error": "discord_user_id invalido."}, status_code=400)
+
+    owner_id = int(get_tenant_owner_sync(int(guild_id)) or 0)
+    if owner_id > 0 and user_id == owner_id:
+        return JSONResponse({"ok": False, "error": "Owner nao precisa de delegacao."}, status_code=400)
+
+    grant_tenant_staff_sync(int(guild_id), user_id)
+    return JSONResponse({"ok": True})
+
+
+@router.post("/api/tenancy/{guild_id}/staff/revoke", response_class=JSONResponse)
+async def revoke_tenant_staff_api(request: Request, guild_id: int):
+    redirect = require_login(request)
+    if redirect:
+        return JSONResponse({"ok": False, "error": "Nao autorizado."}, status_code=401)
+    if not _can_manage_tenant_staff(request, int(guild_id)):
+        return JSONResponse({"ok": False, "error": "Sem permissao."}, status_code=403)
+
+    body = await request.json()
+    csrf_token = str(request.session.get("csrf_token") or "")
+    if not csrf_token or not secrets.compare_digest(str(body.get("csrf_token") or ""), csrf_token):
+        return JSONResponse({"ok": False, "error": "Sessao expirada."}, status_code=400)
+
+    raw_user_id = str(body.get("discord_user_id") or "").strip()
+    if not raw_user_id.isdigit():
+        return JSONResponse({"ok": False, "error": "discord_user_id invalido."}, status_code=400)
+    user_id = int(raw_user_id)
+    revoke_tenant_staff_sync(int(guild_id), user_id)
     return JSONResponse({"ok": True})

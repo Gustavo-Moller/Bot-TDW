@@ -1,8 +1,11 @@
+import asyncio
+
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.status import HTTP_303_SEE_OTHER
 
 from app.bot_instance import bot
+from db.repositories import get_guild_config, get_tenant_owner_sync, get_vip_payment_settings
 from panel.auth import require_login
 from panel.dependencies import (
     templates,
@@ -10,7 +13,8 @@ from panel.dependencies import (
     _ensure_csrf_token,
     _is_lifetime_user,
     _is_portal_admin,
-    _parse_discord_admin_guild_ids,
+    is_guild_visible_for_request,
+    run_in_bot_loop_safe,
 )
 
 router = APIRouter()
@@ -27,25 +31,60 @@ def _asset_url(asset) -> str:
 
 def _guild_card(guild) -> dict:
     return {
-        "id": str(int(getattr(guild, "id", 0) or 0)),
+        "id": int(getattr(guild, "id", 0) or 0),
         "name": str(getattr(guild, "name", "") or ""),
         "member_count": int(getattr(guild, "member_count", 0) or 0),
         "icon_url": _asset_url(getattr(guild, "icon", None)),
         "banner_url": _asset_url(getattr(guild, "banner", None)),
         "splash_url": _asset_url(getattr(guild, "splash", None)),
         "discovery_splash_url": _asset_url(getattr(guild, "discovery_splash", None)),
+        "status_setup": "pending",
+        "status_mp": "disabled",
+        "status_license": "unassigned",
     }
 
 
 def _list_visible_guilds(request: Request):
     guilds = sorted(bot.guilds, key=lambda g: g.name.lower())
-    provider = str(request.session.get("oauth_provider") or "")
-    if provider == "discord" and not _is_portal_admin(request):
-        allowed_ids = _parse_discord_admin_guild_ids(request)
-        if not allowed_ids:
-            return []
-        guilds = [g for g in guilds if g.id in allowed_ids]
+    if _is_portal_admin(request):
+        return guilds
+    guilds = [g for g in guilds if is_guild_visible_for_request(request, int(g.id))]
     return guilds
+
+
+def _setup_status(config_obj) -> str:
+    channels_ok = bool(
+        int(getattr(config_obj, "support_form_channel_id", 0) or 0) > 0
+        and int(getattr(config_obj, "support_ticket_channel_id", 0) or 0) > 0
+        and int(getattr(config_obj, "insta_verification_form_channel_id", 0) or 0) > 0
+        and int(getattr(config_obj, "insta_verification_ticket_channel_id", 0) or 0) > 0
+    )
+    staff_ok = bool(
+        list(getattr(config_obj, "support_staff_role_ids", []) or [])
+        and list(getattr(config_obj, "insta_verification_staff_role_ids", []) or [])
+    )
+    if channels_ok and staff_ok:
+        return "ready"
+    if channels_ok or staff_ok:
+        return "partial"
+    return "pending"
+
+
+async def _build_guild_card_with_status(guild) -> dict:
+    card = _guild_card(guild)
+    guild_id = int(card["id"])
+
+    config_obj, mp_settings = await asyncio.gather(
+        get_guild_config(guild_id),
+        get_vip_payment_settings(guild_id),
+    )
+    tenant_owner_id = int(get_tenant_owner_sync(guild_id) or 0)
+
+    card["status_setup"] = _setup_status(config_obj)
+    card["status_mp"] = "enabled" if bool(mp_settings.get("mp_enabled")) else "disabled"
+    card["status_license"] = "assigned" if tenant_owner_id > 0 else "unassigned"
+    card["tenant_owner_id"] = tenant_owner_id
+    return card
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -58,8 +97,9 @@ async def dashboard(request: Request):
     redirect = require_login(request)
     if redirect:
         return redirect
+    _ensure_csrf_token(request)
     guilds = _list_visible_guilds(request)
-    guild_cards = [_guild_card(guild) for guild in guilds]
+    guild_cards = await asyncio.gather(*[_build_guild_card_with_status(guild) for guild in guilds]) if guilds else []
 
     return templates.TemplateResponse(
         "dashboard.html",
@@ -68,6 +108,7 @@ async def dashboard(request: Request):
             guilds=guild_cards,
             lifetime=_is_lifetime_user(request),
             is_portal_admin=_is_portal_admin(request),
+            csrf_token=str(request.session.get("csrf_token") or ""),
         ),
     )
 
@@ -113,4 +154,32 @@ async def list_servers(request: Request):
     if redirect:
         return JSONResponse({"ok": False, "error": "Nao autorizado."}, status_code=401)
     guilds = _list_visible_guilds(request)
-    return JSONResponse({"ok": True, "items": [_guild_card(guild) for guild in guilds]})
+    items = await asyncio.gather(*[_build_guild_card_with_status(guild) for guild in guilds]) if guilds else []
+    return JSONResponse({"ok": True, "items": items})
+
+
+@router.post("/api/guild/{guild_id}/leave", response_class=JSONResponse)
+async def leave_guild(request: Request, guild_id: int):
+    redirect = require_login(request)
+    if redirect:
+        return JSONResponse({"ok": False, "error": "Nao autorizado."}, status_code=401)
+    if not is_guild_visible_for_request(request, int(guild_id)):
+        return JSONResponse({"ok": False, "error": "Sem permissao neste servidor."}, status_code=403)
+
+    session_token = str(request.session.get("csrf_token") or "")
+    header_token = str(request.headers.get("x-csrf-token") or "")
+    if not session_token or session_token != header_token:
+        return JSONResponse({"ok": False, "error": "CSRF invalido."}, status_code=403)
+
+    guild = bot.get_guild(int(guild_id))
+    if guild is None:
+        return JSONResponse({"ok": False, "error": "Bot nao esta neste servidor."}, status_code=404)
+
+    async def _leave():
+        await guild.leave()
+        return True
+
+    _, err = await run_in_bot_loop_safe(_leave())
+    if err:
+        return JSONResponse({"ok": False, "error": str(err)}, status_code=500)
+    return JSONResponse({"ok": True})

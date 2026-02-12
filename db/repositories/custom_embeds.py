@@ -1,6 +1,7 @@
 import time
 from typing import Any
 from db import database
+from db.schema_helpers import ensure_column, ensure_index
 from .common import _normalize_guild_id
 
 
@@ -38,16 +39,16 @@ def init_custom_embeds_table() -> None:
         )
         """
     )
-    database.execute(
-        "CREATE INDEX IF NOT EXISTS idx_custom_embeds_guild ON custom_embeds (guild_id)"
+    ensure_index("idx_custom_embeds_guild", "custom_embeds", "guild_id")
+    ensure_column("custom_embeds", "color TEXT NOT NULL DEFAULT ''")
+    ensure_column("custom_embeds", "sent_channel_id INTEGER NOT NULL DEFAULT 0")
+    ensure_column("custom_embeds", "sent_message_id INTEGER NOT NULL DEFAULT 0")
+    ensure_column("custom_embeds", "tenant_owner_id INTEGER NOT NULL DEFAULT 0")
+    ensure_index(
+        "idx_custom_embeds_tenant_guild",
+        "custom_embeds",
+        "tenant_owner_id, guild_id",
     )
-    existing = {row[1] for row in database.fetchall("PRAGMA table_info(custom_embeds)")}
-    if "color" not in existing:
-        database.execute("ALTER TABLE custom_embeds ADD COLUMN color TEXT NOT NULL DEFAULT ''")
-    if "sent_channel_id" not in existing:
-        database.execute("ALTER TABLE custom_embeds ADD COLUMN sent_channel_id INTEGER NOT NULL DEFAULT 0")
-    if "sent_message_id" not in existing:
-        database.execute("ALTER TABLE custom_embeds ADD COLUMN sent_message_id INTEGER NOT NULL DEFAULT 0")
 
 
 def list_custom_embeds(guild_id: int) -> list[dict]:

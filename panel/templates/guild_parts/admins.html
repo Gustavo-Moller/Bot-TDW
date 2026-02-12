@@ -100,6 +100,70 @@
           {% endfor %}
         </div>
       </div>
+
+      <div class="admin-card space-y-4 border border-slate-800 rounded-xl p-4 bg-slate-900/30">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-semibold text-white">Licença (Buyer/Staff)</h3>
+            <p class="text-sm text-muted-foreground">
+              Gerencie a staff delegada do tenant para este servidor.
+            </p>
+          </div>
+          <a
+            href="/onboarding/{{ guild.id }}?step=4"
+            class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-700 text-slate-200 hover:bg-slate-800 text-sm"
+          >
+            <i data-lucide="wand-sparkles" class="w-4 h-4"></i>
+            Abrir Wizard (etapa 4)
+          </a>
+        </div>
+
+        <div class="text-sm text-slate-300">
+          Owner atual:
+          <span id="tenant-owner-id-display" class="font-semibold text-white">
+            {% if tenant_owner_id %}{{ tenant_owner_id }}{% else %}nao definido{% endif %}
+          </span>
+        </div>
+
+        <div class="flex flex-col md:flex-row gap-2">
+          <input
+            id="tenant-staff-input"
+            type="text"
+            placeholder="Discord ID da staff delegada"
+            class="flex-1 bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-sm text-white"
+          />
+          <button
+            id="tenant-staff-add-btn"
+            type="button"
+            class="px-4 py-2.5 rounded-lg bg-indigo-500/80 hover:bg-indigo-500 text-white text-sm font-semibold"
+          >
+            Adicionar Staff
+          </button>
+        </div>
+
+        <div>
+          <p class="text-sm text-slate-300 mb-2">Staffs delegadas</p>
+          <div
+            id="tenant-staff-list"
+            class="max-h-52 overflow-y-auto border border-slate-800 rounded-lg p-2 bg-slate-950 space-y-2"
+          >
+            {% for staff_id in tenant_staff_ids %}
+            <div class="flex items-center justify-between gap-2 p-2 rounded-md bg-slate-900/70" data-tenant-staff-id="{{ staff_id }}">
+              <span class="text-sm text-slate-200">{{ staff_id }}</span>
+              <button
+                type="button"
+                class="px-3 py-1.5 rounded-md border border-rose-500/40 text-rose-300 text-xs"
+                data-tenant-staff-remove="{{ staff_id }}"
+              >
+                Remover
+              </button>
+            </div>
+            {% else %}
+            <p class="text-xs text-muted-foreground p-2" data-tenant-empty> Nenhuma staff delegada. </p>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </div>

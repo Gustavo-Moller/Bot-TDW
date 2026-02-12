@@ -5,3 +5,7 @@ jinja2
 python-dotenv
 python-multipart
 itsdangerous
+SQLAlchemy>=2.0
+psycopg2-binary
+asyncpg
+alembic

@@ -6,6 +6,7 @@ import logging
 from typing import Any
 import config
 from db import database
+from db.schema_helpers import get_existing_columns
 from db.config_utils import (
     _clamp_int,
     _coerce_bool,
@@ -396,7 +397,7 @@ def init_guild_config_table() -> None:
         )
         """
     )
-    existing = {row[1] for row in database.fetchall("PRAGMA table_info(guild_configs)")}
+    existing = get_existing_columns("guild_configs")
     for name, definition in normalized:
         if name in existing:
             continue

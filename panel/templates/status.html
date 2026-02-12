@@ -107,6 +107,20 @@
       </div>
 
       <!-- Footer -->
+      {% if checks %}
+      <div class="mt-6 grid grid-cols-1 md:grid-cols-3 gap-3 text-left">
+        {% for check_name, check_data in checks.items() %}
+        <div class="bg-surface/40 border border-slate-700/50 rounded-lg p-3">
+          <p class="text-xs uppercase tracking-wide text-slate-400 mb-1">{{ check_name }}</p>
+          <p class="text-sm font-semibold {{ 'text-emerald-400' if check_data.ok else 'text-amber-400' }}">
+            {{ 'OK' if check_data.ok else 'Atenção' }}
+          </p>
+          <p class="text-xs text-slate-400 mt-1">{{ check_data.message }}</p>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
       <div class="mt-8 text-center">
         <a href="/" class="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white transition-colors">
             <i data-lucide="arrow-left" class="w-4 h-4"></i>

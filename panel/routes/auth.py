@@ -1,4 +1,4 @@
-import secrets
+﻿import secrets
 import base64
 import json
 import asyncio
@@ -12,6 +12,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.status import HTTP_303_SEE_OTHER
 
 import config
+from panel.auth import require_login
 from panel.dependencies import (
     templates,
     oauth_limiter,
@@ -81,6 +82,250 @@ async def login_form(request: Request):
 async def login_submit(request: Request):
     return _render_login(request, "Login por senha desativado. Use Google ou Discord.")
 
+
+def _build_bot_invite_url(request: Request, guild_id: int | None = None) -> str:
+    params = {
+        "client_id": config.DISCORD_CLIENT_ID,
+        "permissions": "8",
+        "scope": "bot applications.commands",
+    }
+    if guild_id and int(guild_id) > 0:
+        params["guild_id"] = str(int(guild_id))
+        params["disable_guild_select"] = "true"
+    return "https://discord.com/api/oauth2/authorize?" + urllib.parse.urlencode(params)
+
+
+def _invite_redirect_html(*, invite_url: str, return_url: str) -> str:
+    html = """<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Adicionar Bot</title>
+    <style>
+      :root {
+        --bg-0: #020617;
+        --bg-1: #0b1633;
+        --panel: #0f172a;
+        --panel-soft: #111c34;
+        --text: #e2e8f0;
+        --muted: #94a3b8;
+        --line: #334155;
+        --primary: #7c3aed;
+        --primary-2: #8b5cf6;
+      }
+      body {
+        background:
+          radial-gradient(circle at 10% 10%, rgba(124, 58, 237, 0.15), transparent 40%),
+          radial-gradient(circle at 90% 20%, rgba(56, 189, 248, 0.1), transparent 35%),
+          linear-gradient(160deg, var(--bg-1), var(--bg-0));
+        color: var(--text);
+        font-family: "Segoe UI", Arial, sans-serif;
+        display: grid;
+        place-items: center;
+        min-height: 100vh;
+        margin: 0;
+        padding: 16px;
+      }
+      .card {
+        width: min(640px, 100%);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 24px;
+        background: linear-gradient(180deg, rgba(17, 28, 52, 0.96), rgba(15, 23, 42, 0.96));
+        box-shadow: 0 18px 40px rgba(2, 6, 23, 0.55);
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 8px;
+      }
+      .badge {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        display: grid;
+        place-items: center;
+        background: rgba(124, 58, 237, 0.25);
+        border: 1px solid rgba(139, 92, 246, 0.55);
+        font-size: 16px;
+      }
+      h2 {
+        margin: 0;
+        font-size: 26px;
+        line-height: 1.2;
+      }
+      .subtitle {
+        margin: 0 0 16px 0;
+        color: var(--muted);
+        line-height: 1.45;
+      }
+      .steps {
+        margin: 0 0 16px 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 8px;
+      }
+      .step {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        color: var(--muted);
+      }
+      .step b {
+        color: var(--text);
+      }
+      .step .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        margin-top: 7px;
+        background: var(--primary-2);
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 12px 14px;
+        border-radius: 8px;
+        border: 1px solid #4b5b72;
+        background: #1b2a43;
+        color: var(--text);
+        text-decoration: none;
+        cursor: pointer;
+        font-weight: 600;
+        min-height: 44px;
+      }
+      .btn.primary {
+        background: linear-gradient(180deg, var(--primary-2), var(--primary));
+        border-color: rgba(139, 92, 246, 0.9);
+      }
+      .btn:hover {
+        filter: brightness(1.06);
+      }
+      .actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 14px;
+      }
+      .manual-link {
+        display: inline-block;
+        color: #93c5fd;
+        margin-bottom: 12px;
+      }
+      .status {
+        border: 1px solid #3a4a63;
+        background: rgba(15, 23, 42, 0.85);
+        border-radius: 10px;
+        padding: 10px 12px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      @media (max-width: 640px) {
+        h2 {
+          font-size: 22px;
+        }
+        .card {
+          padding: 18px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="header">
+        <div class="badge">+</div>
+        <h2>Conectar bot ao servidor</h2>
+      </div>
+      <p class="subtitle">
+        A autorizacao abre em outra janela para manter o painel no lugar certo.
+      </p>
+
+      <ul class="steps">
+        <li class="step"><span class="dot"></span><span><b>Passo 1:</b> clique em <b>Abrir autorizacao</b>.</span></li>
+        <li class="step"><span class="dot"></span><span><b>Passo 2:</b> conclua no Discord.</span></li>
+        <li class="step"><span class="dot"></span><span><b>Passo 3:</b> feche a janela do Discord para voltar automaticamente.</span></li>
+      </ul>
+
+      <div class="actions">
+        <button id="openInvite" class="btn primary" type="button">Abrir autorizacao</button>
+        <a id="backNow" class="btn" href="__RETURN_URL__">Voltar para o painel</a>
+      </div>
+
+      <a class="manual-link" href="__INVITE_URL__" target="_blank" rel="noopener">Abrir link manual no Discord</a>
+      <div id="inviteStatus" class="status">Tentando abrir a janela de autorizacao...</div>
+    </div>
+    <script>
+      (function () {
+        var invite = __INVITE_JSON__;
+        var returnUrl = __RETURN_JSON__;
+        var openBtn = document.getElementById("openInvite");
+        var statusNode = document.getElementById("inviteStatus");
+        var done = false;
+        function goBack() {
+          if (done) return;
+          done = true;
+          window.location.replace(returnUrl);
+        }
+        function setStatus(message) {
+          if (statusNode) statusNode.textContent = message;
+        }
+        function openInvitePopup() {
+          var popup = window.open(invite, "discord_invite", "width=980,height=820");
+          if (!popup) {
+            setStatus("Popup bloqueado. Use 'Abrir link manual no Discord' e depois clique em 'Voltar para o painel'.");
+            return;
+          }
+          setStatus("Janela de autorizacao aberta. Aguardando conclusao...");
+          var timer = window.setInterval(function () {
+            if (popup.closed) {
+              window.clearInterval(timer);
+              setStatus("Autorizacao concluida. Voltando para o painel...");
+              goBack();
+            }
+          }, 700);
+        }
+        if (openBtn) {
+          openBtn.addEventListener("click", function () {
+            openInvitePopup();
+          });
+        }
+        openInvitePopup();
+      })();
+    </script>
+  </body>
+</html>"""
+    return (
+        html.replace("__INVITE_URL__", invite_url)
+        .replace("__RETURN_URL__", return_url)
+        .replace("__INVITE_JSON__", json.dumps(invite_url))
+        .replace("__RETURN_JSON__", json.dumps(return_url))
+    )
+
+@router.get("/invite/bot", response_class=HTMLResponse)
+async def invite_bot_generic(request: Request):
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    invite_url = _build_bot_invite_url(request, None)
+    return HTMLResponse(_invite_redirect_html(invite_url=invite_url, return_url="/dashboard"))
+
+
+@router.get("/invite/bot/{guild_id}", response_class=HTMLResponse)
+async def invite_bot_for_guild(request: Request, guild_id: int):
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    invite_url = _build_bot_invite_url(request, int(guild_id))
+    return HTMLResponse(
+        _invite_redirect_html(invite_url=invite_url, return_url=f"/guild/{int(guild_id)}")
+    )
+
+
 @router.get("/login/discord", response_class=HTMLResponse)
 async def login_discord(request: Request):
     limited = _rate_limit_login(request, oauth_limiter, "Muitas tentativas. Aguarde alguns minutos.")
@@ -99,7 +344,6 @@ async def login_discord(request: Request):
         "response_type": "code",
         "scope": "identify email guilds",
         "state": state,
-        "prompt": "consent",
     }
     web_url = "https://discord.com/oauth2/authorize?" + urllib.parse.urlencode(params)
     if str(request.query_params.get("app") or "") == "1":
@@ -247,3 +491,4 @@ async def oauth_discord_callback(request: Request):
 async def logout(request: Request):
     request.session.clear()
     return RedirectResponse("/login", status_code=HTTP_303_SEE_OTHER)
+

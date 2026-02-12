@@ -1,0 +1,212 @@
+﻿{% extends "base.html" %}
+{% block title %}Onboarding - {{ guild.name }}{% endblock %}
+{% block content %}
+<div class="max-w-5xl mx-auto space-y-6">
+  <div class="glass rounded-xl p-6">
+    <div class="flex items-center justify-between gap-4">
+      <div>
+        <h1 class="text-2xl font-bold text-white">Setup Wizard</h1>
+        <p class="text-sm text-muted-foreground">
+          Configuracao guiada do servidor {{ guild.name }} em 4 etapas.
+        </p>
+      </div>
+      <a href="/guild/{{ guild.id }}" class="px-4 py-2 rounded-lg border border-slate-700 text-slate-200 hover:bg-slate-800 transition-colors">
+        Voltar para painel completo
+      </a>
+    </div>
+    <div class="mt-4 grid grid-cols-4 gap-2 text-xs">
+      {% for idx in [1,2,3,4] %}
+      <div class="h-2 rounded-full {% if idx <= step %}bg-primary{% else %}bg-slate-800{% endif %}"></div>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if step == 1 %}
+  <form method="post" action="/onboarding/{{ guild.id }}/step/1" class="glass rounded-xl p-6 space-y-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
+    <h2 class="text-lg font-semibold text-white">1. Conexao e Permissoes</h2>
+    <p class="text-sm text-muted-foreground">Selecione os canais principais para suporte e verificacao.</p>
+    {% set fields = [
+      ("log_channel_id", "Canal de logs"),
+      ("support_form_channel_id", "Canal do formulario de suporte"),
+      ("support_ticket_channel_id", "Canal base dos tickets de suporte"),
+      ("support_ticket_log_channel_id", "Canal de log dos tickets de suporte"),
+      ("insta_verification_form_channel_id", "Canal do formulario de verificacao"),
+      ("insta_verification_ticket_channel_id", "Canal base dos tickets de verificacao"),
+      ("insta_verification_log_channel_id", "Canal de log da verificacao")
+    ] %}
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {% for name, label in fields %}
+      <label class="space-y-2">
+        <span class="text-sm text-slate-300">{{ label }}</span>
+        <select name="{{ name }}" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-sm text-white">
+          <option value="0">Nao definido</option>
+          {% for ch in channels %}
+          <option value="{{ ch.id }}" {% if ch.id == (current|attr(name) or 0) %}selected{% endif %}>#{{ ch.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% endfor %}
+    </div>
+    <div class="pt-2 flex justify-end">
+      <button type="submit" class="px-5 py-2.5 rounded-xl bg-primary text-white font-semibold">Continuar</button>
+    </div>
+  </form>
+  {% endif %}
+
+  {% if step == 2 %}
+  <form method="post" action="/onboarding/{{ guild.id }}/step/2" class="glass rounded-xl p-6 space-y-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
+    <h2 class="text-lg font-semibold text-white">2. Identidade e Staff</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <label class="space-y-2">
+        <span class="text-sm text-slate-300">Prefixo</span>
+        <input name="prefix" value="{{ current.prefix }}" maxlength="8" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-sm text-white" />
+      </label>
+      <label class="space-y-2">
+        <span class="text-sm text-slate-300">Cor padrao dos embeds</span>
+        <input name="default_embed_color" value="{{ current.default_embed_color or '#5865f2' }}" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-sm text-white" />
+      </label>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div>
+        <p class="text-sm text-slate-300 mb-2">Staff de suporte</p>
+        <div class="max-h-52 overflow-y-auto border border-slate-800 rounded-lg p-2 bg-slate-950">
+          {% for role in roles %}
+          <label class="flex items-center gap-2 p-1.5 text-sm text-slate-200">
+            <input type="checkbox" name="support_staff_role_ids" value="{{ role.id }}" {% if role.id in (current.support_staff_role_ids or []) %}checked{% endif %} />
+            <span>@{{ role.name }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+      <div>
+        <p class="text-sm text-slate-300 mb-2">Staff de verificacao</p>
+        <div class="max-h-52 overflow-y-auto border border-slate-800 rounded-lg p-2 bg-slate-950">
+          {% for role in roles %}
+          <label class="flex items-center gap-2 p-1.5 text-sm text-slate-200">
+            <input type="checkbox" name="insta_verification_staff_role_ids" value="{{ role.id }}" {% if role.id in (current.insta_verification_staff_role_ids or []) %}checked{% endif %} />
+            <span>@{{ role.name }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    <div class="pt-2 flex justify-between">
+      <a href="/onboarding/{{ guild.id }}?step=1" class="px-5 py-2.5 rounded-xl border border-slate-700 text-slate-200">Voltar</a>
+      <button type="submit" class="px-5 py-2.5 rounded-xl bg-primary text-white font-semibold">Continuar</button>
+    </div>
+  </form>
+  {% endif %}
+
+  {% if step == 3 %}
+  <form method="post" action="/onboarding/{{ guild.id }}/step/3" class="glass rounded-xl p-6 space-y-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
+    <h2 class="text-lg font-semibold text-white">3. Modulos Core</h2>
+    <p class="text-sm text-muted-foreground">Ative os modulos essenciais em um clique.</p>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <label class="p-3 rounded-lg border border-slate-800 bg-slate-950/60 text-sm text-slate-200 flex gap-2 items-center">
+        <input type="checkbox" name="enable_support" {% if 'support' in (current.enabled_modules or []) %}checked{% endif %} />
+        Suporte
+      </label>
+      <label class="p-3 rounded-lg border border-slate-800 bg-slate-950/60 text-sm text-slate-200 flex gap-2 items-center">
+        <input type="checkbox" name="enable_verification" {% if 'instagram_verification' in (current.enabled_modules or []) %}checked{% endif %} />
+        Verificacao
+      </label>
+      <label class="p-3 rounded-lg border border-slate-800 bg-slate-950/60 text-sm text-slate-200 flex gap-2 items-center">
+        <input type="checkbox" name="enable_xp" {% if current.xp_enabled %}checked{% endif %} />
+        XP
+      </label>
+    </div>
+    <div class="pt-2 flex justify-between">
+      <a href="/onboarding/{{ guild.id }}?step=2" class="px-5 py-2.5 rounded-xl border border-slate-700 text-slate-200">Voltar</a>
+      <button type="submit" class="px-5 py-2.5 rounded-xl bg-primary text-white font-semibold">Continuar</button>
+    </div>
+  </form>
+  {% endif %}
+
+  {% if step == 4 %}
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <form method="post" action="/onboarding/{{ guild.id }}/step/4" class="glass rounded-xl p-6 space-y-4">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
+      <h2 class="text-lg font-semibold text-white">4. Publicacao e Cleanup</h2>
+      <p class="text-sm text-muted-foreground">Publica os formularios e finaliza o onboarding.</p>
+      <div class="space-y-3">
+        <label class="flex items-center gap-2 text-sm text-slate-200">
+          <input type="checkbox" name="publish_support" checked />
+          Publicar/Reenviar formulario de suporte
+        </label>
+        <label class="flex items-center gap-2 text-sm text-slate-200">
+          <input type="checkbox" name="publish_verification" checked />
+          Publicar/Reenviar formulario de verificacao
+        </label>
+      </div>
+      <div class="pt-2 flex justify-between">
+        <a href="/onboarding/{{ guild.id }}?step=3" class="px-5 py-2.5 rounded-xl border border-slate-700 text-slate-200">Voltar</a>
+        <div class="flex items-center gap-2">
+          <a href="/onboarding/{{ guild.id }}/checklist" class="px-5 py-2.5 rounded-xl border border-slate-700 text-slate-200 hover:bg-slate-800 transition-colors">
+            Ver checklist SaaS
+          </a>
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-primary text-white font-semibold">Finalizar setup</button>
+        </div>
+      </div>
+    </form>
+
+    <div class="glass rounded-xl p-6 space-y-4">
+      <h3 class="text-lg font-semibold text-white">Staff delegada (tenant)</h3>
+      <p class="text-sm text-muted-foreground">
+        Owner atual:
+        <span class="text-slate-200 font-semibold">
+          {% if tenant_owner_id %}{{ tenant_owner_id }}{% else %}nao definido{% endif %}
+        </span>
+      </p>
+
+      {% if staff_message %}
+      <div class="rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-sm p-3">
+        {{ staff_message }}
+      </div>
+      {% endif %}
+      {% if staff_error %}
+      <div class="rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-300 text-sm p-3">
+        {{ staff_error }}
+      </div>
+      {% endif %}
+
+      <form method="post" action="/onboarding/{{ guild.id }}/staff/grant" class="space-y-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
+        <label class="text-sm text-slate-300">Adicionar Discord ID staff</label>
+        <div class="flex gap-2">
+          <input
+            type="text"
+            name="discord_user_id"
+            placeholder="Ex: 123456789012345678"
+            class="flex-1 bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-sm text-white"
+          />
+          <button type="submit" class="px-4 py-2.5 rounded-lg bg-indigo-500/80 text-white text-sm font-semibold">
+            Adicionar
+          </button>
+        </div>
+      </form>
+
+      <div class="space-y-2">
+        <p class="text-sm text-slate-300">Staffs delegadas</p>
+        <div class="max-h-52 overflow-y-auto border border-slate-800 rounded-lg p-2 bg-slate-950 space-y-2">
+          {% for staff_id in tenant_staff_ids %}
+          <form method="post" action="/onboarding/{{ guild.id }}/staff/revoke" class="flex items-center justify-between gap-2 p-2 rounded-md bg-slate-900/70">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
+            <input type="hidden" name="discord_user_id" value="{{ staff_id }}" />
+            <span class="text-sm text-slate-200">{{ staff_id }}</span>
+            <button type="submit" class="px-3 py-1.5 rounded-md border border-rose-500/40 text-rose-300 text-xs">
+              Remover
+            </button>
+          </form>
+          {% else %}
+          <p class="text-xs text-muted-foreground p-2">Nenhuma staff delegada.</p>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

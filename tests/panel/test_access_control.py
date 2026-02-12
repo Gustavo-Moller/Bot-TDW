@@ -51,3 +51,51 @@ def test_is_allowed_discord_respects_allow_list(monkeypatch):
     assert dependencies._is_allowed_discord("100") is True
     assert dependencies._is_allowed_discord("999") is False
 
+
+def test_guild_visible_without_tenancy_enforcement_uses_discord_admin_list(monkeypatch):
+    monkeypatch.setattr(dependencies.config, "LICENSE_ENFORCE_TENANCY", False)
+    req = _Req(
+        {
+            "oauth_provider": "discord",
+            "oauth_user": {"id": "10"},
+            "discord_admin_guilds": ["1", "2"],
+        }
+    )
+    assert dependencies.is_guild_visible_for_request(req, 1) is True
+    assert dependencies.is_guild_visible_for_request(req, 9) is False
+
+
+def test_guild_visible_with_tenancy_for_owner(monkeypatch):
+    monkeypatch.setattr(dependencies.config, "LICENSE_ENFORCE_TENANCY", True)
+    monkeypatch.setattr(dependencies, "get_tenant_owner_sync", lambda guild_id: 10)
+    monkeypatch.setattr(dependencies, "is_tenant_staff_sync", lambda guild_id, user_id: False)
+    req = _Req(
+        {
+            "oauth_provider": "discord",
+            "oauth_user": {"id": "10"},
+            "discord_admin_guilds": [],
+        }
+    )
+    assert dependencies.is_guild_visible_for_request(req, 777) is True
+
+
+def test_guild_visible_with_tenancy_for_delegated_staff_requires_discord_admin(monkeypatch):
+    monkeypatch.setattr(dependencies.config, "LICENSE_ENFORCE_TENANCY", True)
+    monkeypatch.setattr(dependencies, "get_tenant_owner_sync", lambda guild_id: 99)
+    monkeypatch.setattr(dependencies, "is_tenant_staff_sync", lambda guild_id, user_id: user_id == 10)
+    req_ok = _Req(
+        {
+            "oauth_provider": "discord",
+            "oauth_user": {"id": "10"},
+            "discord_admin_guilds": ["555"],
+        }
+    )
+    req_fail = _Req(
+        {
+            "oauth_provider": "discord",
+            "oauth_user": {"id": "10"},
+            "discord_admin_guilds": [],
+        }
+    )
+    assert dependencies.is_guild_visible_for_request(req_ok, 555) is True
+    assert dependencies.is_guild_visible_for_request(req_fail, 555) is False

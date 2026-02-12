@@ -1,8 +1,9 @@
-import os
+﻿import os
 import time
 import secrets
 import json
 import logging
+import unicodedata
 from dataclasses import asdict, is_dataclass
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
@@ -40,6 +41,8 @@ from db.repositories import (
     list_vip_custom_role_ids,
     get_vip_payment_settings,
     upsert_vip_payment_settings,
+    get_tenant_owner_sync,
+    list_tenant_staff_ids_sync,
 )
 from panel.auth import require_login
 from panel.dependencies import (
@@ -172,6 +175,212 @@ def _guild_asset_url(asset) -> str:
     except Exception:
         return ""
     return ""
+
+
+def _normalize_match_text(value: object) -> str:
+    text = str(value or "").strip().lower()
+    if not text:
+        return ""
+    normalized = unicodedata.normalize("NFD", text)
+    return "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn")
+
+
+def _message_has_custom_id_component(message: discord.Message, custom_id: str) -> bool:
+    for row in (getattr(message, "components", None) or []):
+        for child in (getattr(row, "children", None) or []):
+            if str(getattr(child, "custom_id", "") or "") == custom_id:
+                return True
+    return False
+
+
+def _message_has_any_component(message: discord.Message) -> bool:
+    for row in (getattr(message, "components", None) or []):
+        if getattr(row, "children", None):
+            return True
+    return False
+
+
+def _message_title_or_author(message: discord.Message) -> str:
+    embeds = list(getattr(message, "embeds", None) or [])
+    if not embeds:
+        return ""
+    first = embeds[0]
+    title = str(getattr(first, "title", "") or "").strip()
+    if title:
+        return title
+    author = getattr(first, "author", None)
+    return str(getattr(author, "name", "") or "").strip()
+
+
+def _message_matches_signature(
+    message: discord.Message,
+    *,
+    custom_id: str = "",
+    title: str = "",
+    match_mode: str = "component",
+) -> bool:
+    if custom_id and _message_has_custom_id_component(message, custom_id):
+        return True
+    if not title:
+        return False
+    expected = _normalize_match_text(title)
+    current = _normalize_match_text(_message_title_or_author(message))
+    if not (expected and current and expected == current):
+        return False
+    mode = str(match_mode or "").strip().lower()
+    if mode == "title":
+        return True
+    return _message_has_any_component(message)
+
+
+def _publish_sync_specs(config_obj) -> dict[str, dict[str, object]]:
+    return {
+        "rules": {
+            "channel_id": int(getattr(config_obj, "rules_channel_id", 0) or 0),
+            "title": "Regras",
+            "match_mode": "title",
+            "custom_id": "",
+        },
+        "booster": {
+            "channel_id": int(getattr(config_obj, "booster_channel_id", 0) or 0),
+            "title": "Seja Booster",
+            "match_mode": "title",
+            "custom_id": "",
+        },
+        "influencer": {
+            "channel_id": int(getattr(config_obj, "influencer_channel_id", 0) or 0),
+            "title": "Seja Influencer",
+            "match_mode": "title",
+            "custom_id": "",
+        },
+        "notifications": {
+            "channel_id": int(getattr(config_obj, "notifications_channel_id", 0) or 0),
+            "title": "NCT - Notificacoes",
+            "match_mode": "title",
+            "custom_id": "",
+        },
+        "support": {
+            "channel_id": int(getattr(config_obj, "support_form_channel_id", 0) or 0),
+            "title": "Suporte",
+            "match_mode": "component",
+            "custom_id": "support_ticket_select_type",
+        },
+        "insta_verification": {
+            "channel_id": int(
+                getattr(config_obj, "insta_verification_form_channel_id", 0) or 0
+            ),
+            "title": "Verificação",
+            "match_mode": "component",
+            "custom_id": "insta_verification_open",
+        },
+    }
+
+
+async def _count_published_messages(
+    guild: discord.Guild,
+    *,
+    channel_id: int,
+    custom_id: str = "",
+    title: str = "",
+    match_mode: str = "component",
+) -> tuple[int, str]:
+    if int(channel_id or 0) <= 0:
+        return 0, "missing_channel"
+    channel = guild.get_channel(int(channel_id))
+    if not isinstance(channel, discord.TextChannel):
+        return 0, "invalid_channel"
+
+    async def _count_from_history() -> int:
+        me = guild.me
+        me_id = int(getattr(me, "id", 0) or 0)
+        count = 0
+        async for message in channel.history(limit=80):
+            if me_id > 0 and int(getattr(message.author, "id", 0) or 0) != me_id:
+                continue
+            if _message_matches_signature(
+                message,
+                custom_id=custom_id,
+                title=title,
+                match_mode=match_mode,
+            ):
+                count += 1
+        return count
+
+    count, loop_err = await run_in_bot_loop_safe(_count_from_history())
+    if loop_err:
+        try:
+            return int(await _count_from_history()), "ok"
+        except Exception:
+            return 0, str(loop_err)
+    return int(count or 0), "ok"
+
+
+async def _cleanup_duplicate_published_messages(
+    guild: discord.Guild,
+    *,
+    channel_id: int,
+    custom_id: str = "",
+    title: str = "",
+    match_mode: str = "component",
+) -> tuple[int, str]:
+    if int(channel_id or 0) <= 0:
+        return 0, "missing_channel"
+    channel = guild.get_channel(int(channel_id))
+    if not isinstance(channel, discord.TextChannel):
+        return 0, "invalid_channel"
+
+    async def _cleanup_from_history() -> int:
+        me = guild.me
+        me_id = int(getattr(me, "id", 0) or 0)
+        matches: list[discord.Message] = []
+        async for message in channel.history(limit=80):
+            if me_id > 0 and int(getattr(message.author, "id", 0) or 0) != me_id:
+                continue
+            if _message_matches_signature(
+                message,
+                custom_id=custom_id,
+                title=title,
+                match_mode=match_mode,
+            ):
+                matches.append(message)
+        removed = 0
+        for message in matches[1:]:
+            try:
+                await message.delete()
+                removed += 1
+            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                pass
+        return removed
+
+    removed, loop_err = await run_in_bot_loop_safe(_cleanup_from_history())
+    if loop_err:
+        try:
+            return int(await _cleanup_from_history()), "ok"
+        except Exception:
+            return 0, str(loop_err)
+    return int(removed or 0), "ok"
+
+
+async def _build_publish_sync_status(guild: discord.Guild, config_obj) -> dict[str, dict[str, object]]:
+    checks = _publish_sync_specs(config_obj)
+    status: dict[str, dict[str, object]] = {}
+    for key, spec in checks.items():
+        count, state = await _count_published_messages(
+            guild,
+            channel_id=int(spec["channel_id"]),
+            custom_id=str(spec["custom_id"]),
+            title=str(spec["title"]),
+            match_mode=str(spec["match_mode"]),
+        )
+        synced = count == 1 and state == "ok"
+        status[key] = {
+            "state": state,
+            "count": int(count),
+            "synced": bool(synced),
+            "has_duplicates": bool(count > 1),
+            "missing": bool(count == 0),
+        }
+    return status
 
 _SECTION_ALIASES = {
     "overview": "sec-overview",
@@ -1298,11 +1507,11 @@ async def _ensure_vip_member_by_id(guild: discord.Guild, guild_config, user_id: 
         if fetch_err:
             return False, None, str(fetch_err)
     if member is None:
-        return False, None, "Membro não encontrado no servidor."
+        return False, None, "Membro nÃ£o encontrado no servidor."
 
     role_id = _best_member_vip_role_id(member, vip_ids, _role_positions(guild))
     if role_id is None:
-        return False, None, "Membro não possui cargo VIP válido."
+        return False, None, "Membro nÃ£o possui cargo VIP vÃ¡lido."
     await upsert_vip_member(guild.id, int(user_id), int(role_id), source="painel_probe")
     return True, int(role_id), ""
 
@@ -1328,6 +1537,7 @@ async def _send_embed_to_channel(
     view: discord.ui.View | None = None,
     upsert_custom_id: str | None = None,
     upsert_title: str | None = None,
+    upsert_match_mode: str = "component",
     missing_channel_message: str,
     invalid_channel_message: str,
     forbidden_message: str,
@@ -1356,6 +1566,50 @@ async def _send_embed_to_channel(
                     return True
         return False
 
+    def _normalize_compare_text(value: object) -> str:
+        text = str(value or "").strip().lower()
+        if not text:
+            return ""
+        normalized = unicodedata.normalize("NFD", text)
+        return "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn")
+
+    def _message_has_any_component(message: discord.Message) -> bool:
+        for row in (getattr(message, "components", None) or []):
+            if getattr(row, "children", None):
+                return True
+        return False
+
+    def _first_embed_title_or_author(message: discord.Message) -> str:
+        embeds = list(getattr(message, "embeds", None) or [])
+        if not embeds:
+            return ""
+        first = embeds[0]
+        title = str(getattr(first, "title", "") or "").strip()
+        if title:
+            return title
+        author = getattr(first, "author", None)
+        return str(getattr(author, "name", "") or "").strip()
+
+    def _message_matches_upsert_signature(
+        message: discord.Message,
+        custom_id: str,
+        upsert_title_value: str | None,
+        match_mode: str,
+    ) -> bool:
+        if custom_id and _message_has_custom_id(message, custom_id):
+            return True
+        if not upsert_title_value:
+            return False
+        expected = _normalize_compare_text(upsert_title_value)
+        current = _normalize_compare_text(_first_embed_title_or_author(message))
+        if not (expected and current and expected == current):
+            return False
+        mode = str(match_mode or "").strip().lower()
+        if mode == "title":
+            return True
+        # Modo padrão: evita falso positivo exigindo componente interativa.
+        return _message_has_any_component(message)
+
     async def _send():
         def _build_send_kwargs() -> dict:
             if image_url:
@@ -1372,19 +1626,21 @@ async def _send_embed_to_channel(
             return {"embed": embed, "view": view}
 
         # Upsert mode: edit the most recent matching form message and delete old duplicates.
-        if upsert_custom_id:
+        upsert_enabled = bool(upsert_custom_id) or (
+            bool(upsert_title)
+            and str(upsert_match_mode or "").strip().lower() == "title"
+        )
+        if upsert_enabled:
             matches: list[discord.Message] = []
             me = guild.me
             me_id = int(getattr(me, "id", 0) or 0)
             async for message in channel.history(limit=80):
                 if me_id > 0 and int(getattr(message.author, "id", 0) or 0) != me_id:
                     continue
-                if not _message_has_custom_id(message, upsert_custom_id):
+                if not _message_matches_upsert_signature(
+                    message, upsert_custom_id, upsert_title, upsert_match_mode
+                ):
                     continue
-                if upsert_title and message.embeds:
-                    msg_title = str(message.embeds[0].title or "").strip().lower()
-                    if msg_title and msg_title != str(upsert_title).strip().lower():
-                        continue
                 matches.append(message)
             if matches:
                 primary = matches[0]
@@ -1443,6 +1699,8 @@ async def _send_rules_embed(
         image_path=image_path,
         image_url=image_url,
         view=None,
+        upsert_title="Regras",
+        upsert_match_mode="title",
         missing_channel_message="Canal de regras nao definido.",
         invalid_channel_message="Canal de regras invalido.",
         forbidden_message="Sem permissao para enviar mensagens no canal de regras.",
@@ -1465,6 +1723,8 @@ async def _send_booster_embed(
         image_path=image_path,
         image_url=image_url,
         view=None,
+        upsert_title="Seja Booster",
+        upsert_match_mode="title",
         missing_channel_message="Canal de booster nao definido.",
         invalid_channel_message="Canal de booster invalido.",
         forbidden_message="Sem permissao para enviar mensagens no canal de booster.",
@@ -1487,6 +1747,8 @@ async def _send_influencer_embed(
         image_path=image_path,
         image_url=image_url,
         view=None,
+        upsert_title="Seja Influencer",
+        upsert_match_mode="title",
         missing_channel_message="Canal de influencer nao definido.",
         invalid_channel_message="Canal de influencer invalido.",
         forbidden_message="Sem permissao para enviar mensagens no canal de influencer.",
@@ -1510,6 +1772,8 @@ async def _send_notifications_embed(
         image_path=image_path,
         image_url=image_url,
         view=view,
+        upsert_title="NCT - Notificacoes",
+        upsert_match_mode="title",
         missing_channel_message="Canal de notificacoes nao definido.",
         invalid_channel_message="Canal de notificacoes invalido.",
         forbidden_message="Sem permissao para enviar mensagens no canal de notificacoes.",
@@ -1585,14 +1849,14 @@ async def _send_insta_verification_message(
     description = str(getattr(guild_config, "insta_verification_embed_text", "") or "").strip()
     if not description:
         description = (
-            "A verificacao garante a veracidade das postagens.\n"
-            "Verifique-se para ter acesso aos canais de midia.\n\n"
+            "A verificação garante a veracidade das postagens.\n"
+            "Verifique-se para ter acesso aos canais de mídia.\n\n"
             "**Como funciona?**\n"
-            "01 Voce devera mostrar seu rosto para um admin;\n"
-            "02 Ninguem tera acesso as provas da sua verificacao.\n\n"
-            "Este canal e exclusivo para fotos do seu proprio rosto.\n"
-            "Evite postar imagens de terceiros e conteudo enganoso.\n"
-            "O descumprimento pode resultar em remocao da verificacao."
+            "01 Você deverá mostrar seu rosto para um admin;\n"
+            "02 Ninguém terá acesso às provas da sua verificação.\n\n"
+            "Este canal é exclusivo para fotos do seu próprio rosto.\n"
+            "Evite postar imagens de terceiros e conteúdo enganoso.\n"
+            "O descumprimento pode resultar em remoção da verificação."
         )
     embed = discord.Embed(
         title="Verificação",
@@ -1682,8 +1946,11 @@ def _serialize_guild_bootstrap(
     commands: list[dict],
     vip_members_data: dict,
     vip_payment_settings: dict,
+    publish_sync_status: dict[str, dict[str, object]] | None = None,
 ) -> dict:
     config_data = _json_safe(config_obj)
+    tenant_owner_id = int(get_tenant_owner_sync(int(guild.id)) or 0) if guild else 0
+    tenant_staff_ids = list_tenant_staff_ids_sync(int(guild.id)) if guild else []
     return {
         "ok": True,
         "csrf_token": str(request.session.get("csrf_token") or ""),
@@ -1760,6 +2027,11 @@ def _serialize_guild_bootstrap(
         ],
         "vip_members": _json_safe(vip_members_data),
         "vip_payment_settings": _json_safe(vip_payment_settings or {}),
+        "publish_sync_status": _json_safe(publish_sync_status or {}),
+        "tenancy": {
+            "tenant_owner_id": tenant_owner_id,
+            "tenant_staff_ids": _json_safe(tenant_staff_ids),
+        },
     }
 
 def _render_guild_page(
@@ -1778,6 +2050,7 @@ def _render_guild_page(
     active_section,
     vip_members_data=None,
     vip_payment_settings=None,
+    publish_sync_status=None,
 ):
     if vip_members_data is None:
         vip_members_data = {
@@ -1797,6 +2070,8 @@ def _render_guild_page(
             "vip_price_map": {},
             "vip_pix_expire_minutes": 15,
         }
+    tenant_owner_id = int(get_tenant_owner_sync(int(guild.id)) or 0) if guild else 0
+    tenant_staff_ids = list_tenant_staff_ids_sync(int(guild.id)) if guild else []
     return templates.TemplateResponse(
         "guild.html",
         template_context(
@@ -1899,6 +2174,9 @@ def _render_guild_page(
             vip_members_q=vip_members_data.get("q", ""),
             vip_members_status=vip_members_data.get("status", "active"),
             vip_payment_settings=vip_payment_settings,
+            publish_sync_status=publish_sync_status or {},
+            tenant_owner_id=tenant_owner_id,
+            tenant_staff_ids=tenant_staff_ids,
             csrf_token=request.session.get("csrf_token"),
         ),
     )
@@ -1926,9 +2204,10 @@ async def guild_view(request: Request, guild_id: int):
     ) = _build_guild_context(guild, config_obj)
     vip_members_data = await _load_vip_members_panel_data(request, guild, config_obj)
     vip_payment_settings = await get_vip_payment_settings(guild.id)
+    publish_sync_status = await _build_publish_sync_status(guild, config_obj)
     
     _ensure_csrf_token(request)
-    tab = str(request.query_params.get("tab") or "basico").strip().lower()
+    tab = str(request.query_params.get("tab") or "overview").strip().lower()
     active_section = _normalize_section(tab)
     
     return _render_guild_page(
@@ -1946,6 +2225,7 @@ async def guild_view(request: Request, guild_id: int):
         active_section=active_section,
         vip_members_data=vip_members_data,
         vip_payment_settings=vip_payment_settings,
+        publish_sync_status=publish_sync_status,
     )
 
 
@@ -1963,6 +2243,7 @@ async def guild_bootstrap_api(request: Request, guild_id: int):
     channels, categories, roles, emoji_catalog, commands = _build_guild_context(guild, config_obj)
     vip_members_data = await _load_vip_members_panel_data(request, guild, config_obj)
     vip_payment_settings = await get_vip_payment_settings(guild.id)
+    publish_sync_status = await _build_publish_sync_status(guild, config_obj)
     return JSONResponse(
         _serialize_guild_bootstrap(
             request=request,
@@ -1975,7 +2256,91 @@ async def guild_bootstrap_api(request: Request, guild_id: int):
             commands=commands,
             vip_members_data=vip_members_data,
             vip_payment_settings=vip_payment_settings,
+            publish_sync_status=publish_sync_status,
         )
+    )
+
+
+@router.post("/guild/{guild_id}/publish-sync/fix", response_class=JSONResponse)
+async def guild_publish_sync_fix(request: Request, guild_id: int):
+    redirect = require_login(request)
+    if redirect:
+        return JSONResponse({"ok": False, "error": "Nao autorizado."}, status_code=401)
+    guild, error_response = _get_guild_or_error(request, guild_id)
+    if error_response:
+        return JSONResponse({"ok": False, "error": "Servidor invalido."}, status_code=404)
+
+    payload = {}
+    try:
+        payload = await request.json()
+    except Exception:
+        payload = {}
+    csrf_token = str(request.session.get("csrf_token") or "")
+    form_token = str(payload.get("csrf_token") or "")
+    if not csrf_token or not secrets.compare_digest(form_token, csrf_token):
+        return JSONResponse({"ok": False, "error": "Sessao expirada."}, status_code=400)
+
+    module = str(payload.get("module") or "").strip().lower()
+    config_obj = await get_guild_config(guild.id)
+    specs = _publish_sync_specs(config_obj)
+    if module == "all":
+        removed_by_module: dict[str, int] = {}
+        total_removed = 0
+        for key, spec in specs.items():
+            removed, state = await _cleanup_duplicate_published_messages(
+                guild,
+                channel_id=int(spec["channel_id"]),
+                custom_id=str(spec["custom_id"]),
+                title=str(spec["title"]),
+                match_mode=str(spec["match_mode"]),
+            )
+            if state not in {"ok", "missing_channel", "invalid_channel"}:
+                return JSONResponse(
+                    {"ok": False, "error": f"Falha ao corrigir duplicados ({key}): {state}"},
+                    status_code=400,
+                )
+            removed = int(removed or 0)
+            removed_by_module[key] = removed
+            total_removed += removed
+
+        publish_sync_status = await _build_publish_sync_status(guild, config_obj)
+        return JSONResponse(
+            {
+                "ok": True,
+                "module": "all",
+                "removed": int(total_removed),
+                "removed_by_module": removed_by_module,
+                "state": "ok",
+                "publish_sync_status": publish_sync_status,
+            }
+        )
+
+    spec = specs.get(module)
+    if spec is None:
+        return JSONResponse({"ok": False, "error": "Modulo invalido."}, status_code=400)
+
+    removed, state = await _cleanup_duplicate_published_messages(
+        guild,
+        channel_id=int(spec["channel_id"]),
+        custom_id=str(spec["custom_id"]),
+        title=str(spec["title"]),
+        match_mode=str(spec["match_mode"]),
+    )
+    if state not in {"ok", "missing_channel", "invalid_channel"}:
+        return JSONResponse(
+            {"ok": False, "error": f"Falha ao corrigir duplicados: {state}"},
+            status_code=400,
+        )
+
+    publish_sync_status = await _build_publish_sync_status(guild, config_obj)
+    return JSONResponse(
+        {
+            "ok": True,
+            "module": module,
+            "removed": int(removed),
+            "state": state,
+            "publish_sync_status": publish_sync_status,
+        }
     )
 
 
@@ -2635,7 +3000,7 @@ async def guild_config_update(request: Request, guild_id: int):
         form.get("active_section") or request.query_params.get("tab")
     )
 
-    # Validação CSRF
+    # ValidaÃ§Ã£o CSRF
     csrf_token = request.session.get("csrf_token")
     form_token = str(form.get("csrf_token") or "")
     
@@ -2741,9 +3106,13 @@ async def guild_config_update(request: Request, guild_id: int):
     ]
     anti_bot_enabled = bool_flags["anti_bot_enabled"]
 
-    warn_limit, err = parse_limited_int(form.get("warn_limit"), 1, 100)
-    if err:
-        errors.append(f"warn_limit: {err}")
+    raw_warn_limit = form.get("warn_limit")
+    if raw_warn_limit in {None, ""}:
+        warn_limit = int(getattr(config_obj, "warn_limit", 3) or 3)
+    else:
+        warn_limit, err = parse_limited_int(raw_warn_limit, 1, 100)
+        if err:
+            errors.append(f"warn_limit: {err}")
     
     warn_action = str(form.get("warn_action") or "").strip().lower()
     if warn_action not in {"timeout", "kick", "ban"}:
@@ -2948,3 +3317,5 @@ async def guild_config_update(request: Request, guild_id: int):
         f"/guild/{guild.id}?saved=1&tab={final_tab}",
         status_code=HTTP_303_SEE_OTHER,
     )
+
+

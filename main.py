@@ -132,17 +132,28 @@ def _acquire_lock(lock_path: str) -> None:
         
         if os.path.exists(lock_path):
             existing_pid = _read_pid_from_lock(lock_path)
+            # Em ambientes containerizados, o processo pode subir como PID 1 em cada boot.
+            # Se o lock antigo tiver o mesmo PID do processo atual, tratamos como lock stale.
+            if existing_pid and existing_pid == os.getpid():
+                try:
+                    os.remove(lock_path)
+                    existing_pid = None
+                except OSError as exc:
+                    logger.error(f"Falha ao remover lock do mesmo PID: {exc}")
+                    print(f"Não foi possível limpar o lock antigo. Apague {lock_hint} e tente de novo.")
+                    sys.exit(1)
             if existing_pid and _is_process_running(existing_pid):
                 logger.warning(f"Tentativa de iniciar bot enquanto outro está rodando (PID: {existing_pid})")
                 print(lock_message)
                 sys.exit(1)
             
-            try:
-                os.remove(lock_path)
-            except OSError as exc:
-                logger.error(f"Falha ao remover lock antigo: {exc}")
-                print(f"Não foi possível limpar o lock antigo. Apague {lock_hint} e tente de novo.")
-                sys.exit(1)
+            if os.path.exists(lock_path):
+                try:
+                    os.remove(lock_path)
+                except OSError as exc:
+                    logger.error(f"Falha ao remover lock antigo: {exc}")
+                    print(f"Não foi possível limpar o lock antigo. Apague {lock_hint} e tente de novo.")
+                    sys.exit(1)
         
         lock_fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         

@@ -1,6 +1,7 @@
-import discord
+﻿import discord
 import logging
 
+import config
 from app.bot_instance import bot
 
 logger = logging.getLogger("panel.helpers")
@@ -314,7 +315,7 @@ def template_context(request, **extra):
         oauth_user.get("username")
         or oauth_user.get("name")
         or oauth_user.get("global_name")
-        or "Usuário"
+        or "UsuÃ¡rio"
     ).strip()
     avatar = str(oauth_user.get("avatar") or "").strip()
     user_id = str(oauth_user.get("id") or "").strip()
@@ -327,9 +328,10 @@ def template_context(request, **extra):
             avatar_url = f"https://cdn.discordapp.com/avatars/{user_id}/{avatar}.{ext}?size=128"
     context = {
         "request": request,
+        "config": config,
         "user": {
             "id": user_id,
-            "username": username or "Usuário",
+            "username": username or "UsuÃ¡rio",
             "avatar": avatar_url,
         },
     }
@@ -343,3 +345,6 @@ def _strip_text(raw) -> str:
 
 def _is_digit_text(text: str) -> bool:
     return text.isdigit()
+
+
+

@@ -56,7 +56,7 @@ async def award_message_xp(guild_id: int, user_id: int, guild_config) -> int:
     awarded = 0
     if per_message_points > 0:
         if _cooldown_ready(_MESSAGE_COOLDOWN, (guild_id, user_id), cooldown):
-            await db.add_xp(guild_id, user_id, per_message_points)
+            await repositories.add_xp(guild_id, user_id, per_message_points)
             awarded += per_message_points
     if batch_size > 0 and batch_points > 0:
         key = (guild_id, user_id)
@@ -65,7 +65,7 @@ async def award_message_xp(guild_id: int, user_id: int, guild_config) -> int:
             if not _cooldown_ready(_MESSAGE_COOLDOWN, (guild_id, user_id), cooldown):
                 break
             _MESSAGE_COUNTS[key] -= batch_size
-            await db.add_xp(guild_id, user_id, batch_points)
+            await repositories.add_xp(guild_id, user_id, batch_points)
             awarded += batch_points
     return awarded
 
@@ -86,5 +86,5 @@ async def award_voice_xp(
     if hours <= 0:
         return 0
     points = hours * points_per_hour
-    await db.add_xp(guild_id, user_id, points)
+    await repositories.add_xp(guild_id, user_id, points)
     return points

@@ -10,6 +10,8 @@ from pathlib import Path
 
 from db import database
 from db import repositories
+from db.schema_helpers import ensure_column, ensure_index
+from db.schema_versioning import apply_schema_migrations
 
 # Paths
 BASE_DIR = Path(__file__).parent.parent
@@ -131,11 +133,14 @@ def init_db():
         CREATE TABLE IF NOT EXISTS xp_totals (
             guild_id INTEGER NOT NULL,
             user_id INTEGER NOT NULL,
+            tenant_owner_id INTEGER NOT NULL DEFAULT 0,
             total_xp INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY (guild_id, user_id)
         )
         """
     )
+    ensure_column("xp_totals", "tenant_owner_id INTEGER NOT NULL DEFAULT 0")
+    ensure_index("idx_xp_totals_tenant_guild_user", "xp_totals", "tenant_owner_id, guild_id, user_id")
     
     # Social/Instagram tables
     database.execute(
@@ -214,6 +219,7 @@ def init_db():
         CREATE TABLE IF NOT EXISTS vip_members (
             guild_id INTEGER NOT NULL,
             user_id INTEGER NOT NULL,
+            tenant_owner_id INTEGER NOT NULL DEFAULT 0,
             vip_role_id INTEGER NOT NULL,
             source TEXT NOT NULL DEFAULT 'automatico',
             created_at REAL NOT NULL,
@@ -224,6 +230,7 @@ def init_db():
         )
         """
     )
+    ensure_column("vip_members", "tenant_owner_id INTEGER NOT NULL DEFAULT 0")
     database.execute(
         "CREATE INDEX IF NOT EXISTS idx_vip_members_guild_active ON vip_members (guild_id, active)"
     )
@@ -232,6 +239,11 @@ def init_db():
     )
     database.execute(
         "CREATE INDEX IF NOT EXISTS idx_vip_members_guild_active_expires ON vip_members (guild_id, active, expires_at)"
+    )
+    ensure_index(
+        "idx_vip_members_tenant_guild_active",
+        "vip_members",
+        "tenant_owner_id, guild_id, active",
     )
     
     # Initialize guild config and custom embeds tables
@@ -243,6 +255,8 @@ def init_db():
     repositories.init_suggestions_tables()
     repositories.init_giveaways_tables()
     repositories.init_recruitment_tables()
+    repositories.init_tenancy_tables()
+    apply_schema_migrations()
     
     # Migrate legacy JSON data
     _migrate_json_data()

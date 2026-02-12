@@ -1,86 +1,132 @@
 import logging
-from datetime import datetime
-from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+import sqlite3
+from datetime import datetime, timezone
 
-from panel.dependencies import templates, template_context
+from fastapi import APIRouter, Request
+from fastapi.responses import HTMLResponse, JSONResponse
+
+import config
 from app.bot_instance import bot
+from app.utils import user_tag
+from db import database
+from db.repositories import xp as xp_repo
+from panel.dependencies import templates, template_context
 
 router = APIRouter()
 logger = logging.getLogger("panel.public")
 
+
+def _status_checks() -> dict:
+    checks: dict[str, dict[str, str | bool]] = {
+        "database": {"ok": False, "message": "Nao validado"},
+        "mercado_pago": {"ok": False, "message": "Nao configurado"},
+        "discord": {"ok": False, "message": "Nao conectado"},
+    }
+
+    try:
+        database.fetchone("SELECT 1")
+        checks["database"] = {"ok": True, "message": "Conexao de banco validada"}
+    except (sqlite3.Error, RuntimeError, Exception) as exc:
+        checks["database"] = {"ok": False, "message": f"Falha no banco: {exc}"}
+
+    mp_access_token = str(getattr(config, "MP_ACCESS_TOKEN", "") or "").strip()
+    mp_webhook_secret = str(getattr(config, "MP_WEBHOOK_SECRET", "") or "").strip()
+    mp_webhook_url = str(getattr(config, "MP_WEBHOOK_URL", "") or "").strip()
+    if mp_access_token and mp_webhook_secret and mp_webhook_url:
+        checks["mercado_pago"] = {"ok": True, "message": "Webhook e credenciais configurados"}
+    else:
+        checks["mercado_pago"] = {
+            "ok": False,
+            "message": "Configure MP_ACCESS_TOKEN, MP_WEBHOOK_SECRET e MP_WEBHOOK_URL",
+        }
+
+    if bot.is_ready():
+        checks["discord"] = {"ok": True, "message": "Bot conectado ao gateway"}
+    else:
+        checks["discord"] = {"ok": False, "message": "Bot ainda nao pronto"}
+
+    return checks
+
+
 @router.get("/status", response_class=HTMLResponse)
 async def status_page(request: Request):
-    # Metrics
     latency_ms = round(bot.latency * 1000) if bot.latency else 0
     guild_count = len(bot.guilds)
-    member_count = sum(g.member_count for g in bot.guilds)
-    
+    member_count = sum(int(getattr(g, "member_count", 0) or 0) for g in bot.guilds)
+
     uptime_str = "-"
     if hasattr(bot, "start_time"):
-        uptime = datetime.now() - bot.start_time
-        days = uptime.days
-        hours, remainder = divmod(uptime.seconds, 3600)
-        minutes, _ = divmod(remainder, 60)
-        if days > 0:
-            uptime_str = f"{days}d {hours}h {minutes}m"
-        else:
-            uptime_str = f"{hours}h {minutes}m"
+        start_time = getattr(bot, "start_time")
+        if start_time:
+            now = datetime.now(timezone.utc)
+            try:
+                delta = now - start_time
+                days = delta.days
+                hours, remainder = divmod(delta.seconds, 3600)
+                minutes, _ = divmod(remainder, 60)
+                uptime_str = f"{days}d {hours}h {minutes}m" if days > 0 else f"{hours}h {minutes}m"
+            except Exception:
+                uptime_str = "-"
 
-# ... imports
-from db.repositories import xp as xp_repo
-from app.utils import user_tag
+    checks = _status_checks()
+    return templates.TemplateResponse(
+        "status.html",
+        template_context(
+            request,
+            bot_user=bot.user,
+            latency=latency_ms,
+            guilds=guild_count,
+            members=member_count,
+            uptime=uptime_str,
+            checks=checks,
+        ),
+    )
+
+
+@router.get("/api/status/checks", response_class=JSONResponse)
+async def status_checks_api(_request: Request):
+    return JSONResponse({"ok": True, "checks": _status_checks()})
+
 
 @router.get("/leaderboard/{guild_id}", response_class=HTMLResponse)
 async def leaderboard_page(request: Request, guild_id: int):
-    # Tenta pegar guild do bot cache
     guild = bot.get_guild(guild_id)
     if not guild:
-        # Se nao ta no cache, tenta fetch se bot estiver nela
         try:
             guild = await bot.fetch_guild(guild_id)
         except Exception:
-            return templates.TemplateResponse("error.html", {"request": request, "error": "Servidor nao encontrado ou bot nao esta nele."})
-    
-    # Busca Top XP
+            return HTMLResponse("Servidor nao encontrado ou bot nao esta nele.", status_code=404)
+
     top_data = await xp_repo.get_top_xp(guild_id, limit=50)
-    
     leaderboard = []
     for index, (user_id, total_xp) in enumerate(top_data, start=1):
-        # Resolve User
-        user = guild.get_member(user_id)
+        user = guild.get_member(user_id) or bot.get_user(user_id)
         if not user:
-            user = bot.get_user(user_id)
-        
-        # Se nao achou user (saiu do server e nao ta no cache global), cria dummy
-        if not user:
-             try:
+            try:
                 user = await bot.fetch_user(user_id)
-             except Exception:
+            except Exception:
                 user = None
 
         name = user.display_name if user else f"Usuario {user_id}"
-        avatar = user.display_avatar.url if user else "https://cdn.discordapp.com/embed/avatars/0.png"
+        avatar = (
+            user.display_avatar.url
+            if user
+            else "https://cdn.discordapp.com/embed/avatars/0.png"
+        )
         username = user_tag(user) if user else "Desconhecido"
-        
-        # Calculo Nivel Estimado (Baseado em raiz simples para visualizacao)
-        # Level = int(sqrt(xp) / 5) - Ajuste conforme gosto, ou apenas XP
-        level = int((total_xp ** 0.5) / 5) if total_xp > 0 else 0
-        
-        leaderboard.append({
-            "rank": index,
-            "name": name,
-            "username": username,
-            "avatar": avatar,
-            "xp": total_xp,
-            "level": level
-        })
+        level = int((int(total_xp) ** 0.5) / 5) if int(total_xp) > 0 else 0
+        leaderboard.append(
+            {
+                "rank": index,
+                "name": name,
+                "username": username,
+                "avatar": avatar,
+                "xp": int(total_xp),
+                "level": level,
+            }
+        )
 
     return templates.TemplateResponse(
         "leaderboard.html",
-        template_context(
-            request,
-            guild=guild,
-            leaderboard=leaderboard
-        )
+        template_context(request, guild=guild, leaderboard=leaderboard),
     )

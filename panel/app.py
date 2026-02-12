@@ -11,7 +11,7 @@ from starlette.middleware.sessions import SessionMiddleware
 import config
 from panel.dependencies import DATA_DIR
 from panel.http import install_http_layer
-from panel.routes import auth, dashboard, guild, access, payments, public
+from panel.routes import auth, dashboard, guild, onboarding, access, payments, public
 
 # Logging setup
 logging.getLogger("multipart").setLevel(logging.ERROR)
@@ -61,6 +61,7 @@ app.mount("/uploads", StaticFiles(directory=UPLOADS_DIR), name="uploads")
 app.include_router(auth.router)
 app.include_router(dashboard.router)
 app.include_router(guild.router)
+app.include_router(onboarding.router)
 app.include_router(access.router)
 app.include_router(payments.router)
 app.include_router(public.router)

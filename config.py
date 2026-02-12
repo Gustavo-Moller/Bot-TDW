@@ -150,6 +150,24 @@ DISABLE_LOCK: bool = _env_bool("DISABLE_LOCK", False)
 DEBUG: bool = _env_bool("DEBUG", False)
 """Modo debug - liga logs e avisos extras."""
 
+DATABASE_URL: str = _env_str("DATABASE_URL", "")
+"""URL de banco de dados. Ex: postgresql://user:pass@host:5432/dbname."""
+
+DB_ENABLE_POSTGRES_BETA: bool = _env_bool("DB_ENABLE_POSTGRES_BETA", False)
+"""Flag de migracao gradual. So habilita Postgres quando explicitamente ativada."""
+
+DB_POOL_SIZE: int = _env_int("DB_POOL_SIZE", 10)
+"""Tamanho base do pool de conexoes para PostgreSQL."""
+
+DB_MAX_OVERFLOW: int = _env_int("DB_MAX_OVERFLOW", 20)
+"""Conexoes extras temporarias acima do pool base."""
+
+DB_POOL_TIMEOUT_SECONDS: int = _env_int("DB_POOL_TIMEOUT_SECONDS", 30)
+"""Tempo maximo para aguardar conexao livre no pool."""
+
+DB_POOL_RECYCLE_SECONDS: int = _env_int("DB_POOL_RECYCLE_SECONDS", 1800)
+"""Tempo para reciclar conexoes do pool e evitar sessoes stale."""
+
 GUILD_ID: int = 1407363296327237702
 """Guild ID para sync rÃ¡pido de comandos (sync de guild)."""
 
@@ -214,6 +232,9 @@ PANEL_ALLOWED_DISCORD_IDS: list[str] = _env_csv_strings("PANEL_ALLOWED_DISCORD_I
 
 PANEL_ACCESS_CODES: list[str] = _env_csv_strings("PANEL_ACCESS_CODES", [])
 """CÃ³digos de acesso ao painel."""
+
+LICENSE_ENFORCE_TENANCY: bool = _env_bool("LICENSE_ENFORCE_TENANCY", False)
+"""Quando True, aplica controle Buyer/Staff/Root por tenant nas rotas de guild."""
 
 
 # ============================================================================

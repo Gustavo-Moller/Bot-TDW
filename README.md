@@ -65,6 +65,48 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
 - O `tools/vertra_deploy.py` carrega o `.env` automaticamente.
 - `vertra_upload/` e `vertra_upload.zip` sao gerados e nao devem ir para o git.
 
+## PostgreSQL (fase SaaS)
+
+- Variaveis novas:
+  - `DATABASE_URL`
+  - `DB_ENABLE_POSTGRES_BETA`
+  - `LICENSE_ENFORCE_TENANCY`
+  - `DB_POOL_SIZE`
+  - `DB_MAX_OVERFLOW`
+  - `DB_POOL_TIMEOUT_SECONDS`
+  - `DB_POOL_RECYCLE_SECONDS`
+- Por seguranca, o Postgres so ativa quando `DB_ENABLE_POSTGRES_BETA=true`.
+- Com `DB_ENABLE_POSTGRES_BETA=false`, o projeto continua em SQLite (compatibilidade total).
+- Migracoes versionadas (Alembic):
+  - `python tools/db_upgrade.py`
+  - (requer `DATABASE_URL` apontando para PostgreSQL)
+
+## Docker Compose (app + postgres)
+
+1. Ajuste `.env` com seus segredos (`DISCORD_TOKEN`, `PANEL_SECRET`, OAuth, MP).
+2. Suba stack:
+   - `docker compose up --build -d`
+3. Logs da aplicacao:
+   - `docker compose logs -f app`
+4. Parar stack:
+   - `docker compose down`
+
+## API de Tenancy (staff delegada)
+
+- Listar staff delegada de uma guild:
+  - `GET /api/tenancy/{guild_id}/staff`
+- Delegar acesso staff:
+  - `POST /api/tenancy/{guild_id}/staff/grant`
+  - body: `{ "discord_user_id": 123, "csrf_token": "..." }`
+- Revogar acesso staff:
+  - `POST /api/tenancy/{guild_id}/staff/revoke`
+  - body: `{ "discord_user_id": 123, "csrf_token": "..." }`
+
+## Status operacional
+
+- Página pública: `GET /status`
+- API de checks: `GET /api/status/checks`
+
 ## Comandos
 
 | Comando         | Descricao                                                   |
@@ -100,3 +142,21 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
 - `data/`: banco SQLite e arquivos locais (ignorado pelo git).
 - `tools/`: scripts de deploy para a Vertra.
 - `vertra_upload/`: pasta gerada para upload (ignorada pelo git).
+
+## Checklist SaaS (pos-deploy)
+
+- Pagina por guild: `GET /onboarding/{guild_id}/checklist`
+- API por guild: `GET /api/onboarding/{guild_id}/checklist`
+- Itens validados:
+  - Banco de dados ativo
+  - Credenciais Mercado Pago no ambiente
+  - Configuracao de compra VIP da guild
+  - Permissoes do bot para enviar formulario de suporte
+  - Permissoes do bot para enviar formulario de verificacao
+  - Owner da licenca (tenant) definido
+- Corrigir duplicados de publicacao por modulo:
+  - `POST /guild/{guild_id}/publish-sync/fix`
+  - body: `{ "module": "support|insta_verification|rules|booster|influencer|notifications", "csrf_token": "..." }`
+- Para corrigir todos os modulos em lote:
+  - `POST /guild/{guild_id}/publish-sync/fix`
+  - body: `{ "module": "all", "csrf_token": "..." }`

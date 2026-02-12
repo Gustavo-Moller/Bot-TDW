@@ -242,6 +242,9 @@ def test_panel_api_end_to_end(monkeypatch):
 
     monkeypatch.setattr(dashboard_route, "require_login", lambda request: None)
     monkeypatch.setattr(dashboard_route, "bot", SimpleNamespace(guilds=[fake_guild]))
+    monkeypatch.setattr(dashboard_route, "get_guild_config", _fake_get_cfg)
+    monkeypatch.setattr(dashboard_route, "get_vip_payment_settings", _fake_get_vip_payment_settings)
+    monkeypatch.setattr(dashboard_route, "get_tenant_owner_sync", lambda _gid: 42)
     monkeypatch.setattr(access_route, "require_login", lambda request: None)
     monkeypatch.setattr(access_route, "_is_portal_admin", lambda request: True)
     monkeypatch.setattr(access_route, "_load_access_store", _fake_load_access_store)
@@ -286,7 +289,11 @@ def test_panel_api_end_to_end(monkeypatch):
 
     servers = client.get("/api/servers")
     assert servers.status_code == 200
-    assert servers.json()["items"][0]["id"] == 1
+    server_item = servers.json()["items"][0]
+    assert server_item["id"] == 1
+    assert server_item["status_setup"] in {"pending", "partial", "ready"}
+    assert server_item["status_mp"] == "enabled"
+    assert server_item["status_license"] == "assigned"
 
     guild_boot = client.get("/api/guild/1")
     assert guild_boot.status_code == 200

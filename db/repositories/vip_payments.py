@@ -5,6 +5,7 @@ import uuid
 from decimal import Decimal, InvalidOperation
 
 from db import database
+from db.schema_helpers import ensure_column, ensure_index
 
 
 DEFAULT_SETTINGS = {
@@ -14,6 +15,14 @@ DEFAULT_SETTINGS = {
     "vip_price_map": {},
     "vip_pix_expire_minutes": 15,
 }
+
+PAYMENT_SELECT_COLUMNS = (
+    "id, guild_id, user_id, vip_role_id, amount_brl, currency, "
+    "payer_name, payer_email, payer_document, payer_phone, coupon, "
+    "mp_payment_id, mp_external_reference, qr_code_text, qr_code_base64, status, "
+    "source_message_id, source_channel_id, source_thread_id, "
+    "created_at, updated_at, expires_at, tenant_owner_id"
+)
 
 
 def _to_bool(value) -> bool:
@@ -84,21 +93,36 @@ def init_vip_payment_tables() -> None:
             source_thread_id INTEGER NOT NULL DEFAULT 0,
             created_at REAL NOT NULL,
             updated_at REAL NOT NULL,
-            expires_at REAL
+            expires_at REAL,
+            tenant_owner_id INTEGER NOT NULL DEFAULT 0
         )
         """
     )
-    database.execute(
-        "CREATE INDEX IF NOT EXISTS idx_vip_payments_guild_user_status ON vip_payments (guild_id, user_id, status)"
+    ensure_column("vip_payments", "tenant_owner_id INTEGER NOT NULL DEFAULT 0")
+    ensure_index(
+        "idx_vip_payments_guild_user_status",
+        "vip_payments",
+        "guild_id, user_id, status",
     )
-    database.execute(
-        "CREATE INDEX IF NOT EXISTS idx_vip_payments_mp_external_ref ON vip_payments (mp_external_reference)"
+    ensure_index(
+        "idx_vip_payments_mp_external_ref",
+        "vip_payments",
+        "mp_external_reference",
     )
-    database.execute(
-        "CREATE INDEX IF NOT EXISTS idx_vip_payments_mp_payment_id ON vip_payments (mp_payment_id)"
+    ensure_index(
+        "idx_vip_payments_mp_payment_id",
+        "vip_payments",
+        "mp_payment_id",
     )
-    database.execute(
-        "CREATE INDEX IF NOT EXISTS idx_vip_payments_status_expires ON vip_payments (status, expires_at)"
+    ensure_index(
+        "idx_vip_payments_status_expires",
+        "vip_payments",
+        "status, expires_at",
+    )
+    ensure_index(
+        "idx_vip_payments_tenant_guild_status",
+        "vip_payments",
+        "tenant_owner_id, guild_id, status",
     )
 
 
@@ -128,6 +152,7 @@ def _serialize_payment_row(row):
         "created_at": float(row[19] or 0.0),
         "updated_at": float(row[20] or 0.0),
         "expires_at": float(row[21]) if row[21] is not None else None,
+        "tenant_owner_id": int(row[22] or 0),
     }
 
 
@@ -219,6 +244,7 @@ def _create_vip_payment(
     source_channel_id: int = 0,
     source_thread_id: int = 0,
     expires_at: float | None = None,
+    tenant_owner_id: int = 0,
 ):
     now = time.time()
     ext_ref = str(mp_external_reference or "").strip() or f"vip-{int(guild_id)}-{int(user_id)}-{uuid.uuid4().hex[:12]}"
@@ -229,9 +255,9 @@ def _create_vip_payment(
             payer_name, payer_email, payer_document, payer_phone, coupon,
             mp_payment_id, mp_external_reference, qr_code_text, qr_code_base64, status,
             source_message_id, source_channel_id, source_thread_id,
-            created_at, updated_at, expires_at
+            created_at, updated_at, expires_at, tenant_owner_id
         )
-        VALUES (?, ?, ?, ?, 'BRL', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, 'BRL', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             int(guild_id),
@@ -254,9 +280,13 @@ def _create_vip_payment(
             float(now),
             float(now),
             float(expires_at) if expires_at is not None else None,
+            int(tenant_owner_id or 0),
         ),
     )
-    row = database.fetchone("SELECT * FROM vip_payments WHERE mp_external_reference = ?", (ext_ref,))
+    row = database.fetchone(
+        f"SELECT {PAYMENT_SELECT_COLUMNS} FROM vip_payments WHERE mp_external_reference = ?",
+        (ext_ref,),
+    )
     return _serialize_payment_row(row)
 
 
@@ -265,7 +295,10 @@ async def create_vip_payment(**kwargs):
 
 
 def _get_vip_payment_by_id(local_id: int):
-    row = database.fetchone("SELECT * FROM vip_payments WHERE id = ?", (int(local_id),))
+    row = database.fetchone(
+        f"SELECT {PAYMENT_SELECT_COLUMNS} FROM vip_payments WHERE id = ?",
+        (int(local_id),),
+    )
     return _serialize_payment_row(row)
 
 
@@ -274,7 +307,10 @@ async def get_vip_payment_by_id(local_id: int):
 
 
 def _get_vip_payment_by_mp_payment_id(mp_payment_id: str):
-    row = database.fetchone("SELECT * FROM vip_payments WHERE mp_payment_id = ?", (str(mp_payment_id or "").strip(),))
+    row = database.fetchone(
+        f"SELECT {PAYMENT_SELECT_COLUMNS} FROM vip_payments WHERE mp_payment_id = ?",
+        (str(mp_payment_id or "").strip(),),
+    )
     return _serialize_payment_row(row)
 
 
@@ -284,7 +320,7 @@ async def get_vip_payment_by_mp_payment_id(mp_payment_id: str):
 
 def _get_vip_payment_by_external_reference(external_reference: str):
     row = database.fetchone(
-        "SELECT * FROM vip_payments WHERE mp_external_reference = ?",
+        f"SELECT {PAYMENT_SELECT_COLUMNS} FROM vip_payments WHERE mp_external_reference = ?",
         (str(external_reference or "").strip(),),
     )
     return _serialize_payment_row(row)
@@ -334,7 +370,9 @@ async def update_vip_payment(local_id: int, updates: dict):
 def _list_expired_pending_vip_payments(now_ts: float):
     rows = database.fetchall(
         """
-        SELECT *
+        SELECT """
+        + PAYMENT_SELECT_COLUMNS
+        + """
         FROM vip_payments
         WHERE status IN ('created', 'pending')
           AND expires_at IS NOT NULL
