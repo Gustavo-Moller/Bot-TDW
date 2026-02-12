@@ -140,7 +140,6 @@
 <script>
   (function () {
     const csrfToken = {{ (csrf_token or "") | tojson }};
-    const dashboardPollingEnabled = true;
     const buttons = document.querySelectorAll("[data-remove-bot]");
     buttons.forEach((button) => {
       button.addEventListener("click", async (event) => {
@@ -174,109 +173,6 @@
         }
       });
     });
-
-    if (!dashboardPollingEnabled) return;
-
-    const initialGuildIds = Array.from(document.querySelectorAll("[data-guild-card]"))
-      .map((card) => String(card.getAttribute("data-guild-card") || ""))
-      .filter(Boolean)
-      .sort();
-    let currentGuildIds = initialGuildIds;
-    let pollFailures = 0;
-    const badgeThemes = {
-      setup: {
-        ready: "bg-emerald-500/15 border-emerald-400/40 text-emerald-300",
-        partial: "bg-amber-500/15 border-amber-400/40 text-amber-300",
-        pending: "bg-slate-700/40 border-slate-600 text-slate-300",
-      },
-      license: {
-        assigned: "bg-sky-500/15 border-sky-400/40 text-sky-300",
-        unassigned: "bg-slate-700/40 border-slate-600 text-slate-300",
-      },
-      mp: {
-        enabled: "bg-violet-500/15 border-violet-400/40 text-violet-300",
-        disabled: "bg-slate-700/40 border-slate-600 text-slate-300",
-      },
-    };
-    const badgeText = {
-      setup: { ready: "Setup: pronto", partial: "Setup: parcial", pending: "Setup: pendente" },
-      license: { assigned: "Licença: vinculada", unassigned: "Licença: sem dono" },
-      mp: { enabled: "Mercado Pago: ativo", disabled: "Mercado Pago: desativado" },
-    };
-    const allBadgeClasses = Array.from(
-      new Set(
-        Object.values(badgeThemes)
-          .flatMap((states) => Object.values(states))
-          .join(" ")
-          .split(" ")
-          .filter(Boolean)
-      )
-    );
-
-    function applyBadge(card, type, nextState) {
-      const badge = card.querySelector(`[data-badge="${type}"]`);
-      if (!badge) return;
-      const state = String(nextState || "");
-      const theme = badgeThemes[type] && badgeThemes[type][state];
-      const text = badgeText[type] && badgeText[type][state];
-      if (!theme || !text) return;
-      allBadgeClasses.forEach((cls) => badge.classList.remove(cls));
-      theme.split(" ").forEach((cls) => badge.classList.add(cls));
-      badge.dataset.state = state;
-      badge.textContent = text;
-    }
-
-    function applyServerUpdates(items) {
-      items.forEach((item) => {
-        const guildId = String(item?.id || "");
-        if (!guildId) return;
-        const card = document.querySelector(`[data-guild-card="${guildId}"]`);
-        if (!card) return;
-
-        const membersNode = card.querySelector("[data-guild-member-count]");
-        if (membersNode && Number.isFinite(Number(item?.member_count))) {
-          membersNode.textContent = String(Number(item.member_count));
-        }
-
-        applyBadge(card, "setup", item?.status_setup);
-        applyBadge(card, "license", item?.status_license);
-        applyBadge(card, "mp", item?.status_mp);
-      });
-    }
-
-    async function pollGuildChanges() {
-      if (document.visibilityState !== "visible") return;
-      try {
-        const response = await fetch("/api/servers", {
-          method: "GET",
-          headers: { "Accept": "application/json" },
-          credentials: "same-origin",
-          cache: "no-store",
-        });
-        if (!response.ok) return;
-        const data = await response.json().catch(() => null);
-        if (!data || !Array.isArray(data.items)) return;
-        const ids = data.items
-          .map((item) => String(item?.id || ""))
-          .filter(Boolean)
-          .sort();
-        const changed = JSON.stringify(ids) !== JSON.stringify(currentGuildIds);
-        if (changed) {
-          window.location.reload();
-          return;
-        }
-        applyServerUpdates(data.items);
-        currentGuildIds = ids;
-        pollFailures = 0;
-      } catch (_) {
-        pollFailures += 1;
-        if (pollFailures >= 5) {
-          pollFailures = 0;
-        }
-      }
-    }
-
-    window.setInterval(pollGuildChanges, 12000);
   })();
 </script>
 {% endblock %}
