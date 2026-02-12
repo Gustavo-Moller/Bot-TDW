@@ -52,6 +52,23 @@ def _list_visible_guilds(request: Request):
     return guilds
 
 
+def _preferred_invite_guild_id(request: Request) -> int:
+    allowed = request.session.get("discord_admin_guilds")
+    if not isinstance(allowed, list):
+        return 0
+    ids: set[int] = set()
+    for value in allowed:
+        try:
+            guild_id = int(value)
+        except (TypeError, ValueError):
+            continue
+        if guild_id > 0:
+            ids.add(guild_id)
+    if len(ids) == 1:
+        return int(next(iter(ids)))
+    return 0
+
+
 def _setup_status(config_obj) -> str:
     channels_ok = bool(
         int(getattr(config_obj, "support_form_channel_id", 0) or 0) > 0
@@ -108,6 +125,7 @@ async def dashboard(request: Request):
             guilds=guild_cards,
             lifetime=_is_lifetime_user(request),
             is_portal_admin=_is_portal_admin(request),
+            preferred_invite_guild_id=_preferred_invite_guild_id(request),
             csrf_token=str(request.session.get("csrf_token") or ""),
         ),
     )

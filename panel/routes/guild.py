@@ -114,19 +114,43 @@ async def guild_stats_json(
 
     async def _fetch():
         member_count = int(getattr(guild, "member_count", 0) or 0)
-        
-        # Count online (approximate)
+
         online_count = 0
+        humans_count = 0
+        bots_count = 0
+        female_count = 0
+        male_count = 0
+        unknown_gender_count = 0
         if hasattr(guild, "members"):
-             online_count = len([m for m in guild.members if str(m.status) != "offline"])
-        
+            members = list(guild.members or [])
+            online_count = len([m for m in members if str(m.status) != "offline"])
+            humans_count = len([m for m in members if not getattr(m, "bot", False)])
+            bots_count = len([m for m in members if getattr(m, "bot", False)])
+            for member in members:
+                if getattr(member, "bot", False):
+                    continue
+                gender = _detect_gender_from_member_roles(member)
+                if gender == "female":
+                    female_count += 1
+                elif gender == "male":
+                    male_count += 1
+                else:
+                    unknown_gender_count += 1
+
         return {
             "member_count": member_count,
             "online_count": online_count,
+            "human_count": humans_count,
+            "bot_count": bots_count,
             "role_count": len(guild.roles),
+            "category_count": len(guild.categories),
             "text_channel_count": len(guild.text_channels),
             "voice_channel_count": len(guild.voice_channels),
             "boost_count": int(guild.premium_subscription_count),
+            "gender_female_count": int(female_count),
+            "gender_male_count": int(male_count),
+            "gender_unknown_count": int(unknown_gender_count),
+            "gender_total": int(female_count + male_count + unknown_gender_count),
         }
 
     stats, err = await run_in_bot_loop_safe(_fetch())
@@ -183,6 +207,46 @@ def _normalize_match_text(value: object) -> str:
         return ""
     normalized = unicodedata.normalize("NFD", text)
     return "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn")
+
+
+_GENDER_FEMALE_KEYS = (
+    "mulher",
+    "feminino",
+    "female",
+    "girl",
+    "garota",
+    "menina",
+    "mina",
+)
+_GENDER_MALE_KEYS = (
+    "homem",
+    "masculino",
+    "male",
+    "boy",
+    "garoto",
+    "menino",
+    "macho",
+)
+
+
+def _detect_gender_from_member_roles(member: discord.Member) -> str:
+    female_score = 0
+    male_score = 0
+    for role in list(getattr(member, "roles", []) or []):
+        role_name = _normalize_match_text(getattr(role, "name", ""))
+        if not role_name:
+            continue
+        for key in _GENDER_FEMALE_KEYS:
+            if key in role_name:
+                female_score += 1
+        for key in _GENDER_MALE_KEYS:
+            if key in role_name:
+                male_score += 1
+    if female_score > male_score and female_score > 0:
+        return "female"
+    if male_score > female_score and male_score > 0:
+        return "male"
+    return "unknown"
 
 
 def _message_has_custom_id_component(message: discord.Message, custom_id: str) -> bool:

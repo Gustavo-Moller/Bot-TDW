@@ -95,6 +95,37 @@ def _build_bot_invite_url(request: Request, guild_id: int | None = None) -> str:
     return "https://discord.com/api/oauth2/authorize?" + urllib.parse.urlencode(params)
 
 
+def _resolve_invite_guild_id(request: Request) -> int:
+    raw = str(request.query_params.get("guild_id") or "").strip()
+    if raw.isdigit():
+        return int(raw)
+
+    allowed = request.session.get("discord_admin_guilds")
+    if isinstance(allowed, list):
+        allowed_ids: list[int] = []
+        for value in allowed:
+            try:
+                allowed_ids.append(int(value))
+            except (TypeError, ValueError):
+                continue
+        unique_ids = sorted(set(x for x in allowed_ids if x > 0))
+        if len(unique_ids) == 1:
+            return int(unique_ids[0])
+
+    referer = str(request.headers.get("referer") or "").strip()
+    if not referer:
+        return 0
+    try:
+        parsed = urllib.parse.urlparse(referer)
+        path = str(parsed.path or "").strip("/")
+        parts = path.split("/")
+        if len(parts) >= 2 and parts[0] in {"guild", "onboarding"} and parts[1].isdigit():
+            return int(parts[1])
+    except Exception:
+        return 0
+    return 0
+
+
 def _invite_redirect_html(*, invite_url: str, return_url: str) -> str:
     html = """<!doctype html>
 <html lang="pt-BR">
@@ -311,6 +342,15 @@ async def invite_bot_generic(request: Request):
     redirect = require_login(request)
     if redirect:
         return redirect
+    guild_id = _resolve_invite_guild_id(request)
+    if guild_id > 0:
+        invite_url = _build_bot_invite_url(request, guild_id)
+        return HTMLResponse(
+            _invite_redirect_html(
+                invite_url=invite_url,
+                return_url=f"/onboarding/{guild_id}?step=1",
+            )
+        )
     invite_url = _build_bot_invite_url(request, None)
     return HTMLResponse(_invite_redirect_html(invite_url=invite_url, return_url="/dashboard"))
 
@@ -322,7 +362,10 @@ async def invite_bot_for_guild(request: Request, guild_id: int):
         return redirect
     invite_url = _build_bot_invite_url(request, int(guild_id))
     return HTMLResponse(
-        _invite_redirect_html(invite_url=invite_url, return_url=f"/guild/{int(guild_id)}")
+        _invite_redirect_html(
+            invite_url=invite_url,
+            return_url=f"/onboarding/{int(guild_id)}?step=1",
+        )
     )
 
 
@@ -491,4 +534,3 @@ async def oauth_discord_callback(request: Request):
 async def logout(request: Request):
     request.session.clear()
     return RedirectResponse("/login", status_code=HTTP_303_SEE_OTHER)
-

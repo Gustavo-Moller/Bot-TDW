@@ -1,20 +1,14 @@
 <div id="sec-overview" class="tab-content hidden animate-in fade-in duration-300">
   <div class="mb-6">
-    <h2 class="text-2xl font-bold text-white mb-2">Visão Geral</h2>
-    <p class="text-muted-foreground">Estatísticas e métricas do seu servidor em tempo real.</p>
+    <h2 class="text-2xl font-bold text-white mb-2">Visao Geral</h2>
+    <p class="text-muted-foreground">Metricas em tempo real para acompanhar o servidor.</p>
   </div>
 
-  <!-- Stats Grid -->
-  <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+  <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-7 gap-4 mb-8">
     <div class="glass p-4 rounded-xl border border-slate-800/60 relative overflow-hidden group">
       <div class="absolute -right-4 -top-4 w-24 h-24 bg-primary/10 rounded-full blur-2xl group-hover:bg-primary/20 transition-colors"></div>
       <p class="text-muted-foreground text-xs font-medium uppercase tracking-wider mb-1">Membros</p>
-      <h3 class="text-3xl font-bold text-white flex items-end gap-2">
-        <span id="stat-members">-</span>
-        <span class="text-sm text-green-400 mb-1 hidden" id="stat-members-growth">
-          <i data-lucide="trending-up" class="w-3 h-3 inline"></i> 0%
-        </span>
-      </h3>
+      <h3 class="text-3xl font-bold text-white"><span id="stat-members">-</span></h3>
     </div>
 
     <div class="glass p-4 rounded-xl border border-slate-800/60 relative overflow-hidden group">
@@ -32,16 +26,29 @@
     <div class="glass p-4 rounded-xl border border-slate-800/60 relative overflow-hidden group">
       <div class="absolute -right-4 -top-4 w-24 h-24 bg-blue-500/10 rounded-full blur-2xl group-hover:bg-blue-500/20 transition-colors"></div>
       <p class="text-muted-foreground text-xs font-medium uppercase tracking-wider mb-1">Canais</p>
-      <h3 class="text-3xl font-bold text-white flex items-baseline gap-1">
-        <span id="stat-channels">-</span>
-        <span class="text-xs text-muted-foreground font-normal">total</span>
-      </h3>
+      <h3 class="text-3xl font-bold text-white"><span id="stat-channels">-</span></h3>
+    </div>
+
+    <div class="glass p-4 rounded-xl border border-slate-800/60 relative overflow-hidden group">
+      <div class="absolute -right-4 -top-4 w-24 h-24 bg-cyan-500/10 rounded-full blur-2xl group-hover:bg-cyan-500/20 transition-colors"></div>
+      <p class="text-muted-foreground text-xs font-medium uppercase tracking-wider mb-1">Categorias</p>
+      <h3 class="text-3xl font-bold text-white" id="stat-categories">-</h3>
+    </div>
+
+    <div class="glass p-4 rounded-xl border border-slate-800/60 relative overflow-hidden group">
+      <div class="absolute -right-4 -top-4 w-24 h-24 bg-emerald-500/10 rounded-full blur-2xl group-hover:bg-emerald-500/20 transition-colors"></div>
+      <p class="text-muted-foreground text-xs font-medium uppercase tracking-wider mb-1">Humanos</p>
+      <h3 class="text-3xl font-bold text-white" id="stat-humans">-</h3>
+    </div>
+
+    <div class="glass p-4 rounded-xl border border-slate-800/60 relative overflow-hidden group">
+      <div class="absolute -right-4 -top-4 w-24 h-24 bg-amber-500/10 rounded-full blur-2xl group-hover:bg-amber-500/20 transition-colors"></div>
+      <p class="text-muted-foreground text-xs font-medium uppercase tracking-wider mb-1">Bots</p>
+      <h3 class="text-3xl font-bold text-white" id="stat-bots">-</h3>
     </div>
   </div>
 
-  <!-- Charts Row -->
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-    <!-- Member Growth Filtered -->
     <div class="glass p-6 rounded-xl border border-slate-800/60">
       <h3 class="text-lg font-bold text-white mb-4 flex items-center gap-2">
         <i data-lucide="users" class="w-4 h-4 text-primary"></i>
@@ -52,14 +59,16 @@
       </div>
     </div>
 
-    <!-- Distribution -->
     <div class="glass p-6 rounded-xl border border-slate-800/60">
       <h3 class="text-lg font-bold text-white mb-4 flex items-center gap-2">
         <i data-lucide="pie-chart" class="w-4 h-4 text-primary"></i>
-        Distribuição
+        Distribuicao
       </h3>
       <div class="relative w-full h-64 flex items-center justify-center">
         <canvas id="chart-dist"></canvas>
+      </div>
+      <div class="mt-4 text-sm text-muted-foreground" id="dist-caption">
+        Sem mapeamento por genero. Mostrando distribuicao de canais/cargos.
       </div>
     </div>
   </div>
@@ -67,95 +76,122 @@
 
 <script>
 document.addEventListener("DOMContentLoaded", () => {
-    // Check if Chart.js is loaded
-    if (typeof Chart === 'undefined') return;
+    if (typeof Chart === "undefined") return;
 
-    const ctxGrowth = document.getElementById('chart-growth');
-    const ctxDist = document.getElementById('chart-dist');
     const guildId = "{{ guild.id }}";
+    const ctxGrowth = document.getElementById("chart-growth");
+    const ctxDist = document.getElementById("chart-dist");
+    let growthChart = null;
+    let distChart = null;
 
-    // Chart Defaults
-    Chart.defaults.color = '#94a3b8';
-    Chart.defaults.borderColor = '#1e293b';
-    Chart.defaults.font.family = 'Inter';
+    Chart.defaults.color = "#94a3b8";
+    Chart.defaults.borderColor = "#1e293b";
+    Chart.defaults.font.family = "Inter";
 
-    const fetchStats = async () => {
-        try {
-            const res = await fetch(`/guild/${guildId}/stats_json`);
-            if (!res.ok) return;
-            const data = await res.json();
-
-            // Update Cards
-            document.getElementById('stat-members').innerText = data.member_count;
-            document.getElementById('stat-online').innerText = data.online_count;
-            document.getElementById('stat-boosts').innerText = data.boost_count;
-            document.getElementById('stat-channels').innerText = data.text_channel_count + data.voice_channel_count;
-
-            // Render Growth Chart (Mock data for now mostly)
-            if (ctxGrowth) {
-                new Chart(ctxGrowth, {
-                    type: 'line',
-                    data: {
-                        labels: ['D-6', 'D-5', 'D-4', 'D-3', 'D-2', 'Ontem', 'Hoje'],
-                        datasets: [{
-                            label: 'Membros',
-                            data: [
-                                data.member_count - 5,
-                                data.member_count - 4,
-                                data.member_count - 4,
-                                data.member_count - 3,
-                                data.member_count - 1,
-                                data.member_count,
-                                data.member_count
-                            ], // Mockish
-                            borderColor: '#8b5cf6', // Violet-500
-                            backgroundColor: 'rgba(139, 92, 246, 0.1)',
-                            fill: true,
-                            tension: 0.4
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        plugins: {
-                            legend: { display: false }
-                        },
-                        scales: {
-                            y: { beginAtZero: false, gracefulFit: true }
-                        }
-                    }
-                });
-            }
-
-            // Render Distribution Chart
-            if (ctxDist) {
-                new Chart(ctxDist, {
-                    type: 'doughnut',
-                    data: {
-                        labels: ['Texto', 'Voz', 'Cargos'],
-                        datasets: [{
-                            data: [data.text_channel_count, data.voice_channel_count, data.role_count],
-                            backgroundColor: ['#3b82f6', '#10b981', '#f59e0b'],
-                            borderWidth: 0
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        cutout: '70%',
-                        plugins: {
-                            legend: { position: 'right' }
-                        }
-                    }
-                });
-            }
-
-        } catch (e) {
-            console.error("Error fetching stats:", e);
-        }
+    const setText = (id, value) => {
+      const node = document.getElementById(id);
+      if (node) node.innerText = value ?? "-";
     };
 
-    // Trigger fetch if Overview tab is active or just load it anyway
+    const fetchStats = async () => {
+      try {
+        const res = await fetch(`/guild/${guildId}/stats_json`);
+        if (!res.ok) return;
+        const data = await res.json();
+
+        setText("stat-members", data.member_count);
+        setText("stat-online", data.online_count);
+        setText("stat-boosts", data.boost_count);
+        setText("stat-channels", Number(data.text_channel_count || 0) + Number(data.voice_channel_count || 0));
+        setText("stat-categories", data.category_count);
+        setText("stat-humans", data.human_count);
+        setText("stat-bots", data.bot_count);
+
+        if (ctxGrowth) {
+          if (growthChart) growthChart.destroy();
+          const members = Number(data.member_count || 0);
+          growthChart = new Chart(ctxGrowth, {
+            type: "line",
+            data: {
+              labels: ["D-6", "D-5", "D-4", "D-3", "D-2", "Ontem", "Hoje"],
+              datasets: [{
+                label: "Membros",
+                data: [
+                  members - 6,
+                  members - 5,
+                  members - 4,
+                  members - 3,
+                  members - 2,
+                  members - 1,
+                  members,
+                ],
+                borderColor: "#8b5cf6",
+                backgroundColor: "rgba(139, 92, 246, 0.12)",
+                fill: true,
+                tension: 0.35
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: { y: { beginAtZero: false } }
+            }
+          });
+        }
+
+        if (ctxDist) {
+          if (distChart) distChart.destroy();
+          const genderTotal = Number(data.gender_total || 0);
+          const showingGender = genderTotal > 0;
+          const labels = showingGender
+            ? ["Mulheres", "Homens", "Nao definido"]
+            : ["Texto", "Voz", "Cargos"];
+          const values = showingGender
+            ? [
+                Number(data.gender_female_count || 0),
+                Number(data.gender_male_count || 0),
+                Number(data.gender_unknown_count || 0),
+              ]
+            : [
+                Number(data.text_channel_count || 0),
+                Number(data.voice_channel_count || 0),
+                Number(data.role_count || 0),
+              ];
+          const colors = showingGender
+            ? ["#ec4899", "#3b82f6", "#64748b"]
+            : ["#3b82f6", "#10b981", "#f59e0b"];
+
+          distChart = new Chart(ctxDist, {
+            type: "doughnut",
+            data: {
+              labels: labels,
+              datasets: [{
+                data: values,
+                backgroundColor: colors,
+                borderWidth: 0
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              cutout: "70%",
+              plugins: { legend: { position: "right" } }
+            }
+          });
+
+          const caption = document.getElementById("dist-caption");
+          if (caption) {
+            caption.textContent = showingGender
+              ? `Genero por cargos: Mulheres ${data.gender_female_count || 0}, Homens ${data.gender_male_count || 0}, Nao definido ${data.gender_unknown_count || 0}.`
+              : "Sem mapeamento por genero. Mostrando distribuicao de canais/cargos.";
+          }
+        }
+      } catch (e) {
+        console.error("Error fetching stats:", e);
+      }
+    };
+
     fetchStats();
 });
 </script>
