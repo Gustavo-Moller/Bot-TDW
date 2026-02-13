@@ -68,6 +68,15 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
 - O `tools/vertra_deploy.py` carrega o `.env` automaticamente.
 - `vertra_upload/` e `vertra_upload.zip` sao gerados e nao devem ir para o git.
 
+### Startup robusto no Vertra (sem erro de aspas/caminho)
+
+- Use este comando unico no Vertra:
+  - `python tools/vertra_bootstrap.py`
+- O script:
+  - encontra `requirements.txt` automaticamente
+  - instala dependencias
+  - inicia `main.py`
+
 ## PostgreSQL (fase SaaS)
 
 - Variaveis novas:
