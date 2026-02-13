@@ -81,6 +81,20 @@
           display: none !important;
         }
       }
+
+      @media (max-width: 767px) {
+        .animate-in,
+        .fade-in,
+        .slide-in-from-bottom-2,
+        .slide-in-from-bottom-4 {
+          animation: none !important;
+          transition: none !important;
+        }
+
+        .glass {
+          backdrop-filter: none !important;
+        }
+      }
     </style>
     <style type="text/tailwindcss">
       @layer base {
@@ -294,9 +308,16 @@
     </main>
 
     <script>
-      // Initialize Lucide Icons
-      if (window.lucide && typeof window.lucide.createIcons === "function") {
-        window.lucide.createIcons();
+      // Initialize icons after first paint to reduce main-thread blocking.
+      const initIcons = () => {
+        if (window.lucide && typeof window.lucide.createIcons === "function") {
+          window.lucide.createIcons();
+        }
+      };
+      if (window.requestAnimationFrame) {
+        window.requestAnimationFrame(initIcons);
+      } else {
+        window.setTimeout(initIcons, 0);
       }
 
       // Mobile Menu Logic
