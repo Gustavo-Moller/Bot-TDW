@@ -73,6 +73,12 @@ def install_http_layer(app: FastAPI) -> None:
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Permissions-Policy"] = "geolocation=(), camera=(), microphone=()"
+        path = str(request.url.path or "")
+        if path.startswith("/static/"):
+            # Static assets are fingerprinted/versioned in URLs and can be cached long-term.
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif path.startswith("/uploads/"):
+            response.headers["Cache-Control"] = "public, max-age=3600"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
             "script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://unpkg.com https://cdn.jsdelivr.net; "

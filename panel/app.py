@@ -5,6 +5,7 @@ import secrets
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -51,6 +52,10 @@ app.add_middleware(
     max_age=config.PANEL_SESSION_SECONDS,
     https_only=bool(config.PANEL_COOKIE_SECURE),
     same_site=_cookie_samesite,
+)
+app.add_middleware(
+    GZipMiddleware,
+    minimum_size=1024,
 )
 
 # Static Files
