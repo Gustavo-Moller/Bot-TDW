@@ -170,6 +170,12 @@ def _rewrite_sqlite_compat_for_postgres(query: str) -> str:
         sql,
         flags=re.IGNORECASE,
     )
+    sql = re.sub(
+        r"\s+COLLATE\s+NOCASE\b",
+        "",
+        sql,
+        flags=re.IGNORECASE,
+    )
     if re.search(r"\bINSERT\s+INTO\b", sql, flags=re.IGNORECASE) and "ON CONFLICT" not in sql.upper():
         if re.search(r"\bINSERT\s+OR\s+IGNORE\s+INTO\b", query, flags=re.IGNORECASE):
             sql = f"{sql.strip()} ON CONFLICT DO NOTHING"
