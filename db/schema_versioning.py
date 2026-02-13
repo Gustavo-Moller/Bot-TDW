@@ -65,8 +65,49 @@ def _migration_20260212_add_tenant_owner_columns() -> None:
     )
 
 
+def _migration_20260212_convert_discord_ids_to_bigint() -> None:
+    if database.current_backend() != "postgres":
+        return
+
+    rows = database.fetchall(
+        """
+        SELECT table_name, column_name, data_type
+        FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND (
+            column_name = 'guild_id'
+            OR column_name = 'user_id'
+            OR column_name = 'role_id'
+            OR column_name = 'channel_id'
+            OR column_name = 'category_id'
+            OR column_name = 'message_id'
+            OR column_name = 'author_id'
+            OR column_name = 'owner_id'
+            OR column_name = 'target_id'
+            OR column_name = 'admin_id'
+            OR column_name = 'tenant_owner_id'
+            OR column_name = 'discord_user_id'
+            OR column_name = 'vip_role_id'
+            OR column_name = 'ticket_channel_id'
+          )
+          AND data_type = 'integer'
+        ORDER BY table_name, column_name
+        """
+    )
+
+    for table_name, column_name, _ in rows:
+        table = str(table_name or "").strip()
+        column = str(column_name or "").strip()
+        if not table or not column:
+            continue
+        database.execute(
+            f'ALTER TABLE "{table}" ALTER COLUMN "{column}" TYPE BIGINT'
+        )
+
+
 MIGRATIONS: list[tuple[str, MigrationFn]] = [
     ("20260212_add_tenant_owner_columns", _migration_20260212_add_tenant_owner_columns),
+    ("20260212_convert_discord_ids_to_bigint", _migration_20260212_convert_discord_ids_to_bigint),
 ]
 
 

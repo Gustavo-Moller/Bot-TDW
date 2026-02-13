@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+import re
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +35,7 @@ _db_conn: sqlite3.Connection | None = None
 _db_engine = None
 _db_lock = threading.Lock()
 _db_backend: str | None = None
+_pg_pk_cache: dict[str, tuple[str, ...]] = {}
 
 
 def _is_postgres_url(url: str) -> bool:
@@ -110,14 +112,17 @@ def current_backend() -> str:
 
 def _execute_postgres(query: str, params: tuple[Any, ...]) -> None:
     assert _db_engine is not None
-    sql, bind_params = convert_qmark_to_named(query, params)
+    rewritten = _rewrite_sqlite_compat_for_postgres(str(query or ""))
+    rewritten = _rewrite_insert_or_replace_for_postgres(rewritten)
+    sql, bind_params = convert_qmark_to_named(rewritten, params)
     with _db_engine.begin() as conn:
         conn.execute(text(sql), bind_params)
 
 
 def _fetchone_postgres(query: str, params: tuple[Any, ...]) -> tuple[Any, ...] | None:
     assert _db_engine is not None
-    sql, bind_params = convert_qmark_to_named(query, params)
+    rewritten = _rewrite_sqlite_compat_for_postgres(str(query or ""))
+    sql, bind_params = convert_qmark_to_named(rewritten, params)
     with _db_engine.connect() as conn:
         result = conn.execute(text(sql), bind_params)
         row = result.fetchone()
@@ -126,11 +131,108 @@ def _fetchone_postgres(query: str, params: tuple[Any, ...]) -> tuple[Any, ...] |
 
 def _fetchall_postgres(query: str, params: tuple[Any, ...]) -> list[tuple[Any, ...]]:
     assert _db_engine is not None
-    sql, bind_params = convert_qmark_to_named(query, params)
+    rewritten = _rewrite_sqlite_compat_for_postgres(str(query or ""))
+    sql, bind_params = convert_qmark_to_named(rewritten, params)
     with _db_engine.connect() as conn:
         result = conn.execute(text(sql), bind_params)
         rows = result.fetchall()
     return [tuple(row) for row in rows]
+
+
+def _rewrite_sqlite_compat_for_postgres(query: str) -> str:
+    sql = str(query or "")
+    if not sql:
+        return sql
+
+    # Discord IDs (snowflakes) excedem INTEGER em PostgreSQL.
+    sql = re.sub(
+        r"\b([a-zA-Z_][\w]*_id)\s+INTEGER\b",
+        r"\1 BIGINT",
+        sql,
+        flags=re.IGNORECASE,
+    )
+
+    sql = re.sub(
+        r"\bINTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT\b",
+        "BIGSERIAL PRIMARY KEY",
+        sql,
+        flags=re.IGNORECASE,
+    )
+    sql = re.sub(
+        r"\bAUTOINCREMENT\b",
+        "",
+        sql,
+        flags=re.IGNORECASE,
+    )
+    sql = re.sub(
+        r"\bINSERT\s+OR\s+IGNORE\s+INTO\b",
+        "INSERT INTO",
+        sql,
+        flags=re.IGNORECASE,
+    )
+    if re.search(r"\bINSERT\s+INTO\b", sql, flags=re.IGNORECASE) and "ON CONFLICT" not in sql.upper():
+        if re.search(r"\bINSERT\s+OR\s+IGNORE\s+INTO\b", query, flags=re.IGNORECASE):
+            sql = f"{sql.strip()} ON CONFLICT DO NOTHING"
+    return sql
+
+
+def _get_postgres_pk_columns(table_name: str) -> tuple[str, ...]:
+    table = str(table_name or "").strip()
+    if not table:
+        return ()
+    cached = _pg_pk_cache.get(table)
+    if cached is not None:
+        return cached
+    assert _db_engine is not None
+    sql = """
+    SELECT a.attname
+    FROM pg_index i
+    JOIN pg_attribute a
+      ON a.attrelid = i.indrelid
+     AND a.attnum = ANY(i.indkey)
+    WHERE i.indrelid = to_regclass(:table_name)
+      AND i.indisprimary
+    ORDER BY array_position(i.indkey, a.attnum)
+    """
+    with _db_engine.connect() as conn:
+        rows = conn.execute(text(sql), {"table_name": table}).fetchall()
+    cols = tuple(str(r[0]) for r in rows if r and r[0])
+    _pg_pk_cache[table] = cols
+    return cols
+
+
+def _rewrite_insert_or_replace_for_postgres(query: str) -> str:
+    sql = str(query or "")
+    if not re.search(r"\bINSERT\s+OR\s+REPLACE\s+INTO\b", sql, flags=re.IGNORECASE):
+        return sql
+
+    pattern = re.compile(
+        r"INSERT\s+OR\s+REPLACE\s+INTO\s+([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*VALUES\s*\(([^)]*)\)",
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    match = pattern.search(sql)
+    if not match:
+        logger.warning("Query INSERT OR REPLACE nao reconhecida para rewrite postgres; usando fallback.")
+        return re.sub(r"\bINSERT\s+OR\s+REPLACE\s+INTO\b", "INSERT INTO", sql, flags=re.IGNORECASE)
+
+    table = match.group(1).strip()
+    columns = [c.strip() for c in match.group(2).split(",") if c.strip()]
+    values_sql = match.group(3).strip()
+    pk_cols = [c for c in _get_postgres_pk_columns(table) if c in columns]
+    if not pk_cols:
+        logger.warning("Tabela %s sem PK detectada para INSERT OR REPLACE; usando INSERT simples.", table)
+        return re.sub(r"\bINSERT\s+OR\s+REPLACE\s+INTO\b", "INSERT INTO", sql, flags=re.IGNORECASE)
+
+    update_cols = [c for c in columns if c not in pk_cols]
+    conflict_target = ", ".join(pk_cols)
+    if update_cols:
+        set_clause = ", ".join(f"{col}=EXCLUDED.{col}" for col in update_cols)
+        upsert_tail = f" ON CONFLICT ({conflict_target}) DO UPDATE SET {set_clause}"
+    else:
+        upsert_tail = f" ON CONFLICT ({conflict_target}) DO NOTHING"
+
+    rebuilt = f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({values_sql}){upsert_tail}"
+    return pattern.sub(rebuilt, sql, count=1)
 
 
 def execute(query: str, params: tuple[Any, ...] = ()) -> None:
