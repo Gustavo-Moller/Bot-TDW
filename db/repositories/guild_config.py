@@ -31,6 +31,8 @@ CACHE_TTL_SECONDS: int = 60
 _cache: dict[int, tuple[GuildConfig, float]] = {}
 _cache_lock = threading.Lock()
 logger = logging.getLogger("db.guild_config")
+_guild_id_bigint_checked = False
+_guild_id_bigint_lock = threading.Lock()
 
 
 def _normalize_domains(values) -> list[str]:
@@ -402,6 +404,38 @@ def init_guild_config_table() -> None:
         if name in existing:
             continue
         database.execute(f"ALTER TABLE guild_configs ADD COLUMN {definition}")
+    _ensure_guild_id_bigint_postgres()
+
+
+def _ensure_guild_id_bigint_postgres() -> None:
+    global _guild_id_bigint_checked
+    if _guild_id_bigint_checked:
+        return
+    if database.current_backend() != "postgres":
+        _guild_id_bigint_checked = True
+        return
+
+    with _guild_id_bigint_lock:
+        if _guild_id_bigint_checked:
+            return
+        row = database.fetchone(
+            """
+            SELECT data_type
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'guild_configs'
+              AND column_name = 'guild_id'
+            """
+        )
+        data_type = str(row[0]).strip().lower() if row and row[0] else ""
+        if data_type == "integer":
+            database.execute(
+                'ALTER TABLE guild_configs ALTER COLUMN guild_id TYPE BIGINT'
+            )
+            logger.warning(
+                "Auto-heal Postgres aplicado: guild_configs.guild_id convertido para BIGINT."
+            )
+        _guild_id_bigint_checked = True
 
 
 
@@ -1049,6 +1083,7 @@ def _insert_config(config_obj: GuildConfig) -> None:
     Args:
         config_obj: GuildConfig instance to persist.
     """
+    _ensure_guild_id_bigint_postgres()
     database.execute(
         "INSERT OR IGNORE INTO guild_configs (guild_id) VALUES (?)",
         (int(config_obj.guild_id),),
