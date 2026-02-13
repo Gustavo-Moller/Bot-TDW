@@ -43,6 +43,11 @@
         "",
         `${window.location.pathname}?${params.toString()}`,
       );
+      document.dispatchEvent(
+        new CustomEvent("panel:tab-changed", {
+          detail: { targetId: String(targetId || "") },
+        }),
+      );
     };
 
     let initial = "sec-overview";
@@ -317,6 +322,89 @@
       });
     });
 
+    const publishStatusClassVariants = {
+      synced: ["border-emerald-500/40", "text-emerald-300", "bg-emerald-500/10"],
+      dup: ["border-amber-500/40", "text-amber-300", "bg-amber-500/10"],
+      pending: ["border-slate-700", "text-slate-300", "bg-slate-800/40"],
+      pendingStrong: ["border-slate-700", "text-slate-300", "bg-slate-800/50"],
+    };
+
+    const clearPublishStatusClasses = (node) => {
+      Object.values(publishStatusClassVariants).flat().forEach((cls) => {
+        node.classList.remove(cls);
+      });
+    };
+
+    const statusLabelForKey = (key, sync) => {
+      const state = String(sync?.state || "");
+      const count = Number(sync?.count || 0);
+      const synced = !!sync?.synced;
+      const duplicated = !!sync?.has_duplicates;
+      if (key === "support" || key === "insta_verification") {
+        if (synced) return "Sincronizado";
+        if (duplicated) return `Duplicado (${count})`;
+        if (state === "missing_channel") return "Canal não definido";
+        return "Não publicado";
+      }
+      if (synced) return "Publicado";
+      if (duplicated) return `Duplicado (${count})`;
+      if (state === "missing_channel") return "Sem canal";
+      return "Pendente";
+    };
+
+    const applyPublishSyncStatus = (statusMap) => {
+      const nodes = document.querySelectorAll("[data-publish-status-chip='1']");
+      nodes.forEach((node) => {
+        const key = String(node.getAttribute("data-publish-status-key") || "").trim();
+        if (!key) return;
+        const sync = statusMap?.[key] || {};
+        const synced = !!sync?.synced;
+        const duplicated = !!sync?.has_duplicates;
+        clearPublishStatusClasses(node);
+        const variant = synced
+          ? publishStatusClassVariants.synced
+          : duplicated
+            ? publishStatusClassVariants.dup
+            : (key === "support" || key === "insta_verification")
+              ? publishStatusClassVariants.pendingStrong
+              : publishStatusClassVariants.pending;
+        variant.forEach((cls) => node.classList.add(cls));
+        node.textContent = statusLabelForKey(key, sync);
+      });
+    };
+
+    let publishStatusLoaded = false;
+    let publishStatusLoading = false;
+    const ensurePublishStatusLoaded = async () => {
+      if (publishStatusLoaded || publishStatusLoading) return;
+      publishStatusLoading = true;
+      try {
+        const response = await fetch(`/api/guild/${guildId}/publish-sync-status`, {
+          headers: { accept: "application/json" },
+          credentials: "same-origin",
+        });
+        if (!response.ok) return;
+        const payload = await response.json();
+        if (!payload?.ok) return;
+        applyPublishSyncStatus(payload.publish_sync_status || {});
+        publishStatusLoaded = true;
+      } catch (_err) {
+        // silencioso: mantém fallback renderizado no SSR
+      } finally {
+        publishStatusLoading = false;
+      }
+    };
+
+    if (initial === "sec-embeds" || initial === "sec-suporte") {
+      ensurePublishStatusLoaded();
+    }
+    document.addEventListener("panel:tab-changed", (event) => {
+      const targetId = String(event?.detail?.targetId || "");
+      if (targetId === "sec-embeds" || targetId === "sec-suporte") {
+        ensurePublishStatusLoaded();
+      }
+    });
+
     // --- 3.2 Tenancy Staff Manager ---
     const tenantOwnerNode = document.getElementById("tenant-owner-id-display");
     const tenantStaffListNode = document.getElementById("tenant-staff-list");
@@ -477,6 +565,10 @@
             showToast(json?.error || "Falha ao corrigir duplicados.", "error");
             return;
           }
+          if (json?.publish_sync_status) {
+            applyPublishSyncStatus(json.publish_sync_status);
+            publishStatusLoaded = true;
+          }
           const removed = Number(json.removed || 0);
           if (removed > 0) {
             showToast(`Duplicados removidos: ${removed}.`, "success");
@@ -518,6 +610,10 @@
           if (!res.ok || !json?.ok) {
             showToast(json?.error || "Falha ao corrigir tudo.", "error");
             return;
+          }
+          if (json?.publish_sync_status) {
+            applyPublishSyncStatus(json.publish_sync_status);
+            publishStatusLoaded = true;
           }
           const removed = Number(json.removed || 0);
           if (removed > 0) {

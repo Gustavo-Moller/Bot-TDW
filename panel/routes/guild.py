@@ -109,10 +109,16 @@ os.makedirs(UPLOADS_DIR, exist_ok=True)
 
 _PUBLISH_SYNC_CACHE_TTL_SECONDS = 25.0
 _publish_sync_cache: dict[int, tuple[float, dict[str, dict[str, object]]]] = {}
+_GUILD_CONTEXT_CACHE_TTL_SECONDS = 20.0
+_guild_context_cache: dict[int, tuple[float, tuple]] = {}
 
 
 def _invalidate_publish_sync_cache(guild_id: int) -> None:
     _publish_sync_cache.pop(int(guild_id), None)
+
+
+def _invalidate_guild_context_cache(guild_id: int) -> None:
+    _guild_context_cache.pop(int(guild_id), None)
 
 
 def _growth_timezone() -> timezone | ZoneInfo:
@@ -2268,6 +2274,19 @@ def _build_guild_context(guild, config_obj, commands=None):
     )
 
 
+def _get_guild_context_cached(guild, config_obj, commands=None):
+    guild_id = int(getattr(guild, "id", 0) or 0)
+    if guild_id <= 0:
+        return _build_guild_context(guild, config_obj, commands=commands)
+    now = time.time()
+    cached = _guild_context_cache.get(guild_id)
+    if cached and (now - float(cached[0])) <= _GUILD_CONTEXT_CACHE_TTL_SECONDS:
+        return cached[1]
+    context_tuple = _build_guild_context(guild, config_obj, commands=commands)
+    _guild_context_cache[guild_id] = (now, context_tuple)
+    return context_tuple
+
+
 def _json_safe(value):
     if is_dataclass(value):
         return _json_safe(asdict(value))
@@ -2561,15 +2580,26 @@ async def guild_view(request: Request, guild_id: int):
         roles,
         emoji_catalog,
         commands,
-    ) = _build_guild_context(guild, config_obj)
+    ) = _get_guild_context_cached(guild, config_obj)
     build_context_ms = (time.perf_counter() - t1) * 1000.0
     tab = str(request.query_params.get("tab") or "overview").strip().lower()
     active_section = _normalize_section(tab)
+    active_tab = _section_slug(active_section)
+    include_vip_members = active_tab == "vip"
+    include_publish_sync = active_tab in {"embeds", "suporte"}
     t2 = time.perf_counter()
-    vip_members_data, vip_payment_settings, publish_sync_status = await asyncio.gather(
-        _load_vip_members_panel_data(request, guild, config_obj),
+    vip_members_data, vip_payment_settings = await asyncio.gather(
+        (
+            _load_vip_members_panel_data(request, guild, config_obj)
+            if include_vip_members
+            else asyncio.sleep(0, result={"items": [], "page": 1, "pages": 1, "total": 0, "q": "", "status": "active", "page_size": 15})
+        ),
         get_vip_payment_settings(guild.id),
-        _get_publish_sync_status_cached(guild, config_obj),
+    )
+    publish_sync_status = (
+        await _get_publish_sync_status_cached(guild, config_obj)
+        if include_publish_sync
+        else {}
     )
     parallel_load_ms = (time.perf_counter() - t2) * 1000.0
     
@@ -2583,6 +2613,8 @@ async def guild_view(request: Request, guild_id: int):
                 "config_fetch_ms": round(config_fetch_ms, 2),
                 "build_context_ms": round(build_context_ms, 2),
                 "parallel_load_ms": round(parallel_load_ms, 2),
+                "include_vip_members": bool(include_vip_members),
+                "include_publish_sync": bool(include_publish_sync),
                 "total_ms": round(total_ms, 2),
             },
             ensure_ascii=True,
@@ -2623,14 +2655,20 @@ async def guild_bootstrap_api(request: Request, guild_id: int):
     config_obj = await get_guild_config(guild.id)
     config_fetch_ms = (time.perf_counter() - t0) * 1000.0
     t1 = time.perf_counter()
-    channels, categories, roles, emoji_catalog, commands = _build_guild_context(guild, config_obj)
+    channels, categories, roles, emoji_catalog, commands = _get_guild_context_cached(guild, config_obj)
     build_context_ms = (time.perf_counter() - t1) * 1000.0
     tab = str(request.query_params.get("tab") or "").strip().lower()
     include_publish = str(request.query_params.get("include_publish") or "").strip() in {"1", "true", "yes"}
-    include_publish_sync = include_publish or tab in {"embeds", "suporte"}
+    include_vip = str(request.query_params.get("include_vip") or "").strip() in {"1", "true", "yes"}
+    include_vip_members = include_vip or tab in {"vip", ""}
+    include_publish_sync = include_publish or tab in {"embeds", "suporte", ""}
     t2 = time.perf_counter()
     vip_members_data, vip_payment_settings = await asyncio.gather(
-        _load_vip_members_panel_data(request, guild, config_obj),
+        (
+            _load_vip_members_panel_data(request, guild, config_obj)
+            if include_vip_members
+            else asyncio.sleep(0, result={"items": [], "page": 1, "pages": 1, "total": 0, "q": "", "status": "active", "page_size": 15})
+        ),
         get_vip_payment_settings(guild.id),
     )
     publish_sync_status = (
@@ -2648,6 +2686,7 @@ async def guild_bootstrap_api(request: Request, guild_id: int):
                 "config_fetch_ms": round(config_fetch_ms, 2),
                 "build_context_ms": round(build_context_ms, 2),
                 "parallel_load_ms": round(parallel_load_ms, 2),
+                "include_vip_members": bool(include_vip_members),
                 "include_publish_sync": bool(include_publish_sync),
                 "total_ms": round(total_ms, 2),
             },
@@ -2683,6 +2722,19 @@ async def guild_active_giveaways_api(request: Request, guild_id: int):
     channels = list(getattr(guild, "channels", []) or [])
     items = _build_active_giveaways_payload(guild, channels)
     return JSONResponse({"ok": True, "items": items, "count": len(items)})
+
+
+@router.get("/api/guild/{guild_id}/publish-sync-status", response_class=JSONResponse)
+async def guild_publish_sync_status_api(request: Request, guild_id: int):
+    redirect = require_login(request)
+    if redirect:
+        return JSONResponse({"ok": False, "error": "Nao autorizado."}, status_code=401)
+    guild, error_response = _get_guild_or_error(request, guild_id)
+    if error_response:
+        return JSONResponse({"ok": False, "error": "Servidor invalido."}, status_code=404)
+    config_obj = await get_guild_config(guild.id)
+    publish_sync_status = await _get_publish_sync_status_cached(guild, config_obj)
+    return JSONResponse({"ok": True, "publish_sync_status": publish_sync_status})
 
 
 @router.post("/guild/{guild_id}/publish-sync/fix", response_class=JSONResponse)
@@ -2781,6 +2833,11 @@ async def guild_vip_members(request: Request, guild_id: int):
     cfg = await get_guild_config(guild.id)
     data = await _load_vip_members_panel_data(request, guild, cfg)
     return JSONResponse({"ok": True, **data})
+
+
+@router.get("/api/guild/{guild_id}/vip-members", response_class=JSONResponse)
+async def guild_vip_members_api(request: Request, guild_id: int):
+    return await guild_vip_members(request, guild_id)
 
 
 @router.post("/guild/{guild_id}/vip-members/sync", response_class=HTMLResponse)

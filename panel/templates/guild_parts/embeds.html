@@ -69,7 +69,7 @@
                 {% if key in ['support', 'insta_verification', 'rules', 'booster', 'influencer', 'notifications'] %}
                 <div class="mt-1">
                   <div class="flex items-center justify-between gap-2">
-                    <span class="inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] {% if sync.get('synced') %}border-emerald-500/40 text-emerald-300 bg-emerald-500/10{% elif sync.get('has_duplicates') %}border-amber-500/40 text-amber-300 bg-amber-500/10{% else %}border-slate-700 text-slate-300 bg-slate-800/40{% endif %}">
+                    <span data-publish-status-chip="1" data-publish-status-key="{{ key }}" class="inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] {% if sync.get('synced') %}border-emerald-500/40 text-emerald-300 bg-emerald-500/10{% elif sync.get('has_duplicates') %}border-amber-500/40 text-amber-300 bg-amber-500/10{% else %}border-slate-700 text-slate-300 bg-slate-800/40{% endif %}">
                       {% if sync.get('synced') %}Publicado{% elif sync.get('has_duplicates') %}Duplicado ({{ sync.get('count', 0) }}){% elif sync.get('state') == 'missing_channel' %}Sem canal{% else %}Pendente{% endif %}
                     </span>
                     <button

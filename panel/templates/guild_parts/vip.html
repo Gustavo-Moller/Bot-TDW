@@ -473,6 +473,7 @@
 
         let currentPage = {{ vip_members_page or 1 }};
         let currentPages = {{ vip_members_pages or 1 }};
+        let vipRowsLoaded = !!tbody.querySelector("button[data-vip-manage='1']");
         const vipRoleOptions = [
             {% for role in roles if role.id in (current.vip_role_ids or []) %}
             { id: {{ role.id }}, name: {{ role.name | tojson }} },
@@ -611,7 +612,15 @@
             renderRows(payload.items || []);
             updatePager(payload);
             updateStatsFromItems(payload.items || []);
+            vipRowsLoaded = true;
             setLoading(false, "Lista atualizada.");
+        };
+
+        const autoLoadVipRows = async () => {
+            const vipSection = document.getElementById("sec-vip");
+            const isVisible = vipSection && vipSection.style.display !== "none";
+            if (!isVisible || vipRowsLoaded) return;
+            await fetchRows(1);
         };
 
         const maybeEnsureByNumericQuery = async () => {
@@ -969,6 +978,13 @@
                 active: !!row.querySelector(".bg-green-500\\/10"),
             }))
         );
+        autoLoadVipRows();
+        document.addEventListener("panel:tab-changed", (event) => {
+            const targetId = String(event?.detail?.targetId || "");
+            if (targetId === "sec-vip") {
+                autoLoadVipRows();
+            }
+        });
     });
 </script>
 

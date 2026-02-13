@@ -151,7 +151,7 @@
           <p class="text-[11px] uppercase tracking-wide text-slate-400">Ações rápidas</p>
           {% set support_sync = (publish_sync_status or {}).get('support', {}) %}
           <div class="flex items-center justify-between gap-2">
-            <span class="inline-flex items-center px-2 py-1 rounded-md border text-xs {% if support_sync.get('synced') %}border-emerald-500/40 text-emerald-300 bg-emerald-500/10{% elif support_sync.get('has_duplicates') %}border-amber-500/40 text-amber-300 bg-amber-500/10{% else %}border-slate-700 text-slate-300 bg-slate-800/50{% endif %}">
+            <span data-publish-status-chip="1" data-publish-status-key="support" class="inline-flex items-center px-2 py-1 rounded-md border text-xs {% if support_sync.get('synced') %}border-emerald-500/40 text-emerald-300 bg-emerald-500/10{% elif support_sync.get('has_duplicates') %}border-amber-500/40 text-amber-300 bg-amber-500/10{% else %}border-slate-700 text-slate-300 bg-slate-800/50{% endif %}">
               {% if support_sync.get('synced') %}Sincronizado{% elif support_sync.get('has_duplicates') %}Duplicado ({{ support_sync.get('count', 0) }}){% elif support_sync.get('state') == 'missing_channel' %}Canal não definido{% else %}Não publicado{% endif %}
             </span>
             <button
@@ -287,7 +287,7 @@
             <p class="text-[11px] uppercase tracking-wide text-slate-400">Ações rápidas</p>
             {% set verification_sync = (publish_sync_status or {}).get('insta_verification', {}) %}
             <div class="flex items-center justify-between gap-2">
-              <span class="inline-flex items-center px-2 py-1 rounded-md border text-xs {% if verification_sync.get('synced') %}border-emerald-500/40 text-emerald-300 bg-emerald-500/10{% elif verification_sync.get('has_duplicates') %}border-amber-500/40 text-amber-300 bg-amber-500/10{% else %}border-slate-700 text-slate-300 bg-slate-800/50{% endif %}">
+              <span data-publish-status-chip="1" data-publish-status-key="insta_verification" class="inline-flex items-center px-2 py-1 rounded-md border text-xs {% if verification_sync.get('synced') %}border-emerald-500/40 text-emerald-300 bg-emerald-500/10{% elif verification_sync.get('has_duplicates') %}border-amber-500/40 text-amber-300 bg-amber-500/10{% else %}border-slate-700 text-slate-300 bg-slate-800/50{% endif %}">
                 {% if verification_sync.get('synced') %}Sincronizado{% elif verification_sync.get('has_duplicates') %}Duplicado ({{ verification_sync.get('count', 0) }}){% elif verification_sync.get('state') == 'missing_channel' %}Canal não definido{% else %}Não publicado{% endif %}
               </span>
               <button
