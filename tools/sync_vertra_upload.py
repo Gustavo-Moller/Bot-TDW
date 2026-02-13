@@ -7,7 +7,7 @@ EXCLUDE_DIRS = {"__pycache__", ".git", ".pytest_cache", ".venv", "venv"}
 EXCLUDE_EXTENSIONS = {".pyc"}
 EXCLUDE_NAMES = {".DS_Store"}
 ROOT_FILES = ("main.py", "config.py", "requirements.txt")
-SYNC_DIRS = ("app", "assets", "db", "panel", "utils")
+SYNC_DIRS = ("app", "assets", "db", "panel", "utils", "tools")
 
 
 def _should_include_file(name: str) -> bool:
