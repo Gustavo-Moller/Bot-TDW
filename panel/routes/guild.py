@@ -45,6 +45,10 @@ from db.repositories import (
     list_tenant_staff_ids_sync,
     list_member_growth_snapshots,
     upsert_member_growth_snapshot,
+    get_guild_active_giveaways,
+    get_giveaway,
+    count_entries as count_giveaway_entries,
+    cancel_giveaway,
 )
 from panel.auth import require_login
 from panel.dependencies import (
@@ -1611,11 +1615,11 @@ async def _ensure_vip_member_by_id(guild: discord.Guild, guild_config, user_id: 
         if fetch_err:
             return False, None, str(fetch_err)
     if member is None:
-        return False, None, "Membro nÃ£o encontrado no servidor."
+        return False, None, "Membro não encontrado no servidor."
 
     role_id = _best_member_vip_role_id(member, vip_ids, _role_positions(guild))
     if role_id is None:
-        return False, None, "Membro nÃ£o possui cargo VIP vÃ¡lido."
+        return False, None, "Membro não possui cargo VIP válido."
     await upsert_vip_member(guild.id, int(user_id), int(role_id), source="painel_probe")
     return True, int(role_id), ""
 
@@ -2174,6 +2178,38 @@ def _render_guild_page(
             "vip_price_map": {},
             "vip_pix_expire_minutes": 15,
         }
+    active_giveaways_raw = get_guild_active_giveaways(int(guild.id)) if guild else []
+    channel_name_map = {int(ch.id): str(ch.name) for ch in (channels or [])}
+    active_giveaways = []
+    now_ts = time.time()
+    for giveaway in active_giveaways_raw:
+        giveaway_id = int(giveaway.get("id") or 0)
+        channel_id = int(giveaway.get("channel_id") or 0)
+        host_id = int(giveaway.get("host_id") or 0)
+        ends_at = float(giveaway.get("ends_at") or 0.0)
+        remaining_seconds = max(0, int(ends_at - now_ts))
+        remaining_minutes = remaining_seconds // 60
+        host_member = guild.get_member(host_id) if guild else None
+        host_label = (
+            str(getattr(host_member, "display_name", "") or "")
+            or str(getattr(host_member, "name", "") or "")
+            or f"ID {host_id}"
+        )
+        active_giveaways.append(
+            {
+                "id": giveaway_id,
+                "prize": str(giveaway.get("prize") or ""),
+                "winners_count": int(giveaway.get("winners_count") or 1),
+                "channel_id": channel_id,
+                "channel_name": channel_name_map.get(channel_id, f"canal-{channel_id}"),
+                "host_id": host_id,
+                "host_label": host_label,
+                "entries_count": int(count_giveaway_entries(giveaway_id)),
+                "ends_at_label": _format_ts(ends_at),
+                "remaining_minutes": int(remaining_minutes),
+            }
+        )
+
     tenant_owner_id = int(get_tenant_owner_sync(int(guild.id)) or 0) if guild else 0
     tenant_staff_ids = list_tenant_staff_ids_sync(int(guild.id)) if guild else []
     return templates.TemplateResponse(
@@ -2279,6 +2315,7 @@ def _render_guild_page(
             vip_members_status=vip_members_data.get("status", "active"),
             vip_payment_settings=vip_payment_settings,
             publish_sync_status=publish_sync_status or {},
+            active_giveaways=active_giveaways,
             tenant_owner_id=tenant_owner_id,
             tenant_staff_ids=tenant_staff_ids,
             csrf_token=request.session.get("csrf_token"),
@@ -3104,7 +3141,7 @@ async def guild_config_update(request: Request, guild_id: int):
         form.get("active_section") or request.query_params.get("tab")
     )
 
-    # ValidaÃ§Ã£o CSRF
+    # Validacao CSRF
     csrf_token = request.session.get("csrf_token")
     form_token = str(form.get("csrf_token") or "")
     
@@ -3112,6 +3149,30 @@ async def guild_config_update(request: Request, guild_id: int):
         if wants_json:
             return JSONResponse({"ok": False, "error": "Sessao expirada."}, status_code=400)
         return _render_guild_error(request, "Sessao expirada. Recarregue a pagina.")
+
+    cancel_giveaway_id_raw = str(form.get("cancel_giveaway_id") or "").strip()
+    if cancel_giveaway_id_raw:
+        if not cancel_giveaway_id_raw.isdigit():
+            if wants_json:
+                return JSONResponse({"ok": False, "error": "ID de sorteio invalido."}, status_code=400)
+            return _render_guild_error(request, "ID de sorteio invalido.")
+        giveaway_id = int(cancel_giveaway_id_raw)
+        giveaway = get_giveaway(giveaway_id)
+        if not giveaway or int(giveaway.get("guild_id") or 0) != int(guild.id):
+            if wants_json:
+                return JSONResponse({"ok": False, "error": "Sorteio nao encontrado."}, status_code=404)
+            return _render_guild_error(request, "Sorteio nao encontrado.")
+        if bool(giveaway.get("ended")) or bool(giveaway.get("cancelled")):
+            if wants_json:
+                return JSONResponse({"ok": False, "error": "Sorteio ja encerrado."}, status_code=400)
+            return _render_guild_error(request, "Sorteio ja encerrado.")
+        cancel_giveaway(giveaway_id)
+        if wants_json:
+            return JSONResponse({"ok": True, "cancelled": giveaway_id})
+        return RedirectResponse(
+            f"/guild/{guild.id}?saved=1&tab=modulos",
+            status_code=HTTP_303_SEE_OTHER,
+        )
 
     errors = []
     guild_emoji_ids = {int(emoji.id) for emoji in guild.emojis}

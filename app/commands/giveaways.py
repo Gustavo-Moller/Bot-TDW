@@ -88,14 +88,84 @@ def _extract_giveaway_id_from_message(message: discord.Message | None) -> int:
     if embed is None:
         return 0
     footer_text = str(getattr(getattr(embed, "footer", None), "text", "") or "").strip()
-    match = re.search(r"\bID:\s*(\d+)\b", footer_text)
+    match = re.search(r"\bID:\s*(\d+)\b", footer_text, flags=re.IGNORECASE)
     if match:
         return int(match.group(1))
     title = str(getattr(embed, "title", "") or "").strip()
     match = re.search(r"#(\d+)", title)
     if match:
         return int(match.group(1))
+    description = str(getattr(embed, "description", "") or "").strip()
+    match = re.search(r"\bID:\s*(\d+)\b", description, flags=re.IGNORECASE)
+    if match:
+        return int(match.group(1))
+    for field in list(getattr(embed, "fields", []) or []):
+        haystack = f"{getattr(field, 'name', '')} {getattr(field, 'value', '')}"
+        match = re.search(r"\bID:\s*(\d+)\b", str(haystack), flags=re.IGNORECASE)
+        if match:
+            return int(match.group(1))
     return 0
+
+
+def _extract_prize_from_message(message: discord.Message | None) -> str:
+    if message is None:
+        return "Sorteio"
+    embed = (message.embeds or [None])[0]
+    if embed is None:
+        return "Sorteio"
+    for field in list(getattr(embed, "fields", []) or []):
+        name = str(getattr(field, "name", "") or "").lower()
+        if "pr" in name:
+            value = str(getattr(field, "value", "") or "").strip()
+            if value:
+                return value[:500]
+    return "Sorteio"
+
+
+def _extract_ends_at_from_message(message: discord.Message | None) -> float:
+    if message is None:
+        return datetime.utcnow().timestamp()
+    embed = (message.embeds or [None])[0]
+    if embed is None:
+        return datetime.utcnow().timestamp()
+    for field in list(getattr(embed, "fields", []) or []):
+        raw = f"{getattr(field, 'name', '')} {getattr(field, 'value', '')}"
+        m = re.search(r"<t:(\d+):R>", str(raw))
+        if m:
+            return float(int(m.group(1)))
+    return datetime.utcnow().timestamp()
+
+
+def _extract_host_id_from_message(message: discord.Message | None) -> int:
+    if message is None:
+        return 0
+    embed = (message.embeds or [None])[0]
+    if embed is None:
+        return int(getattr(getattr(message, "author", None), "id", 0) or 0)
+    for field in list(getattr(embed, "fields", []) or []):
+        name = str(getattr(field, "name", "") or "").lower()
+        if "organizador" in name or "host" in name:
+            value = str(getattr(field, "value", "") or "")
+            m = re.search(r"<@!?(\d+)>", value)
+            if m:
+                return int(m.group(1))
+    return int(getattr(getattr(message, "author", None), "id", 0) or 0)
+
+
+def _extract_winners_count_from_message(message: discord.Message | None) -> int:
+    if message is None:
+        return 1
+    embed = (message.embeds or [None])[0]
+    if embed is None:
+        return 1
+    for field in list(getattr(embed, "fields", []) or []):
+        name = str(getattr(field, "name", "") or "").lower()
+        if "vencedor" in name:
+            value = str(getattr(field, "value", "") or "").strip()
+            m = re.search(r"\d+", value)
+            if m:
+                return max(1, int(m.group(0)))
+    return 1
 
 
 #  Embed builder 
@@ -187,9 +257,63 @@ class GiveawayView(discord.ui.View):
             fallback_id = _extract_giveaway_id_from_message(interaction.message)
             if fallback_id > 0:
                 giveaway = giveaways_repo.get_giveaway(fallback_id)
-                if giveaway and interaction.guild and giveaway.get("guild_id") != interaction.guild.id:
-                    giveaway = None
+                if giveaway and interaction.guild:
+                    try:
+                        same_guild = int(giveaway.get("guild_id") or 0) == int(interaction.guild.id)
+                    except (TypeError, ValueError):
+                        same_guild = False
+                    if not same_guild:
+                        giveaway = None
+            if not giveaway and interaction.guild is not None:
+                # Fallback robusto: tenta achar sorteio ativo do canal atual.
+                channel_id = int(getattr(interaction.channel, "id", 0) or 0)
+                active = giveaways_repo.get_guild_active_giveaways(interaction.guild.id)
+                if channel_id > 0:
+                    active = [g for g in active if int(g.get("channel_id") or 0) == channel_id]
+                if len(active) == 1:
+                    giveaway = active[0]
+                elif len(active) > 1:
+                    active.sort(key=lambda g: float(g.get("created_at") or 0.0), reverse=True)
+                    giveaway = active[0]
+            if not giveaway and interaction.guild is not None:
+                # Fallback final: sorteio mais recente no canal (inclui casos de race/latencia de status).
+                channel_id = int(getattr(interaction.channel, "id", 0) or 0)
+                if channel_id > 0:
+                    recent = giveaways_repo.get_recent_guild_channel_giveaways(
+                        interaction.guild.id,
+                        channel_id,
+                        limit=5,
+                    )
+                    if recent:
+                        giveaway = recent[0]
+            if not giveaway and fallback_id > 0 and interaction.guild is not None and interaction.message is not None:
+                # Self-healing: recria registro ausente a partir do embed/mensagem.
+                try:
+                    giveaways_repo.upsert_giveaway_record(
+                        giveaway_id=int(fallback_id),
+                        guild_id=int(interaction.guild.id),
+                        channel_id=int(getattr(interaction.channel, "id", 0) or 0),
+                        message_id=int(getattr(interaction.message, "id", 0) or 0),
+                        host_id=int(_extract_host_id_from_message(interaction.message) or int(interaction.user.id)),
+                        prize=_extract_prize_from_message(interaction.message),
+                        winners_count=_extract_winners_count_from_message(interaction.message),
+                        ends_at=_extract_ends_at_from_message(interaction.message),
+                    )
+                    giveaway = giveaways_repo.get_giveaway(fallback_id)
+                except Exception:
+                    logger.warning(
+                        "giveaway.self_heal.failed extracted_id=%s",
+                        int(fallback_id or 0),
+                        exc_info=True,
+                    )
             if not giveaway:
+                logger.warning(
+                    "giveaway.lookup.failed message_id=%s guild_id=%s extracted_id=%s channel_id=%s",
+                    int(getattr(interaction.message, "id", 0) or 0),
+                    int(getattr(getattr(interaction, "guild", None), "id", 0) or 0),
+                    int(fallback_id or 0),
+                    int(getattr(getattr(interaction, "channel", None), "id", 0) or 0),
+                )
                 await interaction.response.send_message(
                     "Sorteio não encontrado.", ephemeral=True
                 )
@@ -404,7 +528,27 @@ async def sorteio(
 
     view = GiveawayView()
     msg = await interaction.channel.send(embed=embed, view=view)
-    giveaways_repo.set_giveaway_message(giveaway_id, msg.id, interaction.channel.id)
+    try:
+        giveaways_repo.upsert_giveaway_record(
+            giveaway_id=int(giveaway_id),
+            guild_id=int(interaction.guild.id),
+            channel_id=int(interaction.channel.id),
+            message_id=int(msg.id),
+            host_id=int(interaction.user.id),
+            prize=str(premio),
+            winners_count=int(vencedores),
+            ends_at=float(ends_at),
+            created_at=float(time.time()),
+        )
+        giveaways_repo.set_giveaway_message(giveaway_id, msg.id, interaction.channel.id)
+    except Exception:
+        logger.warning(
+            "giveaway.set_message.failed giveaway_id=%s message_id=%s channel_id=%s",
+            int(giveaway_id),
+            int(msg.id),
+            int(interaction.channel.id),
+            exc_info=True,
+        )
 
     dur_text = _format_duration(seconds)
     await interaction.followup.send(

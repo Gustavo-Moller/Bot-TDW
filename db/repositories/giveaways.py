@@ -87,6 +87,66 @@ def set_giveaway_message(giveaway_id: int, message_id: int, channel_id: int) -> 
     )
 
 
+def upsert_giveaway_record(
+    *,
+    giveaway_id: int,
+    guild_id: int,
+    channel_id: int,
+    message_id: int,
+    host_id: int,
+    prize: str,
+    winners_count: int,
+    ends_at: float,
+    created_at: float | None = None,
+) -> None:
+    """Garante que o sorteio exista (ou seja atualizado) no banco."""
+    if created_at is None:
+        created_at = time.time()
+    params = (
+        int(giveaway_id),
+        int(guild_id),
+        int(channel_id),
+        int(message_id),
+        int(host_id),
+        str(prize or "").strip()[:500] or "Sorteio",
+        max(1, int(winners_count or 1)),
+        float(ends_at or 0.0),
+        float(created_at),
+    )
+    if database.current_backend() == "postgres":
+        database.execute(
+            """
+            INSERT INTO giveaways (
+                id, guild_id, channel_id, message_id, host_id,
+                prize, winners_count, ends_at, ended, cancelled, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                guild_id = excluded.guild_id,
+                channel_id = excluded.channel_id,
+                message_id = excluded.message_id,
+                host_id = excluded.host_id,
+                prize = excluded.prize,
+                winners_count = excluded.winners_count,
+                ends_at = excluded.ends_at
+            """,
+            params,
+        )
+        return
+
+    # SQLite
+    database.execute(
+        """
+        INSERT OR REPLACE INTO giveaways (
+            id, guild_id, channel_id, message_id, host_id,
+            prize, winners_count, ends_at, ended, cancelled, created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)
+        """,
+        params,
+    )
+
+
 def get_giveaway(giveaway_id: int) -> dict | None:
     """Get a giveaway by ID."""
     row = database.fetchone(
@@ -142,6 +202,26 @@ def get_guild_active_giveaways(guild_id: int) -> list[dict]:
         ORDER BY ends_at ASC
         """,
         (int(guild_id),),
+    )
+    return [_row_to_dict(row) for row in rows]
+
+
+def get_recent_guild_channel_giveaways(
+    guild_id: int,
+    channel_id: int,
+    limit: int = 5,
+) -> list[dict]:
+    """Retorna sorteios recentes de um canal especifico da guild."""
+    rows = database.fetchall(
+        """
+        SELECT id, guild_id, channel_id, message_id, host_id, prize,
+               winners_count, ends_at, ended, cancelled, created_at
+        FROM giveaways
+        WHERE guild_id = ? AND channel_id = ?
+        ORDER BY created_at DESC
+        LIMIT ?
+        """,
+        (int(guild_id), int(channel_id), max(1, int(limit))),
     )
     return [_row_to_dict(row) for row in rows]
 

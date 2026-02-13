@@ -123,9 +123,16 @@ def _fetchone_postgres(query: str, params: tuple[Any, ...]) -> tuple[Any, ...] |
     assert _db_engine is not None
     rewritten = _rewrite_sqlite_compat_for_postgres(str(query or ""))
     sql, bind_params = convert_qmark_to_named(rewritten, params)
-    with _db_engine.connect() as conn:
-        result = conn.execute(text(sql), bind_params)
-        row = result.fetchone()
+    is_write = bool(re.match(r"^\s*(INSERT|UPDATE|DELETE)\b", sql, flags=re.IGNORECASE))
+    if is_write:
+        # IMPORTANTE: queries de escrita com RETURNING precisam de commit.
+        with _db_engine.begin() as conn:
+            result = conn.execute(text(sql), bind_params)
+            row = result.fetchone()
+    else:
+        with _db_engine.connect() as conn:
+            result = conn.execute(text(sql), bind_params)
+            row = result.fetchone()
     return tuple(row) if row is not None else None
 
 
@@ -133,9 +140,15 @@ def _fetchall_postgres(query: str, params: tuple[Any, ...]) -> list[tuple[Any, .
     assert _db_engine is not None
     rewritten = _rewrite_sqlite_compat_for_postgres(str(query or ""))
     sql, bind_params = convert_qmark_to_named(rewritten, params)
-    with _db_engine.connect() as conn:
-        result = conn.execute(text(sql), bind_params)
-        rows = result.fetchall()
+    is_write = bool(re.match(r"^\s*(INSERT|UPDATE|DELETE)\b", sql, flags=re.IGNORECASE))
+    if is_write:
+        with _db_engine.begin() as conn:
+            result = conn.execute(text(sql), bind_params)
+            rows = result.fetchall()
+    else:
+        with _db_engine.connect() as conn:
+            result = conn.execute(text(sql), bind_params)
+            rows = result.fetchall()
     return [tuple(row) for row in rows]
 
 

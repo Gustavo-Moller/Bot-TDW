@@ -1,3 +1,4 @@
+import logging
 import time
 
 import discord
@@ -9,6 +10,7 @@ from app.xp.manager import award_voice_xp
 from db.repositories import get_guild_config
 
 _voice_sessions: dict[tuple[int, int], float] = {}
+logger = logging.getLogger("bot.voice.time")
 
 
 async def _start_voice_session(guild_id: int, user_id: int, start: float) -> None:
@@ -97,10 +99,22 @@ async def _close_voice_session(
     if duration < max(0, min_seconds):
         return
 
-    prev_total = await repositories.get_voice_time_total(member.guild.id, member.id)
-    new_total = prev_total + duration
-    await repositories.add_voice_time(member.guild.id, member.id, duration)
-    await award_voice_xp(member.guild.id, member.id, duration, guild_config)
+    prev_total = 0
+    new_total = duration
+    persist_ok = True
+    try:
+        prev_total = await repositories.get_voice_time_total(member.guild.id, member.id)
+        new_total = prev_total + duration
+        await repositories.add_voice_time(member.guild.id, member.id, duration)
+        await award_voice_xp(member.guild.id, member.id, duration, guild_config)
+    except Exception:
+        persist_ok = False
+        logger.exception(
+            "voice_time.persist.failed guild_id=%s user_id=%s duration=%s",
+            int(member.guild.id),
+            int(member.id),
+            int(duration),
+        )
 
     channel = await ensure_log_channel(member.guild, LOGS_TEMPO_CALL, guild_config=guild_config)
     if channel is None:
@@ -115,5 +129,8 @@ async def _close_voice_session(
     )
     embed.add_field(name="Membro:", value=member.mention, inline=False)
     embed.add_field(name="Sessao:", value=session_text, inline=False)
-    embed.add_field(name="Total acumulado:", value=total_text, inline=False)
+    if persist_ok:
+        embed.add_field(name="Total acumulado:", value=total_text, inline=False)
+    else:
+        embed.add_field(name="Total acumulado:", value=f"{total_text} (pendente)", inline=False)
     await channel.send(embed=embed)
