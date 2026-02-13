@@ -1,4 +1,7 @@
 import asyncio
+import json
+import logging
+import time
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -18,6 +21,10 @@ from panel.dependencies import (
 )
 
 router = APIRouter()
+logger = logging.getLogger("panel.dashboard")
+
+_GUILD_CARD_STATUS_TTL_SECONDS = 20.0
+_guild_card_status_cache: dict[int, tuple[float, dict]] = {}
 
 
 def _asset_url(asset) -> str:
@@ -91,16 +98,32 @@ async def _build_guild_card_with_status(guild) -> dict:
     card = _guild_card(guild)
     guild_id = int(card["id"])
 
-    config_obj, mp_settings = await asyncio.gather(
+    now = time.time()
+    cached = _guild_card_status_cache.get(guild_id)
+    if cached and (now - float(cached[0])) <= _GUILD_CARD_STATUS_TTL_SECONDS:
+        card.update(dict(cached[1] or {}))
+        return card
+
+    config_obj, mp_settings, tenant_owner_id = await asyncio.gather(
         get_guild_config(guild_id),
         get_vip_payment_settings(guild_id),
+        asyncio.to_thread(get_tenant_owner_sync, guild_id),
     )
-    tenant_owner_id = int(get_tenant_owner_sync(guild_id) or 0)
+    tenant_owner_id = int(tenant_owner_id or 0)
 
     card["status_setup"] = _setup_status(config_obj)
     card["status_mp"] = "enabled" if bool(mp_settings.get("mp_enabled")) else "disabled"
     card["status_license"] = "assigned" if tenant_owner_id > 0 else "unassigned"
     card["tenant_owner_id"] = tenant_owner_id
+    _guild_card_status_cache[guild_id] = (
+        now,
+        {
+            "status_setup": card["status_setup"],
+            "status_mp": card["status_mp"],
+            "status_license": card["status_license"],
+            "tenant_owner_id": card["tenant_owner_id"],
+        },
+    )
     return card
 
 
@@ -111,12 +134,31 @@ async def root(request: Request):
 
 @router.get("/dashboard", response_class=HTMLResponse)
 async def dashboard(request: Request):
+    started_at = time.perf_counter()
     redirect = require_login(request)
     if redirect:
         return redirect
     _ensure_csrf_token(request)
+    t0 = time.perf_counter()
     guilds = _list_visible_guilds(request)
+    list_visible_ms = (time.perf_counter() - t0) * 1000.0
+    t1 = time.perf_counter()
     guild_cards = await asyncio.gather(*[_build_guild_card_with_status(guild) for guild in guilds]) if guilds else []
+    build_cards_ms = (time.perf_counter() - t1) * 1000.0
+    total_ms = (time.perf_counter() - started_at) * 1000.0
+    logger.info(
+        json.dumps(
+            {
+                "event": "panel.dashboard.timing",
+                "request_id": str(getattr(request.state, "request_id", "") or ""),
+                "guild_count": len(guilds),
+                "list_visible_ms": round(list_visible_ms, 2),
+                "build_cards_ms": round(build_cards_ms, 2),
+                "total_ms": round(total_ms, 2),
+            },
+            ensure_ascii=True,
+        )
+    )
 
     return templates.TemplateResponse(
         "dashboard.html",
@@ -168,11 +210,30 @@ async def session_info(request: Request):
 
 @router.get("/api/servers", response_class=JSONResponse)
 async def list_servers(request: Request):
+    started_at = time.perf_counter()
     redirect = require_login(request)
     if redirect:
         return JSONResponse({"ok": False, "error": "Nao autorizado."}, status_code=401)
+    t0 = time.perf_counter()
     guilds = _list_visible_guilds(request)
+    list_visible_ms = (time.perf_counter() - t0) * 1000.0
+    t1 = time.perf_counter()
     items = await asyncio.gather(*[_build_guild_card_with_status(guild) for guild in guilds]) if guilds else []
+    build_cards_ms = (time.perf_counter() - t1) * 1000.0
+    total_ms = (time.perf_counter() - started_at) * 1000.0
+    logger.info(
+        json.dumps(
+            {
+                "event": "panel.dashboard.api_servers.timing",
+                "request_id": str(getattr(request.state, "request_id", "") or ""),
+                "guild_count": len(guilds),
+                "list_visible_ms": round(list_visible_ms, 2),
+                "build_cards_ms": round(build_cards_ms, 2),
+                "total_ms": round(total_ms, 2),
+            },
+            ensure_ascii=True,
+        )
+    )
     return JSONResponse({"ok": True, "items": items})
 
 

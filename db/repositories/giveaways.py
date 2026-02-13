@@ -38,6 +38,9 @@ def init_giveaways_tables() -> None:
         "CREATE INDEX IF NOT EXISTS idx_giveaways_active ON giveaways (ended, ends_at)"
     )
     database.execute(
+        "CREATE INDEX IF NOT EXISTS idx_giveaways_message_id ON giveaways (message_id)"
+    )
+    database.execute(
         """
         CREATE TABLE IF NOT EXISTS giveaway_entries (
             giveaway_id INTEGER NOT NULL,

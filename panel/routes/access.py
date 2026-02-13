@@ -1,6 +1,9 @@
 import csv
 import io
+import json
+import logging
 import secrets
+import time
 from starlette.status import HTTP_303_SEE_OTHER
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse, RedirectResponse
@@ -27,6 +30,7 @@ from db.repositories.tenancy import (
 )
 
 router = APIRouter()
+logger = logging.getLogger("panel.access")
 
 
 def _normalize_list_text(raw) -> list[str]:
@@ -79,6 +83,7 @@ def _can_manage_tenant_staff(request: Request, guild_id: int) -> bool:
 
 @router.get("/access", response_class=HTMLResponse)
 async def access_dashboard(request: Request):
+    started_at = time.perf_counter()
     redirect = require_login(request)
     if redirect:
         return redirect
@@ -91,6 +96,19 @@ async def access_dashboard(request: Request):
     lifetime = data.get("lifetime") or {}
     admins = data.get("admins") or {}
     
+    total_ms = (time.perf_counter() - started_at) * 1000.0
+    logger.info(
+        json.dumps(
+            {
+                "event": "panel.access.timing",
+                "request_id": str(getattr(request.state, "request_id", "") or ""),
+                "log_rows": len(logs),
+                "total_ms": round(total_ms, 2),
+            },
+            ensure_ascii=True,
+        )
+    )
+
     return templates.TemplateResponse(
         "access_codes.html",
         template_context(
@@ -105,6 +123,7 @@ async def access_dashboard(request: Request):
 
 @router.get("/api/access", response_class=JSONResponse)
 async def access_dashboard_api(request: Request):
+    started_at = time.perf_counter()
     redirect = require_login(request)
     if redirect:
         return JSONResponse({"ok": False, "error": "Nao autorizado."}, status_code=401)
@@ -113,10 +132,23 @@ async def access_dashboard_api(request: Request):
 
     _ensure_csrf_token(request)
     data = _load_access_store()
+    logs = list(reversed(data.get("logs", [])))
+    total_ms = (time.perf_counter() - started_at) * 1000.0
+    logger.info(
+        json.dumps(
+            {
+                "event": "panel.access.api.timing",
+                "request_id": str(getattr(request.state, "request_id", "") or ""),
+                "log_rows": len(logs),
+                "total_ms": round(total_ms, 2),
+            },
+            ensure_ascii=True,
+        )
+    )
     return JSONResponse(
         {
             "ok": True,
-            "logs": list(reversed(data.get("logs", []))),
+            "logs": logs,
             "lifetime_discord_ids": (data.get("lifetime") or {}).get("discord_ids", []),
             "admin_discord_ids": (data.get("admins") or {}).get("discord_ids", []),
             "csrf_token": str(request.session.get("csrf_token") or ""),

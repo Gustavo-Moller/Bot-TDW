@@ -336,6 +336,7 @@ def template_context(request, **extra):
     context = {
         "request": request,
         "config": config,
+        "is_portal_admin": _resolve_is_portal_admin(request),
         "user": {
             "id": user_id,
             "username": username or "UsuÃ¡rio",
@@ -352,6 +353,16 @@ def _strip_text(raw) -> str:
 
 def _is_digit_text(text: str) -> bool:
     return text.isdigit()
+
+
+def _resolve_is_portal_admin(request) -> bool:
+    """Best-effort lookup to keep sidebar nav consistent across all routes."""
+    try:
+        from panel.dependencies import _is_portal_admin
+
+        return bool(_is_portal_admin(request))
+    except Exception:
+        return False
 
 
 

@@ -5,6 +5,7 @@ import json
 import logging
 import re
 import unicodedata
+import asyncio
 from dataclasses import asdict, is_dataclass
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -105,6 +106,13 @@ logger = logging.getLogger("panel.guild")
 
 UPLOADS_DIR = os.path.join(DATA_DIR, "panel_uploads")
 os.makedirs(UPLOADS_DIR, exist_ok=True)
+
+_PUBLISH_SYNC_CACHE_TTL_SECONDS = 25.0
+_publish_sync_cache: dict[int, tuple[float, dict[str, dict[str, object]]]] = {}
+
+
+def _invalidate_publish_sync_cache(guild_id: int) -> None:
+    _publish_sync_cache.pop(int(guild_id), None)
 
 
 def _growth_timezone() -> timezone | ZoneInfo:
@@ -498,6 +506,19 @@ async def _build_publish_sync_status(guild: discord.Guild, config_obj) -> dict[s
             "has_duplicates": bool(int(count or 0) > 1),
             "missing": bool(int(count or 0) == 0),
         }
+    return status
+
+
+async def _get_publish_sync_status_cached(guild: discord.Guild, config_obj) -> dict[str, dict[str, object]]:
+    guild_id = int(getattr(guild, "id", 0) or 0)
+    if guild_id <= 0:
+        return await _build_publish_sync_status(guild, config_obj)
+    now = time.time()
+    cached = _publish_sync_cache.get(guild_id)
+    if cached and (now - float(cached[0])) <= _PUBLISH_SYNC_CACHE_TTL_SECONDS:
+        return dict(cached[1] or {})
+    status = await _build_publish_sync_status(guild, config_obj)
+    _publish_sync_cache[guild_id] = (now, dict(status or {}))
     return status
 
 
@@ -2542,17 +2563,17 @@ async def guild_view(request: Request, guild_id: int):
         commands,
     ) = _build_guild_context(guild, config_obj)
     build_context_ms = (time.perf_counter() - t1) * 1000.0
+    tab = str(request.query_params.get("tab") or "overview").strip().lower()
+    active_section = _normalize_section(tab)
     t2 = time.perf_counter()
     vip_members_data, vip_payment_settings, publish_sync_status = await asyncio.gather(
         _load_vip_members_panel_data(request, guild, config_obj),
         get_vip_payment_settings(guild.id),
-        _build_publish_sync_status(guild, config_obj),
+        _get_publish_sync_status_cached(guild, config_obj),
     )
     parallel_load_ms = (time.perf_counter() - t2) * 1000.0
     
     _ensure_csrf_token(request)
-    tab = str(request.query_params.get("tab") or "overview").strip().lower()
-    active_section = _normalize_section(tab)
     total_ms = (time.perf_counter() - started_at) * 1000.0
     logger.info(
         json.dumps(
@@ -2604,11 +2625,18 @@ async def guild_bootstrap_api(request: Request, guild_id: int):
     t1 = time.perf_counter()
     channels, categories, roles, emoji_catalog, commands = _build_guild_context(guild, config_obj)
     build_context_ms = (time.perf_counter() - t1) * 1000.0
+    tab = str(request.query_params.get("tab") or "").strip().lower()
+    include_publish = str(request.query_params.get("include_publish") or "").strip() in {"1", "true", "yes"}
+    include_publish_sync = include_publish or tab in {"embeds", "suporte"}
     t2 = time.perf_counter()
-    vip_members_data, vip_payment_settings, publish_sync_status = await asyncio.gather(
+    vip_members_data, vip_payment_settings = await asyncio.gather(
         _load_vip_members_panel_data(request, guild, config_obj),
         get_vip_payment_settings(guild.id),
-        _build_publish_sync_status(guild, config_obj),
+    )
+    publish_sync_status = (
+        await _get_publish_sync_status_cached(guild, config_obj)
+        if include_publish_sync
+        else {}
     )
     parallel_load_ms = (time.perf_counter() - t2) * 1000.0
     total_ms = (time.perf_counter() - started_at) * 1000.0
@@ -2620,6 +2648,7 @@ async def guild_bootstrap_api(request: Request, guild_id: int):
                 "config_fetch_ms": round(config_fetch_ms, 2),
                 "build_context_ms": round(build_context_ms, 2),
                 "parallel_load_ms": round(parallel_load_ms, 2),
+                "include_publish_sync": bool(include_publish_sync),
                 "total_ms": round(total_ms, 2),
             },
             ensure_ascii=True,
@@ -2698,7 +2727,8 @@ async def guild_publish_sync_fix(request: Request, guild_id: int):
             removed_by_module[key] = removed
             total_removed += removed
 
-        publish_sync_status = await _build_publish_sync_status(guild, config_obj)
+        _invalidate_publish_sync_cache(guild.id)
+        publish_sync_status = await _get_publish_sync_status_cached(guild, config_obj)
         return JSONResponse(
             {
                 "ok": True,
@@ -2727,7 +2757,8 @@ async def guild_publish_sync_fix(request: Request, guild_id: int):
             status_code=400,
         )
 
-    publish_sync_status = await _build_publish_sync_status(guild, config_obj)
+    _invalidate_publish_sync_cache(guild.id)
+    publish_sync_status = await _get_publish_sync_status_cached(guild, config_obj)
     return JSONResponse(
         {
             "ok": True,
@@ -3727,6 +3758,7 @@ async def guild_config_update(request: Request, guild_id: int):
 
     previous_config = config_obj
     config_obj = await update_guild_config(guild.id, updates)
+    _invalidate_publish_sync_cache(guild.id)
     await upsert_vip_payment_settings(guild.id, vip_payment_updates)
     form_data = updates
     readback = await get_guild_config(guild.id)

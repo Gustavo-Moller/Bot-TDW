@@ -5,6 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{% block title %}Painel NÉCTAR{% endblock %}</title>
 
+    <script>
+      (function () {
+        try {
+          var isDesktop = window.matchMedia("(min-width: 768px)").matches;
+          var collapsed = localStorage.getItem("panel:desktop-sidebar-collapsed") === "1";
+          if (isDesktop && collapsed) {
+            document.documentElement.classList.add("sidebar-collapsed-init");
+          }
+        } catch (_err) {}
+      })();
+    </script>
+
     <!-- Google Fonts: Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -12,7 +24,6 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
     <!-- Tailwind CSS (CDN) -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -63,6 +74,14 @@
         },
       };
     </script>
+    <style>
+      @media (min-width: 768px) {
+        html.sidebar-collapsed-init #sidebar,
+        body.sidebar-collapsed #sidebar {
+          display: none !important;
+        }
+      }
+    </style>
     <style type="text/tailwindcss">
       @layer base {
         :root {
@@ -97,12 +116,6 @@
 
         body {
           @apply bg-background text-foreground antialiased;
-        }
-
-        @media (min-width: 768px) {
-          body.sidebar-collapsed #sidebar {
-            display: none;
-          }
         }
 
         /* Glassmorphism Utilities */
@@ -282,7 +295,9 @@
 
     <script>
       // Initialize Lucide Icons
-      lucide.createIcons();
+      if (window.lucide && typeof window.lucide.createIcons === "function") {
+        window.lucide.createIcons();
+      }
 
       // Mobile Menu Logic
       const menuToggle = document.getElementById("menu-toggle");
@@ -316,20 +331,16 @@
 
       function applyDesktopSidebarState(collapsed) {
         const shouldCollapse = Boolean(collapsed) && desktopSidebarMedia.matches;
+        document.documentElement.classList.toggle(
+          "sidebar-collapsed-init",
+          shouldCollapse,
+        );
         document.body.classList.toggle("sidebar-collapsed", shouldCollapse);
         if (!desktopSidebarToggle) return;
         desktopSidebarToggle.setAttribute(
           "aria-pressed",
           shouldCollapse ? "true" : "false",
         );
-        const icon = desktopSidebarToggle.querySelector("i");
-        if (icon) {
-          icon.setAttribute(
-            "data-lucide",
-            shouldCollapse ? "panel-left-open" : "panel-left-close",
-          );
-          lucide.createIcons();
-        }
       }
 
       const savedDesktopSidebarCollapsed =

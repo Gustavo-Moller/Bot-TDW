@@ -76,25 +76,54 @@
 
 <script>
 document.addEventListener("DOMContentLoaded", () => {
-    if (typeof Chart === "undefined") return;
-
     const guildId = "{{ guild.id }}";
     const ctxGrowth = document.getElementById("chart-growth");
     const ctxDist = document.getElementById("chart-dist");
+    const overviewSection = document.getElementById("sec-overview");
     let growthChart = null;
     let distChart = null;
-
-    Chart.defaults.color = "#94a3b8";
-    Chart.defaults.borderColor = "#1e293b";
-    Chart.defaults.font.family = "Inter";
+    let statsLoaded = false;
+    let chartLibLoading = false;
 
     const setText = (id, value) => {
       const node = document.getElementById(id);
       if (node) node.innerText = value ?? "-";
     };
 
+    const ensureChartJs = async () => {
+      if (typeof Chart !== "undefined") {
+        return true;
+      }
+      if (chartLibLoading) {
+        return false;
+      }
+      chartLibLoading = true;
+      try {
+        await new Promise((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = "https://cdn.jsdelivr.net/npm/chart.js";
+          script.async = true;
+          script.onload = resolve;
+          script.onerror = reject;
+          document.head.appendChild(script);
+        });
+        return typeof Chart !== "undefined";
+      } catch (_err) {
+        return false;
+      } finally {
+        chartLibLoading = false;
+      }
+    };
+
     const fetchStats = async () => {
       try {
+        const chartReady = await ensureChartJs();
+        if (!chartReady) return;
+
+        Chart.defaults.color = "#94a3b8";
+        Chart.defaults.borderColor = "#1e293b";
+        Chart.defaults.font.family = "Inter";
+
         const res = await fetch(`/guild/${guildId}/stats_json`);
         if (!res.ok) return;
         const data = await res.json();
@@ -189,6 +218,22 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     };
 
-    fetchStats();
+    const loadWhenVisible = () => {
+      if (!overviewSection) return;
+      if (statsLoaded) return;
+      const visible = overviewSection.style.display !== "none";
+      if (!visible) return;
+      statsLoaded = true;
+      fetchStats();
+    };
+
+    loadWhenVisible();
+    document.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      const link = target.closest(".panel-link[data-target='sec-overview']");
+      if (!link) return;
+      window.requestAnimationFrame(loadWhenVisible);
+    });
 });
 </script>
