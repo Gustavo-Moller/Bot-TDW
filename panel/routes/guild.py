@@ -5,7 +5,7 @@ import json
 import logging
 import unicodedata
 from dataclasses import asdict, is_dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 import discord
 from fastapi import APIRouter, Request, UploadFile, File, Form
@@ -43,6 +43,8 @@ from db.repositories import (
     upsert_vip_payment_settings,
     get_tenant_owner_sync,
     list_tenant_staff_ids_sync,
+    list_member_growth_snapshots,
+    upsert_member_growth_snapshot,
 )
 from panel.auth import require_login
 from panel.dependencies import (
@@ -98,6 +100,19 @@ logger = logging.getLogger("panel.guild")
 
 UPLOADS_DIR = os.path.join(DATA_DIR, "panel_uploads")
 os.makedirs(UPLOADS_DIR, exist_ok=True)
+
+
+def _growth_timezone() -> timezone | ZoneInfo:
+    try:
+        return ZoneInfo("America/Sao_Paulo")
+    except Exception:
+        return timezone.utc
+
+
+def _growth_last_7_day_keys() -> list[str]:
+    tz = _growth_timezone()
+    today = datetime.now(tz=tz).date()
+    return [(today - timedelta(days=offset)).isoformat() for offset in range(6, -1, -1)]
 
 # ============================================================================
 # Helpers
@@ -156,6 +171,31 @@ async def guild_stats_json(
     stats, err = await run_in_bot_loop_safe(_fetch())
     if err:
         return JSONResponse({"error": str(err)}, status_code=500)
+
+    # Persiste snapshot diario para o grafico de crescimento.
+    day_keys = _growth_last_7_day_keys()
+    today_key = day_keys[-1]
+    current_members = int(stats.get("member_count", 0) or 0)
+    try:
+        upsert_member_growth_snapshot(guild_id, today_key, current_members)
+        snapshots = list_member_growth_snapshots(guild_id, day_keys)
+    except Exception:
+        logger.exception("Falha ao montar serie de crescimento para guild_id=%s", guild_id)
+        snapshots = {}
+
+    # Preenche lacunas com o ultimo valor conhecido (sem inventar crescimento linear).
+    growth_points: list[int] = []
+    last_value: int | None = None
+    for key in day_keys:
+        if key in snapshots:
+            last_value = int(snapshots[key] or 0)
+        if last_value is None:
+            last_value = current_members
+        growth_points.append(last_value)
+
+    stats["growth_labels"] = ["D-6", "D-5", "D-4", "D-3", "D-2", "Ontem", "Hoje"]
+    stats["growth_points"] = growth_points
+    stats["growth_day_keys"] = day_keys
 
     return JSONResponse(stats)
 

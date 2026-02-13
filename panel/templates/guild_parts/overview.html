@@ -109,22 +109,19 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (ctxGrowth) {
           if (growthChart) growthChart.destroy();
-          const members = Number(data.member_count || 0);
+          const growthLabels = Array.isArray(data.growth_labels) && data.growth_labels.length === 7
+            ? data.growth_labels
+            : ["D-6", "D-5", "D-4", "D-3", "D-2", "Ontem", "Hoje"];
+          const growthPoints = Array.isArray(data.growth_points) && data.growth_points.length === 7
+            ? data.growth_points.map((v) => Number(v || 0))
+            : new Array(7).fill(Number(data.member_count || 0));
           growthChart = new Chart(ctxGrowth, {
             type: "line",
             data: {
-              labels: ["D-6", "D-5", "D-4", "D-3", "D-2", "Ontem", "Hoje"],
+              labels: growthLabels,
               datasets: [{
                 label: "Membros",
-                data: [
-                  members - 6,
-                  members - 5,
-                  members - 4,
-                  members - 3,
-                  members - 2,
-                  members - 1,
-                  members,
-                ],
+                data: growthPoints,
                 borderColor: "#8b5cf6",
                 backgroundColor: "rgba(139, 92, 246, 0.12)",
                 fill: true,

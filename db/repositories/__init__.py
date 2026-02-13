@@ -13,3 +13,4 @@ from .suggestions import *
 from .giveaways import *
 from .recruitment import *
 from .tenancy import *
+from .member_growth import *

@@ -105,9 +105,16 @@ def _migration_20260212_convert_discord_ids_to_bigint() -> None:
         )
 
 
+def _migration_20260213_add_member_growth_daily() -> None:
+    from db.repositories import init_member_growth_table
+
+    init_member_growth_table()
+
+
 MIGRATIONS: list[tuple[str, MigrationFn]] = [
     ("20260212_add_tenant_owner_columns", _migration_20260212_add_tenant_owner_columns),
     ("20260212_convert_discord_ids_to_bigint", _migration_20260212_convert_discord_ids_to_bigint),
+    ("20260213_add_member_growth_daily", _migration_20260213_add_member_growth_daily),
 ]
 
 

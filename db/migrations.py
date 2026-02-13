@@ -256,6 +256,7 @@ def init_db():
     repositories.init_giveaways_tables()
     repositories.init_recruitment_tables()
     repositories.init_tenancy_tables()
+    repositories.init_member_growth_table()
     apply_schema_migrations()
     
     # Migrate legacy JSON data
