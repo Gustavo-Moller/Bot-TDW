@@ -57,14 +57,25 @@ def create_giveaway(
     ends_at: float,
 ) -> int:
     """Create a new giveaway. Returns giveaway ID."""
-    database.execute(
-        """
-        INSERT INTO giveaways (guild_id, host_id, prize, winners_count, ends_at, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-        """,
-        (int(guild_id), int(host_id), prize, max(1, int(winners_count)), ends_at, time.time()),
-    )
-    row = database.fetchone("SELECT last_insert_rowid()")
+    params = (int(guild_id), int(host_id), prize, max(1, int(winners_count)), ends_at, time.time())
+    if database.current_backend() == "postgres":
+        row = database.fetchone(
+            """
+            INSERT INTO giveaways (guild_id, host_id, prize, winners_count, ends_at, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            RETURNING id
+            """,
+            params,
+        )
+    else:
+        database.execute(
+            """
+            INSERT INTO giveaways (guild_id, host_id, prize, winners_count, ends_at, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            params,
+        )
+        row = database.fetchone("SELECT last_insert_rowid()")
     return row[0] if row else 0
 
 

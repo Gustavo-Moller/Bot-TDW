@@ -66,15 +66,27 @@ def create_migration(
     from_server: Optional[str] = None
 ) -> int:
     """Create a new migration request."""
-    database.execute(
-        """
-        INSERT INTO migrations (
-            guild_id, leader_id, family_name, member_count, from_server, created_at, status
-        ) VALUES (?, ?, ?, ?, ?, ?, 'pending')
-        """,
-        (guild_id, leader_id, family_name, member_count, from_server, time.time())
-    )
-    row = database.fetchone("SELECT last_insert_rowid()")
+    params = (guild_id, leader_id, family_name, member_count, from_server, time.time())
+    if database.current_backend() == "postgres":
+        row = database.fetchone(
+            """
+            INSERT INTO migrations (
+                guild_id, leader_id, family_name, member_count, from_server, created_at, status
+            ) VALUES (?, ?, ?, ?, ?, ?, 'pending')
+            RETURNING id
+            """,
+            params,
+        )
+    else:
+        database.execute(
+            """
+            INSERT INTO migrations (
+                guild_id, leader_id, family_name, member_count, from_server, created_at, status
+            ) VALUES (?, ?, ?, ?, ?, ?, 'pending')
+            """,
+            params,
+        )
+        row = database.fetchone("SELECT last_insert_rowid()")
     return row[0] if row else 0
 
 

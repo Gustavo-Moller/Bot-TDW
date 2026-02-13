@@ -19,9 +19,9 @@ def _increment_counters(guild_id: int, user_id: int, joins=0, leaves=0, fakes=0)
         INSERT INTO counters (guild_id, user_id, total_joins, total_leaves, fakes)
         VALUES (?, ?, ?, ?, ?)
         ON CONFLICT(guild_id, user_id) DO UPDATE SET
-            total_joins = total_joins + excluded.total_joins,
-            total_leaves = total_leaves + excluded.total_leaves,
-            fakes = fakes + excluded.fakes
+            total_joins = counters.total_joins + excluded.total_joins,
+            total_leaves = counters.total_leaves + excluded.total_leaves,
+            fakes = counters.fakes + excluded.fakes
         """,
         (guild_id, user_id, joins, leaves, fakes),
     )
@@ -57,7 +57,7 @@ def _add_xp(guild_id: int, user_id: int, points: int):
         INSERT INTO xp_totals (guild_id, user_id, total_xp)
         VALUES (?, ?, ?)
         ON CONFLICT(guild_id, user_id) DO UPDATE SET
-            total_xp = total_xp + excluded.total_xp
+            total_xp = xp_totals.total_xp + excluded.total_xp
         """,
         (guild_id, user_id, int(points)),
     )

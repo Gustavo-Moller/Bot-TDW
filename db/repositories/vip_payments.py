@@ -441,25 +441,39 @@ def _create_vip_webhook_event(
     _ensure_vip_payment_tables()
     now = float(time.time())
     retry_at = float(next_retry_at if next_retry_at is not None else now)
-    database.execute(
-        """
-        INSERT INTO vip_webhook_events (
-            payment_id, external_reference, event_type, payload_json, status,
-            attempts, last_error, created_at, updated_at, next_retry_at
-        )
-        VALUES (?, ?, ?, ?, 'pending', 0, '', ?, ?, ?)
-        """,
-        (
-            str(payment_id or "").strip(),
-            str(external_reference or "").strip(),
-            str(event_type or "").strip().lower(),
-            json.dumps(payload or {}, ensure_ascii=True),
-            now,
-            now,
-            retry_at,
-        ),
+    params = (
+        str(payment_id or "").strip(),
+        str(external_reference or "").strip(),
+        str(event_type or "").strip().lower(),
+        json.dumps(payload or {}, ensure_ascii=True),
+        now,
+        now,
+        retry_at,
     )
-    row = database.fetchone("SELECT last_insert_rowid()")
+    if database.current_backend() == "postgres":
+        row = database.fetchone(
+            """
+            INSERT INTO vip_webhook_events (
+                payment_id, external_reference, event_type, payload_json, status,
+                attempts, last_error, created_at, updated_at, next_retry_at
+            )
+            VALUES (?, ?, ?, ?, 'pending', 0, '', ?, ?, ?)
+            RETURNING id
+            """,
+            params,
+        )
+    else:
+        database.execute(
+            """
+            INSERT INTO vip_webhook_events (
+                payment_id, external_reference, event_type, payload_json, status,
+                attempts, last_error, created_at, updated_at, next_retry_at
+            )
+            VALUES (?, ?, ?, ?, 'pending', 0, '', ?, ?, ?)
+            """,
+            params,
+        )
+        row = database.fetchone("SELECT last_insert_rowid()")
     return int((row or [0])[0] or 0)
 
 

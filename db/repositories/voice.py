@@ -19,7 +19,7 @@ def _add_voice_time(guild_id: int, user_id: int, seconds: int):
         INSERT INTO voice_time (guild_id, user_id, total_seconds)
         VALUES (?, ?, ?)
         ON CONFLICT(guild_id, user_id) DO UPDATE SET
-            total_seconds = total_seconds + excluded.total_seconds
+            total_seconds = voice_time.total_seconds + excluded.total_seconds
         """,
         (guild_id, user_id, int(seconds)),
     )

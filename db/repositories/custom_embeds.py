@@ -66,7 +66,7 @@ def list_custom_embeds(guild_id: int) -> list[dict]:
         SELECT id, name, channel_id, description, image_url, color, sent_channel_id, sent_message_id
         FROM custom_embeds
         WHERE guild_id = ?
-        ORDER BY name COLLATE NOCASE
+        ORDER BY LOWER(name)
         """,
         (_normalize_guild_id(guild_id),),
     )
@@ -139,24 +139,36 @@ def create_custom_embed(
         New embed database ID, or 0 if insertion failed.
     """
     now = time.time()
-    database.execute(
-        """
-        INSERT INTO custom_embeds (
-            guild_id, name, channel_id, description, image_url, color, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            _normalize_guild_id(guild_id),
-            str(name),
-            int(channel_id),
-            str(description),
-            str(image_url),
-            str(color),
-            float(now),
-            float(now),
-        ),
+    params = (
+        _normalize_guild_id(guild_id),
+        str(name),
+        int(channel_id),
+        str(description),
+        str(image_url),
+        str(color),
+        float(now),
+        float(now),
     )
-    row = database.fetchone("SELECT last_insert_rowid()")
+    if database.current_backend() == "postgres":
+        row = database.fetchone(
+            """
+            INSERT INTO custom_embeds (
+                guild_id, name, channel_id, description, image_url, color, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            RETURNING id
+            """,
+            params,
+        )
+    else:
+        database.execute(
+            """
+            INSERT INTO custom_embeds (
+                guild_id, name, channel_id, description, image_url, color, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            params,
+        )
+        row = database.fetchone("SELECT last_insert_rowid()")
     return int(row[0]) if row else 0
 
 

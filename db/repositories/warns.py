@@ -35,15 +35,25 @@ def count_warns(guild_id: int, user_id: int) -> int:
 
 def add_warn(guild_id: int, user_id: int, admin_id: int, reason: str) -> tuple[int, int]:
     """Add a warn to a user. Returns (warn_id, total_count)."""
-    database.execute(
-        """
-        INSERT INTO warns (guild_id, user_id, admin_id, reason, created_at)
-        VALUES (?, ?, ?, ?, ?)
-        """,
-        (int(guild_id), int(user_id), int(admin_id), reason, time.time()),
-    )
-    # Get last ID
-    row = database.fetchone("SELECT last_insert_rowid()")
+    params = (int(guild_id), int(user_id), int(admin_id), reason, time.time())
+    if database.current_backend() == "postgres":
+        row = database.fetchone(
+            """
+            INSERT INTO warns (guild_id, user_id, admin_id, reason, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            RETURNING id
+            """,
+            params,
+        )
+    else:
+        database.execute(
+            """
+            INSERT INTO warns (guild_id, user_id, admin_id, reason, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            params,
+        )
+        row = database.fetchone("SELECT last_insert_rowid()")
     warn_id = row[0] if row else 0
     
     # Get total count

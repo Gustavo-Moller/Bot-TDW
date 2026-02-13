@@ -48,14 +48,25 @@ def init_suggestions_tables() -> None:
 
 def create_suggestion(guild_id: int, user_id: int, content: str) -> int:
     """Create a new suggestion. Returns the suggestion ID."""
-    database.execute(
-        """
-        INSERT INTO suggestions (guild_id, user_id, content, created_at)
-        VALUES (?, ?, ?, ?)
-        """,
-        (int(guild_id), int(user_id), content, time.time()),
-    )
-    row = database.fetchone("SELECT last_insert_rowid()")
+    params = (int(guild_id), int(user_id), content, time.time())
+    if database.current_backend() == "postgres":
+        row = database.fetchone(
+            """
+            INSERT INTO suggestions (guild_id, user_id, content, created_at)
+            VALUES (?, ?, ?, ?)
+            RETURNING id
+            """,
+            params,
+        )
+    else:
+        database.execute(
+            """
+            INSERT INTO suggestions (guild_id, user_id, content, created_at)
+            VALUES (?, ?, ?, ?)
+            """,
+            params,
+        )
+        row = database.fetchone("SELECT last_insert_rowid()")
     return row[0] if row else 0
 
 
