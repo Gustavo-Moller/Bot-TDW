@@ -29,7 +29,7 @@ from db.repositories import giveaways as giveaways_repo
 
 logger = logging.getLogger("bot.giveaways")
 
-# ── Duration parsing ──────────────────────────────────────────────────────
+#  Duration parsing 
 
 _DURATION_RE = re.compile(
     r"(?:(\d+)\s*d(?:ias?)?)?\s*"
@@ -80,7 +80,25 @@ def _format_duration(seconds: float) -> str:
     return " ".join(parts)
 
 
-# ── Embed builder ─────────────────────────────────────────────────────────
+def _extract_giveaway_id_from_message(message: discord.Message | None) -> int:
+    """Fallback para resolver ID quando lookup por message_id falhar."""
+    if message is None:
+        return 0
+    embed = (message.embeds or [None])[0]
+    if embed is None:
+        return 0
+    footer_text = str(getattr(getattr(embed, "footer", None), "text", "") or "").strip()
+    match = re.search(r"\bID:\s*(\d+)\b", footer_text)
+    if match:
+        return int(match.group(1))
+    title = str(getattr(embed, "title", "") or "").strip()
+    match = re.search(r"#(\d+)", title)
+    if match:
+        return int(match.group(1))
+    return 0
+
+
+#  Embed builder 
 
 def _build_giveaway_embed(
     *,
@@ -141,7 +159,7 @@ def _build_giveaway_embed(
     return embed
 
 
-# ── View ──────────────────────────────────────────────────────────────────
+#  View 
 
 class GiveawayView(discord.ui.View):
     """Persistent view with a join/leave button."""
@@ -166,10 +184,16 @@ class GiveawayView(discord.ui.View):
 
         giveaway = giveaways_repo.get_giveaway_by_message(interaction.message.id)
         if not giveaway:
-            await interaction.response.send_message(
-                "Sorteio não encontrado.", ephemeral=True
-            )
-            return
+            fallback_id = _extract_giveaway_id_from_message(interaction.message)
+            if fallback_id > 0:
+                giveaway = giveaways_repo.get_giveaway(fallback_id)
+                if giveaway and interaction.guild and giveaway.get("guild_id") != interaction.guild.id:
+                    giveaway = None
+            if not giveaway:
+                await interaction.response.send_message(
+                    "Sorteio não encontrado.", ephemeral=True
+                )
+                return
 
         if giveaway["ended"] or giveaway["cancelled"]:
             await interaction.response.send_message(
@@ -205,7 +229,7 @@ class GiveawayView(discord.ui.View):
             await interaction.followup.send("❎ Você saiu do sorteio.", ephemeral=True)
 
 
-# ── Watcher ───────────────────────────────────────────────────────────────
+#  Watcher 
 
 _giveaway_watcher_started = False
 
@@ -297,7 +321,7 @@ def start_giveaway_watcher() -> None:
         _giveaway_watcher_started = True
 
 
-# ── Commands ──────────────────────────────────────────────────────────────
+#  Commands 
 
 @bot.tree.command(name="sorteio", description="Criar um sorteio")
 @app_commands.describe(
@@ -356,6 +380,18 @@ async def sorteio(
         winners_count=vencedores,
         ends_at=ends_at,
     )
+    if int(giveaway_id or 0) <= 0:
+        logger.error(
+            "giveaway.create.invalid_id guild_id=%s host_id=%s",
+            getattr(interaction.guild, "id", 0),
+            getattr(interaction.user, "id", 0),
+        )
+        await interaction.followup.send(
+            "❌ Não foi possível criar o sorteio agora. Tente novamente.",
+            ephemeral=True,
+        )
+        return
+
 
     embed = _build_giveaway_embed(
         giveaway_id=giveaway_id,
@@ -517,3 +553,4 @@ async def cancelar_sorteio(interaction: discord.Interaction, id: int) -> None:
     await interaction.followup.send(
         f"✅ Sorteio **#{id}** cancelado.", ephemeral=True
     )
+
