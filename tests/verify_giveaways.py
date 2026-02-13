@@ -13,11 +13,17 @@ _tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
 _tmp.close()
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import config
 
 from db import database
 
-database._DB_PATH = _tmp.name
+# Force isolated SQLite file for this test module.
+config.DATABASE_URL = f"sqlite:///{_tmp.name}"
+config.DB_FORCE_SQLITE = True
+config.DB_ENABLE_POSTGRES_BETA = False
 database._db_conn = None
+database._db_backend = None
+database._db_engine = None
 
 
 class TestGiveawaysRepo(unittest.TestCase):
@@ -152,6 +158,44 @@ class TestGiveawaysRepo(unittest.TestCase):
         active_ids = [g["id"] for g in active]
         self.assertIn(gid1, active_ids)  # Past end time = should be picked up
         self.assertNotIn(gid2, active_ids)  # Future = not yet
+
+    def test_upsert_preserves_status_flags_and_updates_ends_at(self):
+        from db.repositories.giveaways import (
+            create_giveaway,
+            end_giveaway,
+            get_giveaway,
+            upsert_giveaway_record,
+        )
+        gid = create_giveaway(
+            guild_id=100,
+            host_id=200,
+            prize="Test",
+            winners_count=1,
+            ends_at=time.time() + 60,
+        )
+        end_giveaway(gid)
+        after_end = get_giveaway(gid)
+        self.assertTrue(after_end["ended"])
+        new_ends_at = time.time() + 600
+        upsert_giveaway_record(
+            giveaway_id=gid,
+            guild_id=100,
+            channel_id=999,
+            message_id=888,
+            host_id=200,
+            prize="Edited",
+            winners_count=2,
+            ends_at=new_ends_at,
+            created_at=time.time(),
+        )
+        updated = get_giveaway(gid)
+        self.assertTrue(updated["ended"])  # Must not reopen ended giveaways.
+        self.assertFalse(updated["cancelled"])
+        self.assertEqual(updated["channel_id"], 999)
+        self.assertEqual(updated["message_id"], 888)
+        self.assertEqual(updated["prize"], "Edited")
+        self.assertEqual(updated["winners_count"], 2)
+        self.assertAlmostEqual(float(updated["ends_at"]), float(new_ends_at), places=3)
 
     @classmethod
     def tearDownClass(cls):

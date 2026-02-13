@@ -8,7 +8,6 @@ Winners are automatically selected when the timer expires.
 import asyncio
 import re
 import logging
-from datetime import datetime
 
 import discord
 from discord import app_commands
@@ -115,25 +114,38 @@ def _extract_prize_from_message(message: discord.Message | None) -> str:
         return "Sorteio"
     for field in list(getattr(embed, "fields", []) or []):
         name = str(getattr(field, "name", "") or "").lower()
-        if "pr" in name:
+        if any(token in name for token in ("prêmio", "premio", "prize")):
             value = str(getattr(field, "value", "") or "").strip()
             if value:
                 return value[:500]
     return "Sorteio"
 
 
-def _extract_ends_at_from_message(message: discord.Message | None) -> float:
+def _extract_ends_at_from_message(message: discord.Message | None) -> float | None:
     if message is None:
-        return datetime.utcnow().timestamp()
+        return None
     embed = (message.embeds or [None])[0]
     if embed is None:
-        return datetime.utcnow().timestamp()
+        return None
+    import time
+    now_ts = time.time()
     for field in list(getattr(embed, "fields", []) or []):
         raw = f"{getattr(field, 'name', '')} {getattr(field, 'value', '')}"
-        m = re.search(r"<t:(\d+):R>", str(raw))
+        m = re.search(r"<t:(\d+):[RrTtDdFf]>", str(raw))
         if m:
             return float(int(m.group(1)))
-    return datetime.utcnow().timestamp()
+        # Fallback para texto renderizado pelo Discord (ex: "em 2 minutos")
+        low = str(raw).lower()
+        m = re.search(r"em\s+(\d+)\s+min", low)
+        if m:
+            return now_ts + (int(m.group(1)) * 60)
+        m = re.search(r"em\s+(\d+)\s+h", low)
+        if m:
+            return now_ts + (int(m.group(1)) * 3600)
+        m = re.search(r"em\s+(\d+)\s+dia", low)
+        if m:
+            return now_ts + (int(m.group(1)) * 86400)
+    return None
 
 
 def _extract_host_id_from_message(message: discord.Message | None) -> int:
@@ -252,9 +264,10 @@ class GiveawayView(discord.ui.View):
             await interaction.response.send_message("Erro interno.", ephemeral=True)
             return
 
+        fallback_id = _extract_giveaway_id_from_message(interaction.message)
+
         giveaway = giveaways_repo.get_giveaway_by_message(interaction.message.id)
         if not giveaway:
-            fallback_id = _extract_giveaway_id_from_message(interaction.message)
             if fallback_id > 0:
                 giveaway = giveaways_repo.get_giveaway(fallback_id)
                 if giveaway and interaction.guild:
@@ -264,31 +277,17 @@ class GiveawayView(discord.ui.View):
                         same_guild = False
                     if not same_guild:
                         giveaway = None
-            if not giveaway and interaction.guild is not None:
-                # Fallback robusto: tenta achar sorteio ativo do canal atual.
-                channel_id = int(getattr(interaction.channel, "id", 0) or 0)
-                active = giveaways_repo.get_guild_active_giveaways(interaction.guild.id)
-                if channel_id > 0:
-                    active = [g for g in active if int(g.get("channel_id") or 0) == channel_id]
-                if len(active) == 1:
-                    giveaway = active[0]
-                elif len(active) > 1:
-                    active.sort(key=lambda g: float(g.get("created_at") or 0.0), reverse=True)
-                    giveaway = active[0]
-            if not giveaway and interaction.guild is not None:
-                # Fallback final: sorteio mais recente no canal (inclui casos de race/latencia de status).
-                channel_id = int(getattr(interaction.channel, "id", 0) or 0)
-                if channel_id > 0:
-                    recent = giveaways_repo.get_recent_guild_channel_giveaways(
-                        interaction.guild.id,
-                        channel_id,
-                        limit=5,
-                    )
-                    if recent:
-                        giveaway = recent[0]
             if not giveaway and fallback_id > 0 and interaction.guild is not None and interaction.message is not None:
-                # Self-healing: recria registro ausente a partir do embed/mensagem.
+                # Self-healing: recria registro ausente de forma deterministica via ID do embed.
                 try:
+                    parsed_ends_at = _extract_ends_at_from_message(interaction.message)
+                    if parsed_ends_at is None:
+                        logger.warning(
+                            "giveaway.self_heal.missing_ends_at message_id=%s extracted_id=%s",
+                            int(getattr(interaction.message, "id", 0) or 0),
+                            int(fallback_id or 0),
+                        )
+                        raise ValueError("missing_ends_at_in_embed")
                     giveaways_repo.upsert_giveaway_record(
                         giveaway_id=int(fallback_id),
                         guild_id=int(interaction.guild.id),
@@ -297,7 +296,7 @@ class GiveawayView(discord.ui.View):
                         host_id=int(_extract_host_id_from_message(interaction.message) or int(interaction.user.id)),
                         prize=_extract_prize_from_message(interaction.message),
                         winners_count=_extract_winners_count_from_message(interaction.message),
-                        ends_at=_extract_ends_at_from_message(interaction.message),
+                        ends_at=float(parsed_ends_at),
                     )
                     giveaway = giveaways_repo.get_giveaway(fallback_id)
                 except Exception:
@@ -325,15 +324,48 @@ class GiveawayView(discord.ui.View):
             )
             return
 
+        # Fallback: se o watcher atrasar/falhar, finaliza no primeiro clique após expirar.
+        import time
+        try:
+            is_expired = float(giveaway.get("ends_at") or 0.0) <= time.time()
+        except (TypeError, ValueError):
+            is_expired = False
+        if is_expired:
+            fresh = giveaways_repo.get_giveaway(int(giveaway["id"]))
+            if fresh and (fresh["ended"] or fresh["cancelled"]):
+                await interaction.response.send_message(
+                    "Este sorteio já foi encerrado.", ephemeral=True
+                )
+                return
+            try:
+                await _finalize_giveaway(giveaway)
+            except Exception:
+                logger.warning(
+                    "giveaway.finalize_on_click.failed gid=%s message_id=%s",
+                    int(giveaway.get("id") or 0),
+                    int(getattr(interaction.message, "id", 0) or 0),
+                    exc_info=True,
+                )
+            await interaction.response.send_message(
+                "Este sorteio expirou e foi encerrado agora.",
+                ephemeral=True,
+            )
+            return
+
         gid = giveaway["id"]
         uid = interaction.user.id
 
         if giveaways_repo.has_entered(gid, uid):
-            giveaways_repo.remove_entry(gid, uid)
-            action = "saiu"
+            if giveaways_repo.remove_entry(gid, uid):
+                action = "saiu"
+            else:
+                action = "ja_nao_estava"
         else:
-            giveaways_repo.add_entry(gid, uid)
-            action = "entrou"
+            if giveaways_repo.add_entry(gid, uid):
+                action = "entrou"
+            else:
+                # Em clique simultâneo, o insert pode falhar por UNIQUE.
+                action = "ja_estava"
 
         # Update embed with new count
         entries_count = giveaways_repo.count_entries(gid)
@@ -349,6 +381,10 @@ class GiveawayView(discord.ui.View):
         await interaction.response.edit_message(embed=embed)
         if action == "entrou":
             await interaction.followup.send("✅ Você entrou no sorteio!", ephemeral=True)
+        elif action == "ja_estava":
+            await interaction.followup.send("ℹ️ Você já estava no sorteio.", ephemeral=True)
+        elif action == "ja_nao_estava":
+            await interaction.followup.send("ℹ️ Você já não estava no sorteio.", ephemeral=True)
         else:
             await interaction.followup.send("❎ Você saiu do sorteio.", ephemeral=True)
 
@@ -356,6 +392,7 @@ class GiveawayView(discord.ui.View):
 #  Watcher 
 
 _giveaway_watcher_started = False
+_giveaway_finalize_locks: dict[int, asyncio.Lock] = {}
 
 
 async def _giveaway_watcher() -> None:
@@ -374,67 +411,72 @@ async def _giveaway_watcher() -> None:
 async def _finalize_giveaway(giveaway: dict) -> None:
     """End a giveaway and announce winners."""
     gid = giveaway["id"]
-    giveaways_repo.end_giveaway(gid)
+    lock = _giveaway_finalize_locks.setdefault(int(gid), asyncio.Lock())
+    async with lock:
+        fresh = giveaways_repo.get_giveaway(int(gid))
+        if not fresh or fresh["ended"] or fresh["cancelled"]:
+            return
+        giveaways_repo.end_giveaway(gid)
 
-    winners = giveaways_repo.pick_winners(gid, giveaway["winners_count"])
-    entries_count = giveaways_repo.count_entries(gid)
+        winners = giveaways_repo.pick_winners(gid, giveaway["winners_count"])
+        entries_count = giveaways_repo.count_entries(gid)
 
-    guild = bot.get_guild(giveaway["guild_id"])
-    if not guild:
-        return
+        guild = bot.get_guild(giveaway["guild_id"])
+        if not guild:
+            return
 
-    channel = guild.get_channel(giveaway["channel_id"])
-    if not channel:
-        return
+        channel = guild.get_channel(giveaway["channel_id"])
+        if not channel:
+            return
 
-    host = guild.get_member(giveaway["host_id"])
-    embed = _build_giveaway_embed(
-        giveaway_id=gid,
-        host=host,
-        prize=giveaway["prize"],
-        winners_count=giveaway["winners_count"],
-        ends_at=giveaway["ends_at"],
-        entries_count=entries_count,
-        ended=True,
-        winners=winners,
-    )
+        host = guild.get_member(giveaway["host_id"])
+        embed = _build_giveaway_embed(
+            giveaway_id=gid,
+            host=host,
+            prize=giveaway["prize"],
+            winners_count=giveaway["winners_count"],
+            ends_at=giveaway["ends_at"],
+            entries_count=entries_count,
+            ended=True,
+            winners=winners,
+        )
 
-    # Disable button
-    view = discord.ui.View(timeout=None)
-    btn = discord.ui.Button(
-        label="🎉 Encerrado",
-        style=discord.ButtonStyle.secondary,
-        custom_id="giveaway_enter",
-        disabled=True,
-    )
-    view.add_item(btn)
+        # Disable button
+        view = discord.ui.View(timeout=None)
+        btn = discord.ui.Button(
+            label="🎉 Encerrado",
+            style=discord.ButtonStyle.secondary,
+            custom_id="giveaway_enter",
+            disabled=True,
+        )
+        view.add_item(btn)
 
-    try:
-        msg = await channel.fetch_message(giveaway["message_id"])
-        await msg.edit(embed=embed, view=view)
-    except Exception:
-        logger.warning("giveaway.edit_message.failed gid=%s", gid, exc_info=True)
-
-    # Announce winners
-    if winners:
-        mentions = ", ".join(f"<@{uid}>" for uid in winners)
         try:
-            await channel.send(
-                f"🎉 **Sorteio #{gid}** finalizado!\n"
-                f"🎁 Prêmio: **{giveaway['prize']}**\n"
-                f"🏆 Vencedor(es): {mentions}\n\n"
-                f"Parabéns! 🥳",
-                allowed_mentions=discord.AllowedMentions(users=True),
-            )
+            msg = await channel.fetch_message(giveaway["message_id"])
+            await msg.edit(embed=embed, view=view)
         except Exception:
-            logger.warning("giveaway.announce.failed gid=%s", gid, exc_info=True)
-    else:
-        try:
-            await channel.send(
-                f"🎉 **Sorteio #{gid}** finalizado, mas não houve participantes."
-            )
-        except Exception:
-            pass
+            logger.warning("giveaway.edit_message.failed gid=%s", gid, exc_info=True)
+
+        # Announce winners
+        if winners:
+            mentions = ", ".join(f"<@{uid}>" for uid in winners)
+            try:
+                await channel.send(
+                    f"🎉 **Sorteio #{gid}** finalizado!\n"
+                    f"🎁 Prêmio: **{giveaway['prize']}**\n"
+                    f"🏆 Vencedor(es): {mentions}\n\n"
+                    f"Parabéns! 🥳",
+                    allowed_mentions=discord.AllowedMentions(users=True),
+                )
+            except Exception:
+                logger.warning("giveaway.announce.failed gid=%s", gid, exc_info=True)
+        else:
+            try:
+                await channel.send(
+                    f"🎉 **Sorteio #{gid}** finalizado, mas não houve participantes."
+                )
+            except Exception:
+                pass
 
 
 def start_giveaway_watcher() -> None:
@@ -541,6 +583,14 @@ async def sorteio(
             created_at=float(time.time()),
         )
         giveaways_repo.set_giveaway_message(giveaway_id, msg.id, interaction.channel.id)
+        persisted = giveaways_repo.get_giveaway(int(giveaway_id))
+        if not persisted:
+            logger.error(
+                "giveaway.create.persist_missing giveaway_id=%s message_id=%s guild_id=%s",
+                int(giveaway_id),
+                int(msg.id),
+                int(interaction.guild.id),
+            )
     except Exception:
         logger.warning(
             "giveaway.set_message.failed giveaway_id=%s message_id=%s channel_id=%s",

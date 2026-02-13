@@ -544,6 +544,42 @@ def _format_ts(ts: float | None) -> str:
         return "-"
 
 
+def _build_active_giveaways_payload(guild, channels) -> list[dict]:
+    active_giveaways_raw = get_guild_active_giveaways(int(guild.id)) if guild else []
+    channel_name_map = {int(ch.id): str(ch.name) for ch in (channels or [])}
+    active_giveaways: list[dict] = []
+    now_ts = time.time()
+    for giveaway in active_giveaways_raw:
+        giveaway_id = int(giveaway.get("id") or 0)
+        channel_id = int(giveaway.get("channel_id") or 0)
+        host_id = int(giveaway.get("host_id") or 0)
+        ends_at = float(giveaway.get("ends_at") or 0.0)
+        remaining_seconds = max(0, int(ends_at - now_ts))
+        remaining_minutes = remaining_seconds // 60
+        host_member = guild.get_member(host_id) if guild else None
+        host_label = (
+            str(getattr(host_member, "display_name", "") or "")
+            or str(getattr(host_member, "name", "") or "")
+            or f"ID {host_id}"
+        )
+        active_giveaways.append(
+            {
+                "id": giveaway_id,
+                "prize": str(giveaway.get("prize") or ""),
+                "winners_count": int(giveaway.get("winners_count") or 1),
+                "channel_id": channel_id,
+                "channel_name": channel_name_map.get(channel_id, f"canal-{channel_id}"),
+                "host_id": host_id,
+                "host_label": host_label,
+                "entries_count": int(count_giveaway_entries(giveaway_id)),
+                "ends_at_ts": float(ends_at),
+                "ends_at_label": _format_ts(ends_at),
+                "remaining_minutes": int(remaining_minutes),
+            }
+        )
+    return active_giveaways
+
+
 def _present_vip_source(source: object) -> str:
     raw = str(source or "").strip().lower()
     if not raw:
@@ -2178,37 +2214,7 @@ def _render_guild_page(
             "vip_price_map": {},
             "vip_pix_expire_minutes": 15,
         }
-    active_giveaways_raw = get_guild_active_giveaways(int(guild.id)) if guild else []
-    channel_name_map = {int(ch.id): str(ch.name) for ch in (channels or [])}
-    active_giveaways = []
-    now_ts = time.time()
-    for giveaway in active_giveaways_raw:
-        giveaway_id = int(giveaway.get("id") or 0)
-        channel_id = int(giveaway.get("channel_id") or 0)
-        host_id = int(giveaway.get("host_id") or 0)
-        ends_at = float(giveaway.get("ends_at") or 0.0)
-        remaining_seconds = max(0, int(ends_at - now_ts))
-        remaining_minutes = remaining_seconds // 60
-        host_member = guild.get_member(host_id) if guild else None
-        host_label = (
-            str(getattr(host_member, "display_name", "") or "")
-            or str(getattr(host_member, "name", "") or "")
-            or f"ID {host_id}"
-        )
-        active_giveaways.append(
-            {
-                "id": giveaway_id,
-                "prize": str(giveaway.get("prize") or ""),
-                "winners_count": int(giveaway.get("winners_count") or 1),
-                "channel_id": channel_id,
-                "channel_name": channel_name_map.get(channel_id, f"canal-{channel_id}"),
-                "host_id": host_id,
-                "host_label": host_label,
-                "entries_count": int(count_giveaway_entries(giveaway_id)),
-                "ends_at_label": _format_ts(ends_at),
-                "remaining_minutes": int(remaining_minutes),
-            }
-        )
+    active_giveaways = _build_active_giveaways_payload(guild, channels)
 
     tenant_owner_id = int(get_tenant_owner_sync(int(guild.id)) or 0) if guild else 0
     tenant_staff_ids = list_tenant_staff_ids_sync(int(guild.id)) if guild else []
@@ -2400,6 +2406,20 @@ async def guild_bootstrap_api(request: Request, guild_id: int):
             publish_sync_status=publish_sync_status,
         )
     )
+
+
+@router.get("/api/guild/{guild_id}/giveaways/active", response_class=JSONResponse)
+async def guild_active_giveaways_api(request: Request, guild_id: int):
+    redirect = require_login(request)
+    if redirect:
+        return JSONResponse({"ok": False, "error": "Nao autorizado."}, status_code=401)
+    guild, error_response = _get_guild_or_error(request, guild_id)
+    if error_response:
+        return JSONResponse({"ok": False, "error": "Servidor invalido."}, status_code=404)
+
+    channels = list(getattr(guild, "channels", []) or [])
+    items = _build_active_giveaways_payload(guild, channels)
+    return JSONResponse({"ok": True, "items": items, "count": len(items)})
 
 
 @router.post("/guild/{guild_id}/publish-sync/fix", response_class=JSONResponse)

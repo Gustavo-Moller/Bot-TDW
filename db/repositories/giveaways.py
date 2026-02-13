@@ -137,11 +137,19 @@ def upsert_giveaway_record(
     # SQLite
     database.execute(
         """
-        INSERT OR REPLACE INTO giveaways (
+        INSERT INTO giveaways (
             id, guild_id, channel_id, message_id, host_id,
             prize, winners_count, ends_at, ended, cancelled, created_at
         )
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            guild_id = excluded.guild_id,
+            channel_id = excluded.channel_id,
+            message_id = excluded.message_id,
+            host_id = excluded.host_id,
+            prize = excluded.prize,
+            winners_count = excluded.winners_count,
+            ends_at = excluded.ends_at
         """,
         params,
     )
