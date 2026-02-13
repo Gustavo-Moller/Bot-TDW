@@ -99,6 +99,12 @@
           @apply bg-background text-foreground antialiased;
         }
 
+        @media (min-width: 768px) {
+          body.sidebar-collapsed #sidebar {
+            display: none;
+          }
+        }
+
         /* Glassmorphism Utilities */
         .glass {
           @apply bg-slate-900/60 backdrop-blur-md border border-white/10;
@@ -199,6 +205,20 @@
           Servidores
         </a>
 
+        {% set show_settings_nav = (is_portal_admin or request.path.startswith('/access')) %}
+        {% if show_settings_nav %}
+        <a
+          href="/access"
+          class="flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg {% if request.path.startswith('/access') %}bg-primary/10 text-primary{% else %}text-muted-foreground hover:bg-slate-900 hover:text-foreground{% endif %} transition-all group"
+        >
+          <i
+            data-lucide="settings"
+            class="w-5 h-5 {% if request.path.startswith('/access') %}text-primary{% else %}text-muted-foreground group-hover:text-foreground{% endif %}"
+          ></i>
+          Configurações
+        </a>
+        {% endif %}
+
         <!-- Add more global links here if needed -->
       </nav>
 
@@ -239,9 +259,21 @@
 
     <!-- Main Content -->
     <main class="flex-1 flex flex-col min-w-0 overflow-hidden">
-      <div class="flex-1 overflow-y-auto p-4 md:p-8 custom-scrollbar">
+      <div class="flex-1 overflow-y-auto {% if request.url.path.startswith('/guild/') or request.url.path.startswith('/dashboard') or request.url.path.startswith('/access') %}p-2 md:p-3 lg:p-4{% else %}p-4 md:p-8{% endif %} custom-scrollbar">
+        <div class="hidden md:flex items-center justify-start pb-2 mb-3 border-b border-border/70">
+          <button
+            id="desktop-sidebar-toggle"
+            type="button"
+            class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-border text-slate-300 hover:text-white hover:bg-slate-900 transition-colors"
+            title="Mostrar/ocultar lateral"
+            aria-label="Mostrar ou ocultar menu lateral"
+            aria-pressed="false"
+          >
+            <i data-lucide="panel-left-close" class="w-4 h-4"></i>
+          </button>
+        </div>
         <div
-          class="{% if request.url.path.startswith('/guild/') %}w-full max-w-none xl:max-w-[1500px] ml-0 mr-auto{% else %}max-w-6xl mx-auto w-full{% endif %} animate-in fade-in slide-in-from-bottom-4 duration-500"
+          class="{% if request.url.path.startswith('/guild/') or request.url.path.startswith('/dashboard') or request.url.path.startswith('/access') %}w-full max-w-none mx-0{% else %}max-w-6xl mx-auto w-full{% endif %} animate-in fade-in slide-in-from-bottom-4 duration-500"
         >
           {% block content %}{% endblock %}
         </div>
@@ -256,6 +288,9 @@
       const menuToggle = document.getElementById("menu-toggle");
       const sidebar = document.getElementById("sidebar");
       const overlay = document.getElementById("sidebar-overlay");
+      const desktopSidebarToggle = document.getElementById("desktop-sidebar-toggle");
+      const desktopSidebarMedia = window.matchMedia("(min-width: 768px)");
+      const desktopSidebarStorageKey = "panel:desktop-sidebar-collapsed";
       let isMenuOpen = false;
 
       function toggleMenu() {
@@ -278,6 +313,40 @@
         menuToggle.addEventListener("click", toggleMenu);
         overlay.addEventListener("click", toggleMenu);
       }
+
+      function applyDesktopSidebarState(collapsed) {
+        const shouldCollapse = Boolean(collapsed) && desktopSidebarMedia.matches;
+        document.body.classList.toggle("sidebar-collapsed", shouldCollapse);
+        if (!desktopSidebarToggle) return;
+        desktopSidebarToggle.setAttribute(
+          "aria-pressed",
+          shouldCollapse ? "true" : "false",
+        );
+        const icon = desktopSidebarToggle.querySelector("i");
+        if (icon) {
+          icon.setAttribute(
+            "data-lucide",
+            shouldCollapse ? "panel-left-open" : "panel-left-close",
+          );
+          lucide.createIcons();
+        }
+      }
+
+      const savedDesktopSidebarCollapsed =
+        localStorage.getItem(desktopSidebarStorageKey) === "1";
+      applyDesktopSidebarState(savedDesktopSidebarCollapsed);
+
+      desktopSidebarMedia.addEventListener("change", () => {
+        const collapsed = localStorage.getItem(desktopSidebarStorageKey) === "1";
+        applyDesktopSidebarState(collapsed);
+      });
+
+      desktopSidebarToggle?.addEventListener("click", () => {
+        const current = localStorage.getItem(desktopSidebarStorageKey) === "1";
+        const next = !current;
+        localStorage.setItem(desktopSidebarStorageKey, next ? "1" : "0");
+        applyDesktopSidebarState(next);
+      });
     </script>
     {% block scripts %}{% endblock %}
   </body>

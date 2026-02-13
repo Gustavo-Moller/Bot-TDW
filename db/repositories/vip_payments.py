@@ -5,6 +5,7 @@ import uuid
 import threading
 from decimal import Decimal, InvalidOperation
 
+import config
 from db import database
 from db.schema_helpers import ensure_column, ensure_index
 
@@ -15,6 +16,11 @@ DEFAULT_SETTINGS = {
     "vip_purchase_log_channel_id": 0,
     "vip_price_map": {},
     "vip_pix_expire_minutes": 15,
+    "mp_access_token": "",
+    "mp_webhook_secret": "",
+    "mp_webhook_url": "",
+    "mp_access_token_configured": False,
+    "mp_webhook_secret_configured": False,
 }
 
 PAYMENT_SELECT_COLUMNS = (
@@ -69,10 +75,16 @@ def init_vip_payment_tables() -> None:
             vip_purchase_log_channel_id INTEGER NOT NULL DEFAULT 0,
             vip_price_map TEXT NOT NULL DEFAULT '{}',
             vip_pix_expire_minutes INTEGER NOT NULL DEFAULT 15,
+            mp_access_token TEXT NOT NULL DEFAULT '',
+            mp_webhook_secret TEXT NOT NULL DEFAULT '',
+            mp_webhook_url TEXT NOT NULL DEFAULT '',
             updated_at REAL NOT NULL DEFAULT 0
         )
         """
     )
+    ensure_column("vip_payment_settings", "mp_access_token TEXT NOT NULL DEFAULT ''")
+    ensure_column("vip_payment_settings", "mp_webhook_secret TEXT NOT NULL DEFAULT ''")
+    ensure_column("vip_payment_settings", "mp_webhook_url TEXT NOT NULL DEFAULT ''")
     database.execute(
         """
         CREATE TABLE IF NOT EXISTS vip_payments (
@@ -198,10 +210,19 @@ def _serialize_payment_row(row):
     }
 
 
-def _get_vip_payment_settings(guild_id: int) -> dict:
+def _get_vip_payment_settings_internal(guild_id: int) -> dict:
+    _ensure_vip_payment_tables()
     row = database.fetchone(
         """
-        SELECT mp_enabled, vip_purchase_channel_id, vip_purchase_log_channel_id, vip_price_map, vip_pix_expire_minutes
+        SELECT
+            mp_enabled,
+            vip_purchase_channel_id,
+            vip_purchase_log_channel_id,
+            vip_price_map,
+            vip_pix_expire_minutes,
+            mp_access_token,
+            mp_webhook_secret,
+            mp_webhook_url
         FROM vip_payment_settings
         WHERE guild_id = ?
         """,
@@ -219,7 +240,20 @@ def _get_vip_payment_settings(guild_id: int) -> dict:
         "vip_purchase_log_channel_id": _to_int(row[2]),
         "vip_price_map": _normalize_price_map(raw_map),
         "vip_pix_expire_minutes": max(5, min(120, _to_int(row[4], 15))),
+        "mp_access_token": str(row[5] or "").strip(),
+        "mp_webhook_secret": str(row[6] or "").strip(),
+        "mp_webhook_url": str(row[7] or "").strip(),
+        "mp_access_token_configured": bool(str(row[5] or "").strip()),
+        "mp_webhook_secret_configured": bool(str(row[6] or "").strip()),
     }
+
+
+def _get_vip_payment_settings(guild_id: int) -> dict:
+    data = _get_vip_payment_settings_internal(guild_id)
+    # Nunca retornar segredo bruto para o payload do painel/API.
+    data["mp_access_token"] = ""
+    data["mp_webhook_secret"] = ""
+    return data
 
 
 async def get_vip_payment_settings(guild_id: int) -> dict:
@@ -227,26 +261,53 @@ async def get_vip_payment_settings(guild_id: int) -> dict:
 
 
 def _upsert_vip_payment_settings(guild_id: int, updates: dict) -> dict:
-    current = _get_vip_payment_settings(guild_id)
+    _ensure_vip_payment_tables()
+    current = _get_vip_payment_settings_internal(guild_id)
+    raw_token = updates.get("mp_access_token")
+    raw_secret = updates.get("mp_webhook_secret")
+    raw_webhook_url = updates.get("mp_webhook_url")
+    if raw_token is None:
+        mp_access_token = str(current.get("mp_access_token") or "").strip()
+    else:
+        token_candidate = str(raw_token or "").strip()
+        mp_access_token = token_candidate or str(current.get("mp_access_token") or "").strip()
+    if raw_secret is None:
+        mp_webhook_secret = str(current.get("mp_webhook_secret") or "").strip()
+    else:
+        secret_candidate = str(raw_secret or "").strip()
+        mp_webhook_secret = secret_candidate or str(current.get("mp_webhook_secret") or "").strip()
+    if raw_webhook_url is None:
+        mp_webhook_url = str(current.get("mp_webhook_url") or "").strip()
+    else:
+        webhook_url_candidate = str(raw_webhook_url or "").strip()
+        mp_webhook_url = webhook_url_candidate or str(current.get("mp_webhook_url") or "").strip()
     payload = {
         "mp_enabled": bool(updates.get("mp_enabled", current["mp_enabled"])),
         "vip_purchase_channel_id": max(0, _to_int(updates.get("vip_purchase_channel_id", current["vip_purchase_channel_id"]))),
         "vip_purchase_log_channel_id": max(0, _to_int(updates.get("vip_purchase_log_channel_id", current["vip_purchase_log_channel_id"]))),
         "vip_price_map": _normalize_price_map(updates.get("vip_price_map", current["vip_price_map"])),
         "vip_pix_expire_minutes": max(5, min(120, _to_int(updates.get("vip_pix_expire_minutes", current["vip_pix_expire_minutes"]), 15))),
+        "mp_access_token": mp_access_token,
+        "mp_webhook_secret": mp_webhook_secret,
+        "mp_webhook_url": mp_webhook_url,
     }
     database.execute(
         """
         INSERT INTO vip_payment_settings (
-            guild_id, mp_enabled, vip_purchase_channel_id, vip_purchase_log_channel_id, vip_price_map, vip_pix_expire_minutes, updated_at
+            guild_id, mp_enabled, vip_purchase_channel_id, vip_purchase_log_channel_id,
+            vip_price_map, vip_pix_expire_minutes, mp_access_token, mp_webhook_secret,
+            mp_webhook_url, updated_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(guild_id) DO UPDATE SET
             mp_enabled = excluded.mp_enabled,
             vip_purchase_channel_id = excluded.vip_purchase_channel_id,
             vip_purchase_log_channel_id = excluded.vip_purchase_log_channel_id,
             vip_price_map = excluded.vip_price_map,
             vip_pix_expire_minutes = excluded.vip_pix_expire_minutes,
+            mp_access_token = excluded.mp_access_token,
+            mp_webhook_secret = excluded.mp_webhook_secret,
+            mp_webhook_url = excluded.mp_webhook_url,
             updated_at = excluded.updated_at
         """,
         (
@@ -256,14 +317,88 @@ def _upsert_vip_payment_settings(guild_id: int, updates: dict) -> dict:
             int(payload["vip_purchase_log_channel_id"]),
             json.dumps(payload["vip_price_map"], ensure_ascii=True),
             int(payload["vip_pix_expire_minutes"]),
+            str(payload["mp_access_token"] or "").strip(),
+            str(payload["mp_webhook_secret"] or "").strip(),
+            str(payload["mp_webhook_url"] or "").strip(),
             float(time.time()),
         ),
     )
+    payload["mp_access_token_configured"] = bool(payload["mp_access_token"])
+    payload["mp_webhook_secret_configured"] = bool(payload["mp_webhook_secret"])
     return payload
 
 
 async def upsert_vip_payment_settings(guild_id: int, updates: dict) -> dict:
     return await asyncio.to_thread(_upsert_vip_payment_settings, guild_id, updates)
+
+
+def _resolve_vip_payment_gateway(guild_id: int) -> dict:
+    _ensure_vip_payment_tables()
+    settings = _get_vip_payment_settings_internal(guild_id)
+    token_local = str(settings.get("mp_access_token") or "").strip()
+    secret_local = str(settings.get("mp_webhook_secret") or "").strip()
+    webhook_local = str(settings.get("mp_webhook_url") or "").strip()
+    token_global = str(getattr(config, "MP_ACCESS_TOKEN", "") or "").strip()
+    secret_global = str(getattr(config, "MP_WEBHOOK_SECRET", "") or "").strip()
+    webhook_global = str(getattr(config, "MP_WEBHOOK_URL", "") or "").strip()
+    return {
+        "access_token": token_local or token_global,
+        "webhook_secret": secret_local or secret_global,
+        "webhook_url": webhook_local or webhook_global,
+        "source": "guild" if token_local else "global",
+        "configured_local_token": bool(token_local),
+        "configured_local_secret": bool(secret_local),
+    }
+
+
+async def resolve_vip_payment_gateway(guild_id: int) -> dict:
+    return await asyncio.to_thread(_resolve_vip_payment_gateway, guild_id)
+
+
+def _list_vip_payment_gateways_with_token() -> list[dict]:
+    _ensure_vip_payment_tables()
+    rows = database.fetchall(
+        """
+        SELECT guild_id, mp_access_token
+        FROM vip_payment_settings
+        WHERE TRIM(COALESCE(mp_access_token, '')) <> ''
+        ORDER BY guild_id ASC
+        """
+    )
+    gateways: list[dict] = []
+    for row in rows:
+        guild_id = _to_int(row[0], 0)
+        token = str(row[1] or "").strip()
+        if guild_id <= 0 or not token:
+            continue
+        gateways.append({"guild_id": guild_id, "access_token": token})
+    return gateways
+
+
+async def list_vip_payment_gateways_with_token() -> list[dict]:
+    return await asyncio.to_thread(_list_vip_payment_gateways_with_token)
+
+
+def _list_vip_payment_webhook_secrets() -> list[str]:
+    _ensure_vip_payment_tables()
+    rows = database.fetchall(
+        """
+        SELECT mp_webhook_secret
+        FROM vip_payment_settings
+        WHERE TRIM(COALESCE(mp_webhook_secret, '')) <> ''
+        """
+    )
+    secrets: list[str] = []
+    for row in rows:
+        secret = str((row or [""])[0] or "").strip()
+        if secret:
+            secrets.append(secret)
+    # dedup preservando ordem
+    return list(dict.fromkeys(secrets))
+
+
+async def list_vip_payment_webhook_secrets() -> list[str]:
+    return await asyncio.to_thread(_list_vip_payment_webhook_secrets)
 
 
 def _create_vip_payment(

@@ -216,10 +216,15 @@ async def _vip_webhook_retry_watcher():
                 await repositories.mark_vip_webhook_event_processed(event_id)
                 continue
             try:
+                target_guild_id = int(event.get("guild_id") or 0)
+                if target_guild_id <= 0:
+                    row_hint = await repositories.get_vip_payment_by_mp_payment_id(payment_id)
+                    target_guild_id = int((row_hint or {}).get("guild_id") or 0)
+                gateway = await repositories.resolve_vip_payment_gateway(target_guild_id)
                 payment_data = await asyncio.to_thread(
                     vip_checkout.mercadopago.get_payment,
                     payment_id,
-                    access_token=str(getattr(config, "MP_ACCESS_TOKEN", "") or "").strip(),
+                    access_token=str(gateway.get("access_token") or "").strip(),
                 )
             except Exception as exc:
                 retry_at = time.time() + _webhook_retry_backoff_seconds(attempts + 1)

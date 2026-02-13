@@ -5,7 +5,6 @@ from typing import Any
 
 import discord
 
-import config
 from app.discord_helpers import LOGS_VIP, LOG_PREFIX, ensure_log_channel
 from app.payments import mercadopago
 from app.vip import reconcile_vip_benefits, revoke_vip_benefits
@@ -260,11 +259,13 @@ async def create_checkout_payment(
     now = time.time()
     expires_at = float(now + (expire_minutes * 60))
     external_reference = f"vip-{guild.id}-{member.id}-{int(now)}"
-    notification_url = str(getattr(config, "MP_WEBHOOK_URL", "") or "").strip()
+    gateway = await repositories.resolve_vip_payment_gateway(guild.id)
+    access_token = str(gateway.get("access_token") or "").strip()
+    notification_url = str(gateway.get("webhook_url") or "").strip()
     try:
         mp_payment = await asyncio.to_thread(
             mercadopago.create_pix_payment,
-            access_token=str(getattr(config, "MP_ACCESS_TOKEN", "") or "").strip(),
+            access_token=access_token,
             amount_brl=float(amount),
             description=f"VIP {role.name} - {guild.name}",
             payer_name=payer_name,
@@ -480,11 +481,13 @@ async def refresh_payment_from_gateway(guild: discord.Guild, row: dict, *, sourc
     mp_payment_id = str(row.get("mp_payment_id") or "").strip()
     if not mp_payment_id:
         return {"ok": False, "error": "Pagamento sem mp_payment_id."}
+    gateway = await repositories.resolve_vip_payment_gateway(guild.id)
+    access_token = str(gateway.get("access_token") or "").strip()
     try:
         payment_data = await asyncio.to_thread(
             mercadopago.get_payment,
             mp_payment_id,
-            access_token=str(getattr(config, "MP_ACCESS_TOKEN", "") or "").strip(),
+            access_token=access_token,
         )
     except mercadopago.MercadoPagoError as exc:
         return {"ok": False, "error": str(exc)}
@@ -507,8 +510,8 @@ async def expire_pending_payments_once(guild: discord.Guild, now_ts: float | Non
     return changed
 
 
-def webhook_signature_valid(headers: dict, body: bytes) -> bool:
-    secret = str(getattr(config, "MP_WEBHOOK_SECRET", "") or "").strip()
+def webhook_signature_valid(headers: dict, body: bytes, *, webhook_secret: str = "") -> bool:
+    secret = str(webhook_secret or getattr(config, "MP_WEBHOOK_SECRET", "") or "").strip()
     if not secret:
         return bool(getattr(config, "MP_ALLOW_UNSIGNED_WEBHOOKS", False))
     header_direct = str(headers.get("x-webhook-secret") or "").strip()

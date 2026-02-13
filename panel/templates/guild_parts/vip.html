@@ -128,6 +128,8 @@
                 {% set payment_log_channel = payment.get('vip_purchase_log_channel_id', 0) %}
                 {% set payment_expire = payment.get('vip_pix_expire_minutes', 15) %}
                 {% set price_map = payment.get('vip_price_map', {}) %}
+                {% set mp_token_configured = payment.get('mp_access_token_configured', False) %}
+                {% set mp_secret_configured = payment.get('mp_webhook_secret_configured', False) %}
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <label class="flex items-center gap-2 cursor-pointer select-none">
@@ -156,6 +158,37 @@
                             {% endfor %}
                         </select>
                         <p class="text-[11px] text-slate-500 mt-1">O bot cria/usa automaticamente o canal <code>log-mercado-pago</code> nessa categoria.</p>
+                    </div>
+                    <div>
+                        <label class="text-xs font-medium text-slate-400 block mb-1.5">MP Access Token {% if mp_token_configured %}<span class="text-emerald-400">(salvo)</span>{% endif %}</label>
+                        <input
+                            type="password"
+                            name="mp_access_token"
+                            value=""
+                            placeholder="{% if mp_token_configured %}Deixe em branco para manter o token salvo{% else %}APP_USR-...{% endif %}"
+                            class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-primary outline-none"
+                        />
+                    </div>
+                    <div>
+                        <label class="text-xs font-medium text-slate-400 block mb-1.5">MP Webhook Secret {% if mp_secret_configured %}<span class="text-emerald-400">(salvo)</span>{% endif %}</label>
+                        <input
+                            type="password"
+                            name="mp_webhook_secret"
+                            value=""
+                            placeholder="{% if mp_secret_configured %}Deixe em branco para manter o secret salvo{% else %}secret do webhook{% endif %}"
+                            class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-primary outline-none"
+                        />
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="text-xs font-medium text-slate-400 block mb-1.5">MP Webhook URL (opcional por servidor)</label>
+                        <input
+                            type="url"
+                            name="mp_webhook_url"
+                            value="{{ payment.get('mp_webhook_url', '') }}"
+                            placeholder="https://seu-dominio.com/webhooks/mercadopago"
+                            class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-primary outline-none"
+                        />
+                        <p class="text-[11px] text-slate-500 mt-1">Se vazio, usa o webhook global do ambiente.</p>
                     </div>
                 </div>
 

@@ -3,6 +3,7 @@ import time
 import secrets
 import json
 import logging
+import re
 import unicodedata
 from dataclasses import asdict, is_dataclass
 from datetime import datetime, timedelta, timezone
@@ -472,23 +473,175 @@ async def _cleanup_duplicate_published_messages(
 async def _build_publish_sync_status(guild: discord.Guild, config_obj) -> dict[str, dict[str, object]]:
     checks = _publish_sync_specs(config_obj)
     status: dict[str, dict[str, object]] = {}
-    for key, spec in checks.items():
-        count, state = await _count_published_messages(
+    keys = list(checks.keys())
+    tasks = [
+        _count_published_messages(
             guild,
-            channel_id=int(spec["channel_id"]),
-            custom_id=str(spec["custom_id"]),
-            title=str(spec["title"]),
-            match_mode=str(spec["match_mode"]),
+            channel_id=int(checks[key]["channel_id"]),
+            custom_id=str(checks[key]["custom_id"]),
+            title=str(checks[key]["title"]),
+            match_mode=str(checks[key]["match_mode"]),
         )
-        synced = count == 1 and state == "ok"
+        for key in keys
+    ]
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+    for key, result in zip(keys, results):
+        if isinstance(result, Exception):
+            count, state = 0, str(result)
+        else:
+            count, state = result
+        synced = int(count or 0) == 1 and state == "ok"
         status[key] = {
             "state": state,
-            "count": int(count),
+            "count": int(count or 0),
             "synced": bool(synced),
-            "has_duplicates": bool(count > 1),
-            "missing": bool(count == 0),
+            "has_duplicates": bool(int(count or 0) > 1),
+            "missing": bool(int(count or 0) == 0),
         }
     return status
+
+
+_EMBED_FIELD_MAP: dict[str, dict[str, str]] = {
+    "rules": {
+        "text": "rules_embed_text",
+        "image": "rules_embed_image_url",
+    },
+    "booster": {
+        "text": "booster_embed_text",
+        "image": "booster_embed_image_url",
+    },
+    "influencer": {
+        "text": "influencer_embed_text",
+        "image": "influencer_embed_image_url",
+    },
+    "notifications": {
+        "text": "notifications_embed_text",
+        "image": "notifications_embed_image_url",
+    },
+    "support": {
+        "text": "support_embed_text",
+        "image": "support_embed_image_url",
+        "color": "support_embed_color",
+    },
+    "insta_verification": {
+        "text": "insta_verification_embed_text",
+        "image": "insta_verification_embed_image_url",
+        "color": "insta_verification_embed_color",
+    },
+}
+
+
+def _hex_color_from_embed(embed: discord.Embed | None) -> str:
+    if embed is None:
+        return ""
+    try:
+        color = getattr(embed, "color", None)
+        value = int(getattr(color, "value", 0) or 0)
+    except Exception:
+        return ""
+    if value <= 0:
+        return ""
+    return f"#{value:06x}"
+
+
+async def _find_latest_published_embed_payload(
+    guild: discord.Guild,
+    *,
+    channel_id: int,
+    custom_id: str = "",
+    title: str = "",
+    match_mode: str = "component",
+) -> dict[str, str] | None:
+    if int(channel_id or 0) <= 0:
+        return None
+    channel = guild.get_channel(int(channel_id))
+    if not isinstance(channel, discord.TextChannel):
+        return None
+
+    async def _read_history():
+        me = guild.me
+        me_id = int(getattr(me, "id", 0) or 0)
+        async for message in channel.history(limit=80):
+            if me_id > 0 and int(getattr(message.author, "id", 0) or 0) != me_id:
+                continue
+            if not _message_matches_signature(
+                message,
+                custom_id=custom_id,
+                title=title,
+                match_mode=match_mode,
+            ):
+                continue
+            embeds = list(getattr(message, "embeds", None) or [])
+            if not embeds:
+                continue
+            first = embeds[0]
+            image_url = ""
+            try:
+                image_url = str(getattr(getattr(first, "image", None), "url", "") or "").strip()
+            except Exception:
+                image_url = ""
+            return {
+                "text": str(getattr(first, "description", "") or "").strip(),
+                "image_url": image_url,
+                "color": _hex_color_from_embed(first),
+            }
+        return None
+
+    payload, loop_err = await run_in_bot_loop_safe(_read_history())
+    if loop_err:
+        try:
+            return await _read_history()
+        except Exception:
+            return None
+    return payload if isinstance(payload, dict) else None
+
+
+async def _backfill_missing_embed_fields_from_published_messages(guild: discord.Guild, config_obj):
+    specs = _publish_sync_specs(config_obj)
+    updates: dict[str, str] = {}
+
+    for key, fields in _EMBED_FIELD_MAP.items():
+        text_field = fields.get("text", "")
+        image_field = fields.get("image", "")
+        color_field = fields.get("color", "")
+        current_text = str(getattr(config_obj, text_field, "") or "").strip()
+        current_image = str(getattr(config_obj, image_field, "") or "").strip()
+        current_color = str(getattr(config_obj, color_field, "") or "").strip() if color_field else ""
+        needs_text = not current_text
+        needs_image = not current_image
+        needs_color = bool(color_field) and not current_color
+
+        if not (needs_text or needs_image or needs_color):
+            continue
+
+        spec = specs.get(key) or {}
+        payload = await _find_latest_published_embed_payload(
+            guild,
+            channel_id=int(spec.get("channel_id") or 0),
+            custom_id=str(spec.get("custom_id") or ""),
+            title=str(spec.get("title") or ""),
+            match_mode=str(spec.get("match_mode") or "component"),
+        )
+        if not payload:
+            continue
+
+        if needs_text and str(payload.get("text") or "").strip():
+            updates[text_field] = str(payload.get("text") or "").strip()
+        if needs_image and str(payload.get("image_url") or "").strip():
+            updates[image_field] = str(payload.get("image_url") or "").strip()
+        if needs_color and str(payload.get("color") or "").strip():
+            updates[color_field] = _normalize_embed_color(str(payload.get("color") or ""))
+
+    if not updates:
+        return config_obj
+    try:
+        return await update_guild_config(int(guild.id), updates)
+    except Exception:
+        logger.exception(
+            "Falha ao auto-backfill de embeds a partir de mensagens publicadas para guild_id=%s",
+            int(getattr(guild, "id", 0) or 0),
+        )
+        return config_obj
 
 _SECTION_ALIASES = {
     "overview": "sec-overview",
@@ -532,6 +685,33 @@ def _wants_json_response(request: Request) -> bool:
 def _section_slug(value: str) -> str:
     value = _normalize_section(value)
     return value.replace("sec-", "", 1)
+
+
+def _default_support_form_embed_text(guild_config=None) -> str:
+    hours_start = str(getattr(guild_config, "support_business_hours_start", "13:00") or "13:00")
+    hours_end = str(getattr(guild_config, "support_business_hours_end", "23:00") or "23:00")
+    return (
+        "Alguem no servidor esta te incomodando?\n"
+        "Utilize esse sistema para reportar um membro ou pedir suporte.\n\n"
+        "**Como usar:**\n"
+        "01 Escolha uma das opcoes abaixo;\n"
+        "02 Preencha o formulario;\n"
+        "03 Aguarde nosso atendimento.\n\n"
+        f"Horario de atendimento garantido: {hours_start} ate as {hours_end}."
+    )
+
+
+def _default_insta_verification_embed_text() -> str:
+    return (
+        "A verificação garante a veracidade das postagens.\n"
+        "Verifique-se para ter acesso aos canais de mídia.\n\n"
+        "**Como funciona?**\n"
+        "01 Você deverá mostrar seu rosto para um admin;\n"
+        "02 Ninguém terá acesso às provas da sua verificação.\n\n"
+        "Este canal é exclusivo para fotos do seu próprio rosto.\n"
+        "Evite postar imagens de terceiros e conteúdo enganoso.\n"
+        "O descumprimento pode resultar em remoção da verificação."
+    )
 
 
 def _format_ts(ts: float | None) -> str:
@@ -700,28 +880,61 @@ def _parse_vip_settings(
     guild: discord.Guild,
     form,
     vip_role_ids: list[int],
+    current_vip_settings: dict[str, object] | None,
     errors: list[str],
 ) -> dict[str, dict[str, object]]:
+    current_map = (
+        dict(current_vip_settings)
+        if isinstance(current_vip_settings, dict)
+        else {}
+    )
+
+    role_ids: set[int] = {int(role_id) for role_id in (vip_role_ids or []) if int(role_id)}
+    for key in list(form.keys()):
+        name = str(key or "").strip()
+        match = re.match(r"^vip_(?:call_category|shawty_limit|allow_shawty)_(\d+)$", name)
+        if match:
+            role_ids.add(int(match.group(1)))
+    for key in list(current_map.keys()):
+        key_txt = str(key or "").strip()
+        if key_txt.isdigit():
+            role_ids.add(int(key_txt))
+
     vip_settings: dict[str, dict[str, object]] = {}
-    for role_id in vip_role_ids:
+    for role_id in sorted(role_ids):
         role_key = str(role_id)
-        call_category_id, err = parse_category_id(
-            guild,
-            form.get(f"vip_call_category_{role_id}"),
-            f"vip_call_category_{role_id}",
-        )
-        if err:
-            errors.append(err)
-            call_category_id = 0
+        current_cfg = current_map.get(role_key) if isinstance(current_map.get(role_key), dict) else {}
+
+        raw_category = form.get(f"vip_call_category_{role_id}")
+        if raw_category is None:
+            call_category_id = int(current_cfg.get("call_category_id", 0) or 0)
+        else:
+            call_category_id, err = parse_category_id(
+                guild,
+                raw_category,
+                f"vip_call_category_{role_id}",
+            )
+            if err:
+                errors.append(err)
+                call_category_id = 0
+
         raw_limit = form.get(f"vip_shawty_limit_{role_id}")
-        if raw_limit in {None, ""}:
+        if raw_limit is None:
+            shawty_limit = int(current_cfg.get("shawty_limit", 0) or 0)
+        elif raw_limit == "":
             shawty_limit = 0
         else:
             shawty_limit, err = parse_limited_int(raw_limit, 0, 50)
             if err:
                 errors.append(f"vip_shawty_limit_{role_id}: {err}")
                 shawty_limit = 0
-        allow_shawty = bool(form.get(f"vip_allow_shawty_{role_id}"))
+
+        raw_allow = form.get(f"vip_allow_shawty_{role_id}")
+        if raw_allow is None:
+            allow_shawty = bool(current_cfg.get("allow_shawty", False))
+        else:
+            allow_shawty = bool(raw_allow)
+
         vip_settings[role_key] = {
             "call_category_id": int(call_category_id or 0),
             "shawty_limit": int(shawty_limit or 0),
@@ -818,6 +1031,7 @@ def _parse_policy_fields(form, errors: list[str]) -> dict[str, object]:
 
 
 def _parse_embed_form_fields(form) -> dict[str, str]:
+    default_color = _normalize_embed_color(form.get("default_embed_color")) or "#5865f2"
     return {
         "rules_embed_text": _safe_text(form.get("rules_embed_text"), 4000, ""),
         "rules_embed_image_url": _safe_text(form.get("rules_embed_image_url"), 500, ""),
@@ -829,11 +1043,11 @@ def _parse_embed_form_fields(form) -> dict[str, str]:
         "notifications_embed_image_url": _safe_text(form.get("notifications_embed_image_url"), 500, ""),
         "support_embed_text": _safe_text(form.get("support_embed_text"), 4000, ""),
         "support_embed_image_url": _safe_text(form.get("support_embed_image_url"), 500, ""),
-        "support_embed_color": _normalize_embed_color(form.get("support_embed_color")) or "#5865f2",
+        "support_embed_color": _normalize_embed_color(form.get("support_embed_color")) or default_color,
         "insta_verification_embed_text": _safe_text(form.get("insta_verification_embed_text"), 4000, ""),
         "insta_verification_embed_image_url": _safe_text(form.get("insta_verification_embed_image_url"), 500, ""),
-        "insta_verification_embed_color": _normalize_embed_color(form.get("insta_verification_embed_color")) or "#5865f2",
-        "default_embed_color": _normalize_embed_color(form.get("default_embed_color")) or "#5865f2",
+        "insta_verification_embed_color": _normalize_embed_color(form.get("insta_verification_embed_color")) or default_color,
+        "default_embed_color": default_color,
     }
 
 
@@ -1939,17 +2153,7 @@ async def _send_support_form_message(
     )
     description = str(getattr(guild_config, "support_embed_text", "") or "").strip()
     if not description:
-        hours_start = str(getattr(guild_config, "support_business_hours_start", "13:00") or "13:00")
-        hours_end = str(getattr(guild_config, "support_business_hours_end", "23:00") or "23:00")
-        description = (
-            "Alguem no servidor esta te incomodando?\n"
-            "Utilize esse sistema para reportar um membro ou pedir suporte.\n\n"
-            "**Como usar:**\n"
-            "01 Escolha uma das opcoes abaixo;\n"
-            "02 Preencha o formulario;\n"
-            "03 Aguarde nosso atendimento.\n\n"
-            f"Horario de atendimento garantido: {hours_start} ate as {hours_end}."
-        )
+        description = _default_support_form_embed_text(guild_config)
     embed = discord.Embed(
         title="Suporte",
         description=description,
@@ -1992,16 +2196,7 @@ async def _send_insta_verification_message(
     view = InstaVerificationView()
     description = str(getattr(guild_config, "insta_verification_embed_text", "") or "").strip()
     if not description:
-        description = (
-            "A verificação garante a veracidade das postagens.\n"
-            "Verifique-se para ter acesso aos canais de mídia.\n\n"
-            "**Como funciona?**\n"
-            "01 Você deverá mostrar seu rosto para um admin;\n"
-            "02 Ninguém terá acesso às provas da sua verificação.\n\n"
-            "Este canal é exclusivo para fotos do seu próprio rosto.\n"
-            "Evite postar imagens de terceiros e conteúdo enganoso.\n"
-            "O descumprimento pode resultar em remoção da verificação."
-        )
+        description = _default_insta_verification_embed_text()
     embed = discord.Embed(
         title="Verificação",
         description=description,
@@ -2078,6 +2273,95 @@ def _serialize_custom_embed(embed_data: dict) -> dict:
     }
 
 
+def _embed_defaults_payload() -> dict[str, str]:
+    return {
+        "rules_text": _default_rules_text(),
+        "booster_text": _default_booster_text(),
+        "influencer_text": _default_influencer_text(),
+        "notifications_text": _default_notifications_text(),
+        "support_text": _default_support_form_embed_text(None),
+        "support_image_url": str(config.DEFAULT_SUPPORT_EMBED_IMAGE_URL or "").strip(),
+        "support_color": _normalize_embed_color(config.DEFAULT_SUPPORT_EMBED_COLOR) or "#5865f2",
+        "insta_verification_text": _default_insta_verification_embed_text(),
+        "insta_verification_image_url": str(
+            config.DEFAULT_INSTA_VERIFICATION_EMBED_IMAGE_URL or ""
+        ).strip(),
+        "insta_verification_color": _normalize_embed_color(
+            config.DEFAULT_INSTA_VERIFICATION_EMBED_COLOR
+        )
+        or "#5865f2",
+    }
+
+
+def _embed_values_payload(config_obj) -> dict[str, str]:
+    defaults = _embed_defaults_payload()
+
+    def _text(value: object, fallback: str) -> str:
+        current = _fix_mojibake(str(value or "").strip())
+        return current or _fix_mojibake(str(fallback or "").strip())
+
+    def _image(value: object, fallback: str = "") -> str:
+        current = str(value or "").strip()
+        return current or str(fallback or "").strip()
+
+    return {
+        "rules_text": _text(getattr(config_obj, "rules_embed_text", ""), defaults["rules_text"]),
+        "rules_image_url": _image(
+            getattr(config_obj, "rules_embed_image_url", ""),
+            str(config.DEFAULT_RULES_EMBED_IMAGE_URL or "").strip(),
+        ),
+        "booster_text": _text(getattr(config_obj, "booster_embed_text", ""), defaults["booster_text"]),
+        "booster_image_url": _image(
+            getattr(config_obj, "booster_embed_image_url", ""),
+            str(config.DEFAULT_BOOSTER_EMBED_IMAGE_URL or "").strip(),
+        ),
+        "influencer_text": _text(
+            getattr(config_obj, "influencer_embed_text", ""),
+            defaults["influencer_text"],
+        ),
+        "influencer_image_url": _image(
+            getattr(config_obj, "influencer_embed_image_url", ""),
+            str(config.DEFAULT_INFLUENCER_EMBED_IMAGE_URL or "").strip(),
+        ),
+        "notifications_text": _text(
+            getattr(config_obj, "notifications_embed_text", ""),
+            defaults["notifications_text"],
+        ),
+        "notifications_image_url": _image(
+            getattr(config_obj, "notifications_embed_image_url", ""),
+            str(config.DEFAULT_NOTIFICATIONS_EMBED_IMAGE_URL or "").strip(),
+        ),
+        "support_text": _text(
+            getattr(config_obj, "support_embed_text", ""),
+            _default_support_form_embed_text(config_obj),
+        ),
+        "support_image_url": _image(
+            getattr(config_obj, "support_embed_image_url", ""),
+            defaults["support_image_url"],
+        ),
+        "support_color": _normalize_embed_color(
+            getattr(config_obj, "support_embed_color", defaults["support_color"])
+        )
+        or defaults["support_color"],
+        "insta_verification_text": _text(
+            getattr(config_obj, "insta_verification_embed_text", ""),
+            _default_insta_verification_embed_text(),
+        ),
+        "insta_verification_image_url": _image(
+            getattr(config_obj, "insta_verification_embed_image_url", ""),
+            defaults["insta_verification_image_url"],
+        ),
+        "insta_verification_color": _normalize_embed_color(
+            getattr(
+                config_obj,
+                "insta_verification_embed_color",
+                defaults["insta_verification_color"],
+            )
+        )
+        or defaults["insta_verification_color"],
+    }
+
+
 def _serialize_guild_bootstrap(
     *,
     request: Request,
@@ -2121,51 +2405,8 @@ def _serialize_guild_bootstrap(
         "emoji_catalog": _json_safe(emoji_catalog),
         "commands": _json_safe(commands),
         "modules": _json_safe(MODULE_OPTIONS),
-        "embed_defaults": {
-            "rules_text": _default_rules_text(),
-            "booster_text": _default_booster_text(),
-            "influencer_text": _default_influencer_text(),
-            "notifications_text": _default_notifications_text(),
-            "support_text": str(config.DEFAULT_SUPPORT_EMBED_TEXT or "").strip(),
-            "support_image_url": str(config.DEFAULT_SUPPORT_EMBED_IMAGE_URL or "").strip(),
-            "support_color": _normalize_embed_color(config.DEFAULT_SUPPORT_EMBED_COLOR) or "#5865f2",
-            "insta_verification_text": str(config.DEFAULT_INSTA_VERIFICATION_EMBED_TEXT or "").strip(),
-            "insta_verification_image_url": str(
-                config.DEFAULT_INSTA_VERIFICATION_EMBED_IMAGE_URL or ""
-            ).strip(),
-            "insta_verification_color": _normalize_embed_color(
-                config.DEFAULT_INSTA_VERIFICATION_EMBED_COLOR
-            )
-            or "#5865f2",
-        },
-        "embed_values": {
-            "rules_text": _fix_mojibake(getattr(config_obj, "rules_embed_text", "")),
-            "rules_image_url": str(getattr(config_obj, "rules_embed_image_url", "") or ""),
-            "booster_text": _fix_mojibake(getattr(config_obj, "booster_embed_text", "")),
-            "booster_image_url": str(getattr(config_obj, "booster_embed_image_url", "") or ""),
-            "influencer_text": _fix_mojibake(getattr(config_obj, "influencer_embed_text", "")),
-            "influencer_image_url": str(getattr(config_obj, "influencer_embed_image_url", "") or ""),
-            "notifications_text": _fix_mojibake(getattr(config_obj, "notifications_embed_text", "")),
-            "notifications_image_url": str(
-                getattr(config_obj, "notifications_embed_image_url", "") or ""
-            ),
-            "support_text": _fix_mojibake(getattr(config_obj, "support_embed_text", "")),
-            "support_image_url": str(getattr(config_obj, "support_embed_image_url", "") or ""),
-            "support_color": _normalize_embed_color(
-                getattr(config_obj, "support_embed_color", "#5865f2")
-            )
-            or "#5865f2",
-            "insta_verification_text": _fix_mojibake(
-                getattr(config_obj, "insta_verification_embed_text", "")
-            ),
-            "insta_verification_image_url": str(
-                getattr(config_obj, "insta_verification_embed_image_url", "") or ""
-            ),
-            "insta_verification_color": _normalize_embed_color(
-                getattr(config_obj, "insta_verification_embed_color", "#5865f2")
-            )
-            or "#5865f2",
-        },
+        "embed_defaults": _embed_defaults_payload(),
+        "embed_values": _embed_values_payload(config_obj),
         "custom_embeds": [
             _serialize_custom_embed(emb) for emb in (list_custom_embeds(guild.id) if guild else [])
         ],
@@ -2213,6 +2454,11 @@ def _render_guild_page(
             "vip_purchase_log_channel_id": 0,
             "vip_price_map": {},
             "vip_pix_expire_minutes": 15,
+            "mp_access_token": "",
+            "mp_webhook_secret": "",
+            "mp_webhook_url": "",
+            "mp_access_token_configured": False,
+            "mp_webhook_secret_configured": False,
         }
     active_giveaways = _build_active_giveaways_payload(guild, channels)
 
@@ -2231,66 +2477,8 @@ def _render_guild_page(
             ),
             current=config_obj,  # For template compatibility
             config=config_obj,
-            embed_defaults={
-                "rules_text": _default_rules_text(),
-                "booster_text": _default_booster_text(),
-                "influencer_text": _default_influencer_text(),
-                "notifications_text": _default_notifications_text(),
-                "support_text": str(config.DEFAULT_SUPPORT_EMBED_TEXT or "").strip(),
-                "support_image_url": str(
-                    config.DEFAULT_SUPPORT_EMBED_IMAGE_URL or ""
-                ).strip(),
-                "support_color": _normalize_embed_color(config.DEFAULT_SUPPORT_EMBED_COLOR)
-                or "#5865f2",
-                "insta_verification_text": str(
-                    config.DEFAULT_INSTA_VERIFICATION_EMBED_TEXT or ""
-                ).strip(),
-                "insta_verification_image_url": str(
-                    config.DEFAULT_INSTA_VERIFICATION_EMBED_IMAGE_URL or ""
-                ).strip(),
-                "insta_verification_color": _normalize_embed_color(
-                    config.DEFAULT_INSTA_VERIFICATION_EMBED_COLOR
-                )
-                or "#5865f2",
-            },
-            embed_values={
-                "rules_text": _fix_mojibake(getattr(config_obj, "rules_embed_text", "")),
-                "rules_image_url": str(getattr(config_obj, "rules_embed_image_url", "") or ""),
-                "booster_text": _fix_mojibake(getattr(config_obj, "booster_embed_text", "")),
-                "booster_image_url": str(getattr(config_obj, "booster_embed_image_url", "") or ""),
-                "influencer_text": _fix_mojibake(
-                    getattr(config_obj, "influencer_embed_text", "")
-                ),
-                "influencer_image_url": str(
-                    getattr(config_obj, "influencer_embed_image_url", "") or ""
-                ),
-                "notifications_text": _fix_mojibake(
-                    getattr(config_obj, "notifications_embed_text", "")
-                ),
-                "notifications_image_url": str(
-                    getattr(config_obj, "notifications_embed_image_url", "") or ""
-                ),
-                "support_text": _fix_mojibake(
-                    getattr(config_obj, "support_embed_text", "")
-                ),
-                "support_image_url": str(
-                    getattr(config_obj, "support_embed_image_url", "") or ""
-                ),
-                "support_color": _normalize_embed_color(
-                    getattr(config_obj, "support_embed_color", "#5865f2")
-                )
-                or "#5865f2",
-                "insta_verification_text": _fix_mojibake(
-                    getattr(config_obj, "insta_verification_embed_text", "")
-                ),
-                "insta_verification_image_url": str(
-                    getattr(config_obj, "insta_verification_embed_image_url", "") or ""
-                ),
-                "insta_verification_color": _normalize_embed_color(
-                    getattr(config_obj, "insta_verification_embed_color", "#5865f2")
-                )
-                or "#5865f2",
-            },
+            embed_defaults=_embed_defaults_payload(),
+            embed_values=_embed_values_payload(config_obj),
             custom_embeds=[
                 {
                     **emb,
@@ -2335,13 +2523,17 @@ def _render_guild_page(
 
 @router.get("/guild/{guild_id}", response_class=HTMLResponse)
 async def guild_view(request: Request, guild_id: int):
+    started_at = time.perf_counter()
     redirect = require_login(request)
     if redirect:
         return redirect
     guild, error_response = _get_guild_or_error(request, guild_id)
     if error_response:
         return error_response
+    t0 = time.perf_counter()
     config_obj = await get_guild_config(guild.id)
+    config_fetch_ms = (time.perf_counter() - t0) * 1000.0
+    t1 = time.perf_counter()
     (
         channels,
         categories,
@@ -2349,13 +2541,32 @@ async def guild_view(request: Request, guild_id: int):
         emoji_catalog,
         commands,
     ) = _build_guild_context(guild, config_obj)
-    vip_members_data = await _load_vip_members_panel_data(request, guild, config_obj)
-    vip_payment_settings = await get_vip_payment_settings(guild.id)
-    publish_sync_status = await _build_publish_sync_status(guild, config_obj)
+    build_context_ms = (time.perf_counter() - t1) * 1000.0
+    t2 = time.perf_counter()
+    vip_members_data, vip_payment_settings, publish_sync_status = await asyncio.gather(
+        _load_vip_members_panel_data(request, guild, config_obj),
+        get_vip_payment_settings(guild.id),
+        _build_publish_sync_status(guild, config_obj),
+    )
+    parallel_load_ms = (time.perf_counter() - t2) * 1000.0
     
     _ensure_csrf_token(request)
     tab = str(request.query_params.get("tab") or "overview").strip().lower()
     active_section = _normalize_section(tab)
+    total_ms = (time.perf_counter() - started_at) * 1000.0
+    logger.info(
+        json.dumps(
+            {
+                "event": "panel.guild_view.timing",
+                "guild_id": int(guild.id),
+                "config_fetch_ms": round(config_fetch_ms, 2),
+                "build_context_ms": round(build_context_ms, 2),
+                "parallel_load_ms": round(parallel_load_ms, 2),
+                "total_ms": round(total_ms, 2),
+            },
+            ensure_ascii=True,
+        )
+    )
     
     return _render_guild_page(
         request,
@@ -2378,6 +2589,7 @@ async def guild_view(request: Request, guild_id: int):
 
 @router.get("/api/guild/{guild_id}", response_class=JSONResponse)
 async def guild_bootstrap_api(request: Request, guild_id: int):
+    started_at = time.perf_counter()
     redirect = require_login(request)
     if redirect:
         return JSONResponse({"ok": False, "error": "Nao autorizado."}, status_code=401)
@@ -2386,11 +2598,33 @@ async def guild_bootstrap_api(request: Request, guild_id: int):
         return JSONResponse({"ok": False, "error": "Servidor invalido."}, status_code=404)
 
     _ensure_csrf_token(request)
+    t0 = time.perf_counter()
     config_obj = await get_guild_config(guild.id)
+    config_fetch_ms = (time.perf_counter() - t0) * 1000.0
+    t1 = time.perf_counter()
     channels, categories, roles, emoji_catalog, commands = _build_guild_context(guild, config_obj)
-    vip_members_data = await _load_vip_members_panel_data(request, guild, config_obj)
-    vip_payment_settings = await get_vip_payment_settings(guild.id)
-    publish_sync_status = await _build_publish_sync_status(guild, config_obj)
+    build_context_ms = (time.perf_counter() - t1) * 1000.0
+    t2 = time.perf_counter()
+    vip_members_data, vip_payment_settings, publish_sync_status = await asyncio.gather(
+        _load_vip_members_panel_data(request, guild, config_obj),
+        get_vip_payment_settings(guild.id),
+        _build_publish_sync_status(guild, config_obj),
+    )
+    parallel_load_ms = (time.perf_counter() - t2) * 1000.0
+    total_ms = (time.perf_counter() - started_at) * 1000.0
+    logger.info(
+        json.dumps(
+            {
+                "event": "panel.guild_bootstrap.timing",
+                "guild_id": int(guild.id),
+                "config_fetch_ms": round(config_fetch_ms, 2),
+                "build_context_ms": round(build_context_ms, 2),
+                "parallel_load_ms": round(parallel_load_ms, 2),
+                "total_ms": round(total_ms, 2),
+            },
+            ensure_ascii=True,
+        )
+    )
     return JSONResponse(
         _serialize_guild_bootstrap(
             request=request,
@@ -3338,6 +3572,7 @@ async def guild_config_update(request: Request, guild_id: int):
         guild=guild,
         form=form,
         vip_role_ids=vip_role_ids,
+        current_vip_settings=getattr(config_obj, "vip_settings", {}) or {},
         errors=errors,
     )
     mp_enabled = bool(form.get("mp_enabled"))
@@ -3356,12 +3591,25 @@ async def guild_config_update(request: Request, guild_id: int):
         if pix_err:
             errors.append(f"vip_pix_expire_minutes: {pix_err}")
             vip_pix_expire_minutes = 15
-    vip_price_map: dict[str, str] = {}
-    for role_id in vip_role_ids:
-        amount = _parse_brl_amount(form.get(f"vip_price_{int(role_id)}"))
-        if amount is None:
+    mp_access_token = str(form.get("mp_access_token") or "").strip()
+    mp_webhook_secret = str(form.get("mp_webhook_secret") or "").strip()
+    mp_webhook_url = str(form.get("mp_webhook_url") or "").strip()
+    current_vip_payment_settings = await get_vip_payment_settings(guild.id)
+    vip_price_map: dict[str, str] = dict(
+        (current_vip_payment_settings or {}).get("vip_price_map") or {}
+    )
+    for key in list(form.keys()):
+        name = str(key or "").strip()
+        match = re.match(r"^vip_price_(\d+)$", name)
+        if not match:
             continue
-        vip_price_map[str(int(role_id))] = amount
+        role_key = str(int(match.group(1)))
+        raw_amount = form.get(name)
+        amount = _parse_brl_amount(raw_amount)
+        if amount is None:
+            # Campo em branco ou inválido não apaga valor já salvo automaticamente.
+            continue
+        vip_price_map[role_key] = amount
 
     security_payload = _build_security_payload(
         anti_role_delete_log_channel_id=anti_role_delete_log_channel_id,
@@ -3445,6 +3693,9 @@ async def guild_config_update(request: Request, guild_id: int):
         "vip_purchase_log_channel_id": int(vip_purchase_log_channel_id or 0),
         "vip_pix_expire_minutes": int(vip_pix_expire_minutes or 15),
         "vip_price_map": dict(vip_price_map),
+        "mp_access_token": mp_access_token,
+        "mp_webhook_secret": mp_webhook_secret,
+        "mp_webhook_url": mp_webhook_url,
     }
 
     _log_guild_save_payload(

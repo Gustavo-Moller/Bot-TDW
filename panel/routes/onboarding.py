@@ -12,6 +12,7 @@ from db import database
 from db.repositories import (
     get_guild_config,
     get_vip_payment_settings,
+    resolve_vip_payment_gateway,
     update_guild_config,
     set_tenant_owner_sync,
     get_tenant_owner_sync,
@@ -143,17 +144,21 @@ async def _build_deploy_checks(
     except Exception as exc:
         checks["database"] = _check_result(False, f"Falha no banco: {exc}")
 
-    mp_access_token = str(getattr(config, "MP_ACCESS_TOKEN", "") or "").strip()
-    mp_webhook_secret = str(getattr(config, "MP_WEBHOOK_SECRET", "") or "").strip()
-    mp_webhook_url = str(getattr(config, "MP_WEBHOOK_URL", "") or "").strip()
+    mp_gateway = await resolve_vip_payment_gateway(int(guild.id))
+    mp_access_token = str(mp_gateway.get("access_token") or "").strip()
+    mp_webhook_secret = str(mp_gateway.get("webhook_secret") or "").strip()
+    mp_webhook_url = str(mp_gateway.get("webhook_url") or "").strip()
     mp_env = str(getattr(config, "MP_ENV", "") or "").strip().lower()
     has_mp_env = bool(mp_access_token and mp_webhook_secret and mp_webhook_url)
     if has_mp_env:
-        checks["mp_env"] = _check_result(True, f"Credenciais MP configuradas ({mp_env or 'sem ambiente'}).")
+        source = "guild" if str(mp_gateway.get("source") or "") == "guild" else "global"
+        checks["mp_env"] = _check_result(
+            True, f"Credenciais MP configuradas ({mp_env or 'sem ambiente'} | origem: {source})."
+        )
     else:
         checks["mp_env"] = _check_result(
             False,
-            "Defina MP_ACCESS_TOKEN, MP_WEBHOOK_SECRET e MP_WEBHOOK_URL no ambiente.",
+            "Configure credenciais MP na guild (aba VIP) ou no ambiente global.",
         )
 
     mp_settings = await get_vip_payment_settings(int(guild.id))

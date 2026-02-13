@@ -1233,7 +1233,8 @@ def _fetch_config(guild_id: int) -> GuildConfig | None:
             command_role_ids,
             anti_bot_enabled,
             warn_limit,
-            warn_action
+            warn_action,
+            default_embed_color
         FROM guild_configs
         WHERE guild_id = ?
         """,
@@ -1315,6 +1316,9 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
 
     config_obj.prefix = str(config_obj.prefix or "").strip() or config.DEFAULT_PREFIX
     config_obj.language = str(config_obj.language or "").strip() or config.DEFAULT_LANGUAGE
+    config_obj.default_embed_color = _normalize_embed_color(
+        getattr(config_obj, "default_embed_color", config.DEFAULT_EMBED_COLOR)
+    )
     config_obj.log_channel_id = max(0, _coerce_int(config_obj.log_channel_id, 0))
     config_obj.command_channel_id = max(0, _coerce_int(config_obj.command_channel_id, 0))
     config_obj.welcome_channel_id = max(0, _coerce_int(config_obj.welcome_channel_id, 0))
@@ -1720,7 +1724,8 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             command_role_ids = ?,
             anti_bot_enabled = ?,
             warn_limit = ?,
-            warn_action = ?
+            warn_action = ?,
+            default_embed_color = ?
         WHERE guild_id = ?
         """,
         (
@@ -1853,6 +1858,7 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             1 if config_obj.anti_bot_enabled else 0,
             int(config_obj.warn_limit),
             str(config_obj.warn_action),
+            str(config_obj.default_embed_color or "#5865f2"),
             int(config_obj.guild_id),
         ),
     )

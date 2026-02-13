@@ -10,13 +10,14 @@ from app.bot_instance import bot
 from app.utils import user_tag
 from db import database
 from db.repositories import xp as xp_repo
+from db.repositories import list_vip_payment_gateways_with_token
 from panel.dependencies import templates, template_context
 
 router = APIRouter()
 logger = logging.getLogger("panel.public")
 
 
-def _status_checks() -> dict:
+async def _status_checks() -> dict:
     checks: dict[str, dict[str, str | bool]] = {
         "database": {"ok": False, "message": "Nao validado"},
         "mercado_pago": {"ok": False, "message": "Nao configurado"},
@@ -32,12 +33,25 @@ def _status_checks() -> dict:
     mp_access_token = str(getattr(config, "MP_ACCESS_TOKEN", "") or "").strip()
     mp_webhook_secret = str(getattr(config, "MP_WEBHOOK_SECRET", "") or "").strip()
     mp_webhook_url = str(getattr(config, "MP_WEBHOOK_URL", "") or "").strip()
-    if mp_access_token and mp_webhook_secret and mp_webhook_url:
-        checks["mercado_pago"] = {"ok": True, "message": "Webhook e credenciais configurados"}
+    has_global = bool(mp_access_token and mp_webhook_secret and mp_webhook_url)
+    gateways = await list_vip_payment_gateways_with_token()
+    has_per_guild = bool(gateways)
+    if has_global and has_per_guild:
+        checks["mercado_pago"] = {
+            "ok": True,
+            "message": f"Credenciais globais + {len(gateways)} servidor(es) com token local",
+        }
+    elif has_global:
+        checks["mercado_pago"] = {"ok": True, "message": "Webhook e credenciais globais configurados"}
+    elif has_per_guild:
+        checks["mercado_pago"] = {
+            "ok": True,
+            "message": f"{len(gateways)} servidor(es) com token local configurado",
+        }
     else:
         checks["mercado_pago"] = {
             "ok": False,
-            "message": "Configure MP_ACCESS_TOKEN, MP_WEBHOOK_SECRET e MP_WEBHOOK_URL",
+            "message": "Configure credenciais MP globais ou por servidor na aba VIP",
         }
 
     if bot.is_ready():
@@ -68,7 +82,7 @@ async def status_page(request: Request):
             except Exception:
                 uptime_str = "-"
 
-    checks = _status_checks()
+    checks = await _status_checks()
     return templates.TemplateResponse(
         "status.html",
         template_context(
@@ -85,7 +99,7 @@ async def status_page(request: Request):
 
 @router.get("/api/status/checks", response_class=JSONResponse)
 async def status_checks_api(_request: Request):
-    return JSONResponse({"ok": True, "checks": _status_checks()})
+    return JSONResponse({"ok": True, "checks": await _status_checks()})
 
 
 @router.get("/leaderboard/{guild_id}", response_class=HTMLResponse)

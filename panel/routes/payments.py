@@ -24,8 +24,6 @@ def _retry_backoff_seconds(attempts: int) -> int:
 @router.post("/webhooks/mercadopago", response_class=JSONResponse)
 async def webhook_mercadopago(request: Request):
     body = await request.body()
-    if not vip_checkout.webhook_signature_valid(dict(request.headers), body):
-        return JSONResponse({"ok": False, "error": "invalid signature"}, status_code=401)
     try:
         payload = json.loads(body.decode("utf-8", errors="replace") or "{}")
     except json.JSONDecodeError:
@@ -35,6 +33,28 @@ async def webhook_mercadopago(request: Request):
     payment_id = str(event.get("payment_id") or "").strip()
     if not payment_id:
         return JSONResponse({"ok": True, "ignored": "missing_payment_id"})
+
+    row = await repositories.get_vip_payment_by_mp_payment_id(payment_id)
+    candidate_secrets: list[str] = [str(getattr(config, "MP_WEBHOOK_SECRET", "") or "").strip()]
+    for secret in await repositories.list_vip_payment_webhook_secrets():
+        candidate_secrets.append(str(secret or "").strip())
+    if row is not None:
+        gateway = await repositories.resolve_vip_payment_gateway(int(row.get("guild_id") or 0))
+        candidate_secrets.append(str(gateway.get("webhook_secret") or "").strip())
+    candidate_secrets = [s for s in dict.fromkeys(candidate_secrets) if s]
+    if candidate_secrets:
+        valid_sig = any(
+            vip_checkout.webhook_signature_valid(
+                dict(request.headers),
+                body,
+                webhook_secret=secret,
+            )
+            for secret in candidate_secrets
+        )
+        if not valid_sig:
+            return JSONResponse({"ok": False, "error": "invalid signature"}, status_code=401)
+    elif not bool(getattr(config, "MP_ALLOW_UNSIGNED_WEBHOOKS", False)):
+        return JSONResponse({"ok": False, "error": "invalid signature"}, status_code=401)
 
     event_id = await repositories.create_vip_webhook_event(
         payment_id=payment_id,
@@ -46,18 +66,30 @@ async def webhook_mercadopago(request: Request):
     try:
         payment_data = None
         last_error: Exception | None = None
-        for _ in range(3):
-            try:
-                payment_data = await asyncio.to_thread(
-                    mercadopago.get_payment,
-                    payment_id,
-                    access_token=str(getattr(config, "MP_ACCESS_TOKEN", "") or "").strip(),
-                )
-                last_error = None
+        access_token_candidates: list[str] = []
+        if row is not None:
+            gateway = await repositories.resolve_vip_payment_gateway(int(row.get("guild_id") or 0))
+            access_token_candidates.append(str(gateway.get("access_token") or "").strip())
+        access_token_candidates.append(str(getattr(config, "MP_ACCESS_TOKEN", "") or "").strip())
+        for gateway_item in await repositories.list_vip_payment_gateways_with_token():
+            access_token_candidates.append(str(gateway_item.get("access_token") or "").strip())
+        access_token_candidates = [t for t in dict.fromkeys(access_token_candidates) if t]
+
+        for token in access_token_candidates:
+            for _ in range(2):
+                try:
+                    payment_data = await asyncio.to_thread(
+                        mercadopago.get_payment,
+                        payment_id,
+                        access_token=token,
+                    )
+                    last_error = None
+                    break
+                except mercadopago.MercadoPagoError as exc:
+                    last_error = exc
+                    await asyncio.sleep(0.35)
+            if payment_data is not None:
                 break
-            except mercadopago.MercadoPagoError as exc:
-                last_error = exc
-                await asyncio.sleep(0.5)
         if payment_data is None:
             assert last_error is not None
             raise last_error

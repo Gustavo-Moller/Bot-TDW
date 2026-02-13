@@ -483,7 +483,6 @@
           } else {
             showToast("Nenhum duplicado encontrado.", "success");
           }
-          window.setTimeout(() => window.location.reload(), 500);
         } catch (_err) {
           showToast("Erro de conexão ao corrigir duplicados.", "error");
         } finally {
@@ -526,7 +525,6 @@
           } else {
             showToast("Limpeza concluída. Nenhum duplicado encontrado.", "success");
           }
-          window.setTimeout(() => window.location.reload(), 500);
         } catch (_err) {
           showToast("Erro de conexão ao corrigir tudo.", "error");
         } finally {
@@ -619,6 +617,8 @@
         const key = btn.getAttribute("data-embed-edit");
 
         const title = btn.getAttribute("data-embed-title");
+        const fallbackText = String(btn.getAttribute("data-embed-text") || "");
+        const fallbackImage = String(btn.getAttribute("data-embed-image") || "");
         const colorAttr = String(btn.getAttribute("data-embed-color") || "#5865F2").trim();
 
         currentEmbedKey = key; // e.g., 'rules'
@@ -642,17 +642,21 @@
         document.getElementById("embed-modal-title").textContent =
           `Editar Embed: ${title}`;
 
-        document.getElementById("embed-modal-text").value = textInput
-          ? textInput.value
-          : "";
+        const textValue = String(textInput?.value || fallbackText || "");
+        const imageValue = String(imgInput?.value || fallbackImage || "");
 
-        document.getElementById("embed-modal-image").value = imgInput
-          ? imgInput.value
-          : "";
+        if (textInput && !String(textInput.value || "").trim() && textValue.trim()) {
+          textInput.value = textValue;
+        }
+        if (imgInput && !String(imgInput.value || "").trim() && imageValue.trim()) {
+          imgInput.value = imageValue;
+        }
 
-        document.getElementById("embed-preview-text").textContent = textInput
-          ? textInput.value
-          : "";
+        document.getElementById("embed-modal-text").value = textValue;
+
+        document.getElementById("embed-modal-image").value = imageValue;
+
+        document.getElementById("embed-preview-text").textContent = textValue;
 
         const modalColorInput = document.getElementById("embed-modal-color");
         if (modalColorInput) {
@@ -664,8 +668,8 @@
 
         const previewImage = document.getElementById("embed-preview-image");
         if (previewImage) {
-          previewImage.src = imgInput ? imgInput.value : "";
-          previewImage.classList.toggle("hidden", !imgInput?.value);
+          previewImage.src = imageValue;
+          previewImage.classList.toggle("hidden", !imageValue);
         }
 
         openModal(embedModal);

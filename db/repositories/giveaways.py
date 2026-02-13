@@ -237,11 +237,24 @@ def get_recent_guild_channel_giveaways(
 def add_entry(giveaway_id: int, user_id: int) -> bool:
     """Add a participant. Returns True if added, False if already entered."""
     try:
+        if database.current_backend() == "postgres":
+            row = database.fetchone(
+                """
+                INSERT INTO giveaway_entries (giveaway_id, user_id, entered_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT (giveaway_id, user_id) DO NOTHING
+                RETURNING 1
+                """,
+                (int(giveaway_id), int(user_id), time.time()),
+            )
+            return row is not None
+
         database.execute(
-            "INSERT INTO giveaway_entries (giveaway_id, user_id, entered_at) VALUES (?, ?, ?)",
+            "INSERT OR IGNORE INTO giveaway_entries (giveaway_id, user_id, entered_at) VALUES (?, ?, ?)",
             (int(giveaway_id), int(user_id), time.time()),
         )
-        return True
+        row = database.fetchone("SELECT changes()")
+        return bool(row and int(row[0]) > 0)
     except Exception:
         return False
 
