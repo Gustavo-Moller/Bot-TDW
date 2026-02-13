@@ -247,12 +247,12 @@ def _run_bot() -> None:
     logger.info("Inicializando banco de dados...")
     migrations.init_db()
 
-    if _normalize_run_mode() == "all":
-        _load_panel_threaded()
-
     from app.bot_instance import bot
     import app.commands  # noqa: F401
     import app.events  # noqa: F401
+
+    if _normalize_run_mode() == "all":
+        _load_panel_threaded()
 
     if config.DEBUG:
         pre_commands = sorted(cmd.name for cmd in bot.tree.get_commands())

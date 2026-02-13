@@ -32,6 +32,13 @@ _COMMAND_CATALOG = _build_command_catalog()
 
 
 def list_commands() -> list[dict]:
+    global _COMMAND_CATALOG
+    if not _COMMAND_CATALOG:
+        try:
+            import app.commands  # noqa: F401
+        except Exception as exc:
+            logger.debug("list_commands import app.commands falhou: %s", exc)
+        _COMMAND_CATALOG = _build_command_catalog()
     return list(_COMMAND_CATALOG)
 
 
