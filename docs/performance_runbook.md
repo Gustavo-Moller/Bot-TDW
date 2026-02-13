@@ -6,6 +6,18 @@
 2. Garanta um usuario autenticado.
 3. Copie o cookie de sessao do navegador (DevTools -> Application -> Cookies).
 4. Identifique um `guild_id` valido para teste.
+5. Rebuild do CSS estatico do painel:
+
+```powershell
+cd "C:\Users\gusta\OneDrive\Área de Trabalho\Code\Bot"
+.\tools\build_panel_css.ps1
+```
+
+Se o PowerShell bloquear script local, rode:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\build_panel_css.ps1
+```
 
 ## 2) Benchmark backend com k6 (15 min)
 
@@ -109,4 +121,3 @@ Preencha esta tabela com os resultados:
 1. Se `AUTH_COOKIE` expirar, o k6 vai retornar 302/401 e invalidar a medicao.
 2. Se o ambiente tiver CDN/cache variavel, rode pelo menos 3 vezes e use mediana.
 3. Sempre compare antes/depois no mesmo horario e perfil de carga.
-

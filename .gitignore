@@ -9,6 +9,7 @@ token_local.txt
 __pycache__/
 *.pyc
 _tmp_compile/
+node_modules/
 
 # Secrets
 .env
@@ -37,6 +38,8 @@ secrets.*
 *.log
 *.zip
 *.tar.gz
+lighthouse-*.html
+lighthouse-*.json
 
 # Arquivos de configuração antigravity
 /antigravity-awesome-skills/

@@ -74,7 +74,6 @@
       });
     });
 
-    const runDeferredInit = () => {
     // --- 2. Emoji Picker Logic ---
 
     const emojiSelects = document.querySelectorAll(".emoji-select");
@@ -1334,13 +1333,6 @@
         setTimeout(() => toast.remove(), 300);
       }, 3000);
     };
-
-    };
-
-    const deferInit = window.requestIdleCallback
-      ? (cb) => window.requestIdleCallback(cb, { timeout: 600 })
-      : (cb) => window.setTimeout(cb, 80);
-    deferInit(runDeferredInit);
   });
 </script>
 

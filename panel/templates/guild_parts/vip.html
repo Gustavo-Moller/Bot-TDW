@@ -453,7 +453,6 @@
 
 <script>
     document.addEventListener("DOMContentLoaded", () => {
-        const runVipInit = () => {
         const btn = document.getElementById("vip-members-search-btn");
         const syncBtn = document.getElementById("vip-members-sync-btn");
         const purchasePublishBtn = document.getElementById("vip-purchase-publish-btn");
@@ -986,12 +985,6 @@
                 autoLoadVipRows();
             }
         });
-        };
-
-        const deferInit = window.requestIdleCallback
-            ? (cb) => window.requestIdleCallback(cb, { timeout: 700 })
-            : (cb) => window.setTimeout(cb, 100);
-        deferInit(runVipInit);
     });
 </script>
 

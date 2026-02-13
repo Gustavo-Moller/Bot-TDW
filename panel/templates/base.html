@@ -21,59 +21,24 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
+      rel="preload"
+      as="style"
       href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
-      rel="stylesheet"
     />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
+      />
+    </noscript>
 
-    <!-- Tailwind CSS (CDN) -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-      tailwind.config = {
-        darkMode: "class",
-        theme: {
-          extend: {
-            fontFamily: {
-              sans: ["Inter", "sans-serif"],
-            },
-            colors: {
-              border: "hsl(var(--border))",
-              input: "hsl(var(--input))",
-              ring: "hsl(var(--ring))",
-              background: "hsl(var(--background))",
-              foreground: "hsl(var(--foreground))",
-              primary: {
-                DEFAULT: "hsl(var(--primary))",
-                foreground: "hsl(var(--primary-foreground))",
-              },
-              secondary: {
-                DEFAULT: "hsl(var(--secondary))",
-                foreground: "hsl(var(--secondary-foreground))",
-              },
-              destructive: {
-                DEFAULT: "hsl(var(--destructive))",
-                foreground: "hsl(var(--destructive-foreground))",
-              },
-              muted: {
-                DEFAULT: "hsl(var(--muted))",
-                foreground: "hsl(var(--muted-foreground))",
-              },
-              accent: {
-                DEFAULT: "hsl(var(--accent))",
-                foreground: "hsl(var(--accent-foreground))",
-              },
-              popover: {
-                DEFAULT: "hsl(var(--popover))",
-                foreground: "hsl(var(--popover-foreground))",
-              },
-              card: {
-                DEFAULT: "hsl(var(--card))",
-                foreground: "hsl(var(--card-foreground))",
-              },
-            },
-          },
-        },
-      };
-    </script>
+    <link rel="stylesheet" href="/static/panel.css?v=20260213c" />
     <style>
       @media (min-width: 768px) {
         html.sidebar-collapsed-init #sidebar,
@@ -96,67 +61,10 @@
         }
       }
     </style>
-    <style type="text/tailwindcss">
-      @layer base {
-        :root {
-          --background: 222.2 84% 4.9%;
-          --foreground: 210 40% 98%;
-
-          --card: 222.2 84% 4.9%;
-          --card-foreground: 210 40% 98%;
-
-          --popover: 222.2 84% 4.9%;
-          --popover-foreground: 210 40% 98%;
-
-          --primary: 263.4 70% 50.4%; /* Violet 600 */
-          --primary-foreground: 210 40% 98%;
-
-          --secondary: 217.2 32.6% 17.5%;
-          --secondary-foreground: 210 40% 98%;
-
-          --muted: 217.2 32.6% 17.5%;
-          --muted-foreground: 215 20.2% 65.1%;
-
-          --accent: 217.2 32.6% 17.5%;
-          --accent-foreground: 210 40% 98%;
-
-          --destructive: 0 62.8% 30.6%;
-          --destructive-foreground: 210 40% 98%;
-
-          --border: 217.2 32.6% 17.5%;
-          --input: 217.2 32.6% 17.5%;
-          --ring: 263.4 70% 50.4%;
-        }
-
-        body {
-          @apply bg-background text-foreground antialiased;
-        }
-
-        /* Glassmorphism Utilities */
-        .glass {
-          @apply bg-slate-900/60 backdrop-blur-md border border-white/10;
-        }
-
-        .glass-hover {
-          @apply hover:bg-slate-800/60 transition-colors duration-200;
-        }
-
-        /* Scrollbar styling */
-        ::-webkit-scrollbar {
-          width: 8px;
-          height: 8px;
-        }
-        ::-webkit-scrollbar-track {
-          @apply bg-slate-950;
-        }
-        ::-webkit-scrollbar-thumb {
-          @apply bg-slate-800 rounded-full hover:bg-slate-700;
-        }
-      }
-    </style>
+    
 
     <!-- Lucide Icons -->
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <script defer src="https://unpkg.com/lucide@latest"></script>
 
     {% block head %}{% endblock %}
   </head>
