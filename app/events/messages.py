@@ -222,6 +222,38 @@ async def _handle_anti_link(message: discord.Message, guild_config) -> bool:
     return True
 
 
+async def _enforce_suggestion_channel_only_slash(
+    message: discord.Message, guild_config
+) -> bool:
+    suggestion_channel_id = int(getattr(guild_config, "suggestion_channel_id", 0) or 0)
+    if suggestion_channel_id <= 0:
+        return False
+    if int(getattr(message.channel, "id", 0) or 0) != suggestion_channel_id:
+        return False
+    if not isinstance(message.channel, discord.TextChannel):
+        return False
+
+    try:
+        mark_skip_delete(message.id)
+        await message.delete()
+    except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+        return True
+
+    warning = (
+        f"{message.author.mention} use o comando `/sugestao` para enviar ideias aqui."
+    )
+    try:
+        warn_msg = await message.channel.send(warning)
+    except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+        return True
+
+    try:
+        await warn_msg.delete(delay=8)
+    except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+        pass
+    return True
+
+
 async def _build_log_image(message: discord.Message) -> tuple[discord.File | None, str | None]:
     if not message.attachments:
         return None, None
@@ -710,7 +742,8 @@ async def _repost_insta_message(message: discord.Message, guild_config) -> bool:
 
     attachments_data, block_reason = await _collect_valid_insta_attachments(message)
     if block_reason:
-        await _log_insta_blocked(message, guild_config, block_reason)
+        if str(block_reason).strip().lower() != "texto sem mídia":
+            await _log_insta_blocked(message, guild_config, block_reason)
         try:
             mark_skip_delete(message.id)
             await message.delete()
@@ -851,6 +884,8 @@ async def on_message(message: discord.Message):
     if await _repost_insta_message(message, guild_config):
         return
     if await enforce_support_ticket_message_policy(message, guild_config):
+        return
+    if await _enforce_suggestion_channel_only_slash(message, guild_config):
         return
     if is_insta_channel(message, guild_config):
         return
