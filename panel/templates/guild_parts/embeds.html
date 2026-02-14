@@ -173,10 +173,10 @@
             <div>
               <strong class="text-white block">{{ embed.name }}</strong>
               <small class="text-muted-foreground">
-                Canal: {% set channel_name = 'Desconhecido' %} {% for c in
-                channels %} {% if c.id|string == embed.channel_id|string %} {%
-                set channel_name = c.name %} {% endif %} {% endfor %} #{{
-                channel_name }}
+                Canal: {% set ns = namespace(channel_name='Desconhecido') %} {%
+                for c in channels %} {% if c.id|string == embed.channel_id|string
+                %} {% set ns.channel_name = c.name %} {% endif %} {% endfor %}
+                #{{ ns.channel_name }}
               </small>
             </div>
           </div>
