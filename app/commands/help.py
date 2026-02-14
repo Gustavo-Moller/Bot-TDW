@@ -12,7 +12,7 @@ from db.models import GuildConfig
 
 
 class HelpSelectView(discord.ui.View):
-    def __init__(self, author_id: int, embeds: list[discord.Embed], timeout: float = 60):
+    def __init__(self, author_id: int, embeds: list[discord.Embed], timeout: float | None = None):
         super().__init__(timeout=timeout)
         self.author_id = int(author_id)
         self.embeds = embeds
@@ -132,7 +132,7 @@ async def help_command(interaction: discord.Interaction) -> None:
         await interaction.response.send_message(embed=embeds[0], ephemeral=True)
         return
 
-    view = HelpSelectView(interaction.user.id, embeds, timeout=60)
+    view = HelpSelectView(interaction.user.id, embeds, timeout=None)
     await interaction.response.send_message(embed=embeds[0], view=view, ephemeral=True)
     try:
         view.message = await interaction.original_response()
@@ -166,11 +166,14 @@ def _help_sections(prefix: str, slash_enabled: Set[str]) -> list[tuple[str, str]
                 f"{_command_label('ban', prefix, slash_enabled)} usuario* motivo* apagar_mensagens(0-7)\n"
                 f"{_command_label('unban', prefix, slash_enabled)} usuario_id* motivo*\n"
                 f"{_command_label('kick', prefix, slash_enabled)} usuario* motivo*\n"
-                f"{_command_label('mutar', prefix, slash_enabled)} usuario* motivo* tempo(opc)\n"
                 f"{_command_label('castigo', prefix, slash_enabled)} usuario* motivo* tempo(opc)\n"
                 f"{_command_label('unmute', prefix, slash_enabled)} usuario* motivo(opc)\n"
                 f"{_command_label('addcargo', prefix, slash_enabled)} usuario* cargo* motivo(opc)\n"
                 f"{_command_label('removercargo', prefix, slash_enabled)} usuario* cargo* motivo(opc)\n"
+                f"{_command_label('warn', prefix, slash_enabled)} usuario* motivo*\n"
+                f"{_command_label('warns', prefix, slash_enabled)} usuario*\n"
+                f"{_command_label('unwarn', prefix, slash_enabled)} warn_id*\n"
+                f"{_command_label('clearwarns', prefix, slash_enabled)} usuario*\n"
                 f"{_command_label('setusername', prefix, slash_enabled)} nome*\n"
                 f"{_command_label('setavatar', prefix, slash_enabled)} imagem*\n"
                 f"{_command_label('setbanner', prefix, slash_enabled)} imagem*"
@@ -205,6 +208,28 @@ def _help_sections(prefix: str, slash_enabled: Set[str]) -> list[tuple[str, str]
                 f"{_command_label('rank', prefix, slash_enabled)} usuario(opc)\n"
                 f"{_command_label('top-xp', prefix, slash_enabled)}\n"
                 f"{_command_label('reset-xp', prefix, slash_enabled)} usuario(opc)"
+            ),
+        ),
+        (
+            "Sugestoes",
+            (
+                f"{_command_label('sugestao', prefix, slash_enabled)} texto*\n"
+                f"{_command_label('sugestao-status', prefix, slash_enabled)} id* status*"
+            ),
+        ),
+        (
+            "Sorteios",
+            (
+                f"{_command_label('sorteio', prefix, slash_enabled)} premio* duracao* canal* vencedores(opc)\n"
+                f"{_command_label('reroll', prefix, slash_enabled)} id_sorteio*\n"
+                f"{_command_label('cancelar-sorteio', prefix, slash_enabled)} id_sorteio*"
+            ),
+        ),
+        (
+            "Backup",
+            (
+                f"{_command_label('export', prefix, slash_enabled)}\n"
+                f"{_command_label('import', prefix, slash_enabled)} arquivo_json*"
             ),
         ),
         (
