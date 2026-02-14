@@ -216,16 +216,29 @@
     </main>
 
     <script>
-      // Initialize icons after first paint to reduce main-thread blocking.
-      const initIcons = () => {
+      // Initialize lucide icons once the deferred library is actually available.
+      const initIconsWhenReady = (attempt = 0) => {
         if (window.lucide && typeof window.lucide.createIcons === "function") {
           window.lucide.createIcons();
+          return;
+        }
+        if (attempt < 40) {
+          window.setTimeout(() => initIconsWhenReady(attempt + 1), 25);
         }
       };
-      if (window.requestAnimationFrame) {
-        window.requestAnimationFrame(initIcons);
+
+      const scheduleIconsInit = () => {
+        if (window.requestAnimationFrame) {
+          window.requestAnimationFrame(() => initIconsWhenReady(0));
+        } else {
+          window.setTimeout(() => initIconsWhenReady(0), 0);
+        }
+      };
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", scheduleIconsInit, { once: true });
       } else {
-        window.setTimeout(initIcons, 0);
+        scheduleIconsInit();
       }
 
       // Mobile Menu Logic

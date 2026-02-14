@@ -825,6 +825,7 @@ GUILD_CHANNEL_FIELD_NAMES = [
     "log_channel_id",
     "command_channel_id",
     "welcome_channel_id",
+    "suggestion_channel_id",
     "rules_channel_id",
     "booster_channel_id",
     "influencer_channel_id",
