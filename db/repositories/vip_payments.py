@@ -35,6 +35,28 @@ _vip_payment_tables_ready = False
 _vip_payment_tables_lock = threading.Lock()
 
 
+def _is_vip_payment_pk_sequence_conflict(exc: Exception) -> bool:
+    message = str(exc or "").lower()
+    if "duplicate key value violates unique constraint" not in message:
+        return False
+    if "vip_payments_pkey" not in message:
+        return False
+    return "key (id)=" in message
+
+
+def _resync_vip_payments_id_sequence() -> None:
+    # Corrige sequence de PK em Postgres quando o nextval fica atras de MAX(id).
+    database.execute(
+        """
+        SELECT setval(
+            pg_get_serial_sequence('vip_payments', 'id'),
+            COALESCE((SELECT MAX(id) FROM vip_payments), 0) + 1,
+            false
+        )
+        """
+    )
+
+
 def _to_bool(value) -> bool:
     return bool(int(value or 0))
 
@@ -425,41 +447,46 @@ def _create_vip_payment(
 ):
     now = time.time()
     ext_ref = str(mp_external_reference or "").strip() or f"vip-{int(guild_id)}-{int(user_id)}-{uuid.uuid4().hex[:12]}"
-    database.execute(
-        """
-        INSERT INTO vip_payments (
-            guild_id, user_id, vip_role_id, amount_brl, currency,
-            payer_name, payer_email, payer_document, payer_phone, coupon,
-            mp_payment_id, mp_external_reference, qr_code_text, qr_code_base64, status,
-            source_message_id, source_channel_id, source_thread_id,
-            created_at, updated_at, expires_at, tenant_owner_id
-        )
-        VALUES (?, ?, ?, ?, 'BRL', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            int(guild_id),
-            int(user_id),
-            int(vip_role_id),
-            float(amount_brl),
-            str(payer_name or "").strip(),
-            str(payer_email or "").strip(),
-            str(payer_document or "").strip(),
-            str(payer_phone or "").strip(),
-            str(coupon or "").strip(),
-            str(mp_payment_id or "").strip(),
-            ext_ref,
-            str(qr_code_text or "").strip(),
-            str(qr_code_base64 or "").strip(),
-            str(status or "created").strip().lower(),
-            int(source_message_id or 0),
-            int(source_channel_id or 0),
-            int(source_thread_id or 0),
-            float(now),
-            float(now),
-            float(expires_at) if expires_at is not None else None,
-            int(tenant_owner_id or 0),
-        ),
+    insert_sql = """
+    INSERT INTO vip_payments (
+        guild_id, user_id, vip_role_id, amount_brl, currency,
+        payer_name, payer_email, payer_document, payer_phone, coupon,
+        mp_payment_id, mp_external_reference, qr_code_text, qr_code_base64, status,
+        source_message_id, source_channel_id, source_thread_id,
+        created_at, updated_at, expires_at, tenant_owner_id
     )
+    VALUES (?, ?, ?, ?, 'BRL', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """
+    insert_params = (
+        int(guild_id),
+        int(user_id),
+        int(vip_role_id),
+        float(amount_brl),
+        str(payer_name or "").strip(),
+        str(payer_email or "").strip(),
+        str(payer_document or "").strip(),
+        str(payer_phone or "").strip(),
+        str(coupon or "").strip(),
+        str(mp_payment_id or "").strip(),
+        ext_ref,
+        str(qr_code_text or "").strip(),
+        str(qr_code_base64 or "").strip(),
+        str(status or "created").strip().lower(),
+        int(source_message_id or 0),
+        int(source_channel_id or 0),
+        int(source_thread_id or 0),
+        float(now),
+        float(now),
+        float(expires_at) if expires_at is not None else None,
+        int(tenant_owner_id or 0),
+    )
+    try:
+        database.execute(insert_sql, insert_params)
+    except Exception as exc:
+        if database.current_backend() != "postgres" or not _is_vip_payment_pk_sequence_conflict(exc):
+            raise
+        _resync_vip_payments_id_sequence()
+        database.execute(insert_sql, insert_params)
     row = database.fetchone(
         f"SELECT {PAYMENT_SELECT_COLUMNS} FROM vip_payments WHERE mp_external_reference = ?",
         (ext_ref,),
