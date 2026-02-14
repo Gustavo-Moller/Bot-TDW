@@ -252,7 +252,10 @@ class VipPaymentActionsView(discord.ui.View):
         if not result.get("ok"):
             await interaction.followup.send(str(result.get("error") or "Falha ao validar pagamento."), ephemeral=True)
             return
-        await interaction.followup.send(f"Status atualizado: {result.get('status')}.", ephemeral=True)
+        await interaction.followup.send(
+            f"Status atualizado: {vip_checkout.payment_status_label_pt(str(result.get('status') or 'pending'))}.",
+            ephemeral=True,
+        )
 
     @discord.ui.button(label="Cancelar", style=discord.ButtonStyle.danger)
     async def cancel_payment(self, interaction: discord.Interaction, _button: discord.ui.Button):
@@ -261,7 +264,12 @@ class VipPaymentActionsView(discord.ui.View):
             return
         status = str(row.get("status") or "")
         if status in vip_checkout.PAYMENT_STATUS_FINAL:
-            await interaction.response.send_message(f"Esse pedido já está finalizado ({status}).", ephemeral=True)
+            if status.lower() in {"cancelled", "expired"}:
+                await vip_checkout.close_payment_context(guild, row, reason=status.lower())
+            await interaction.response.send_message(
+                f"Esse pedido já está finalizado ({vip_checkout.payment_status_label_pt(status)}).",
+                ephemeral=True,
+            )
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
         result = await vip_checkout.apply_status_effects(guild, row, new_status="cancelled", source="button_cancel")

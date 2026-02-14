@@ -13,6 +13,21 @@ from db.repositories import get_guild_config
 
 
 PAYMENT_STATUS_FINAL = {"approved", "rejected", "cancelled", "expired", "refunded", "charged_back"}
+PAYMENT_STATUS_LABELS_PT = {
+    "pending": "Pendente",
+    "approved": "Aprovado",
+    "rejected": "Recusado",
+    "cancelled": "Cancelado",
+    "expired": "Expirado",
+    "refunded": "Estornado",
+    "charged_back": "Chargeback",
+    "error": "Erro",
+}
+
+
+def payment_status_label_pt(status: str) -> str:
+    key = str(status or "").strip().lower()
+    return PAYMENT_STATUS_LABELS_PT.get(key, key or "Pendente")
 
 
 def _safe_decimal(raw: object) -> Decimal | None:
@@ -105,7 +120,7 @@ async def log_vip_payment_event(
     embed.add_field(name="Usuário", value=f"<@{int(user_id)}> ({int(user_id)})", inline=False)
     embed.add_field(name="VIP", value=f"<@&{int(vip_role_id)}>", inline=True)
     embed.add_field(name="Valor", value=f"R$ {float(amount_brl):.2f}", inline=True)
-    embed.add_field(name="Status", value=str(status or "-"), inline=True)
+    embed.add_field(name="Status", value=payment_status_label_pt(status), inline=True)
     if payment_id:
         embed.add_field(name="Payment ID", value=str(payment_id), inline=False)
     if detail:
@@ -137,7 +152,7 @@ def _build_public_payment_embed(
     embed.add_field(name="Valor", value=f"R$ {float(amount_brl):.2f}", inline=True)
     if expires_at:
         embed.add_field(name="Expira cobrança", value=f"<t:{int(expires_at)}:R>", inline=True)
-    embed.add_field(name="Status", value=str(status or "pending"), inline=True)
+    embed.add_field(name="Status", value=payment_status_label_pt(status), inline=True)
     if qr_bytes:
         embed.set_image(url="attachment://pix_qr.png")
     return embed
@@ -331,7 +346,7 @@ async def update_payment_status(local_payment_id: int, status: str, *, mp_paymen
 async def close_payment_context(guild: discord.Guild, row: dict, *, reason: str) -> None:
     thread_id = int(row.get("source_thread_id") or 0)
     channel_id = int(row.get("source_channel_id") or 0)
-    message = f"Pedido VIP encerrado: {reason}."
+    message = f"Pedido VIP encerrado: {payment_status_label_pt(reason)}."
     target = None
     if thread_id:
         target = guild.get_channel(thread_id)
@@ -415,6 +430,8 @@ async def apply_status_effects(guild: discord.Guild, row: dict, *, new_status: s
     if not status:
         return {"ok": False, "error": "status inválido"}
     if current_status in PAYMENT_STATUS_FINAL and current_status == status:
+        if status in {"cancelled", "expired"}:
+            await close_payment_context(guild, row, reason=status)
         return {"ok": True, "idempotent": True, "status": status}
     updated = await repositories.update_vip_payment(int(row["id"]), {"status": status})
     if updated is None:
