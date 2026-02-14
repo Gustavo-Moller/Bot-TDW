@@ -801,6 +801,7 @@ def _row_to_config(row: tuple) -> GuildConfig:
         xp_message_batch_points,
         xp_message_cooldown_seconds,
         xp_voice_points_per_hour,
+        suggestion_channel_id,
         voice_chat_cleanup_enabled,
         voice_chat_cleanup_time,
         slash_enabled_commands,
@@ -810,8 +811,7 @@ def _row_to_config(row: tuple) -> GuildConfig:
         warn_action,
         *extra,
     ) = row
-    suggestion_channel_id = extra[0] if len(extra) >= 1 else 0
-    default_embed_color = extra[1] if len(extra) >= 2 else config.DEFAULT_EMBED_COLOR
+    default_embed_color = extra[0] if extra else config.DEFAULT_EMBED_COLOR
     config_obj = GuildConfig(
         guild_id=int(guild_id),
         prefix=str(prefix),
