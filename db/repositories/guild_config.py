@@ -653,6 +653,7 @@ def _build_default_config(guild_id: int) -> GuildConfig:
         voice_chat_cleanup_time=_normalize_hhmm(
             config.DEFAULT_VOICE_CHAT_CLEANUP_TIME, "03:00"
         ),
+        suggestion_channel_id=0,
         slash_enabled_commands=_normalize_command_names(
             config.DEFAULT_SLASH_ENABLED_COMMANDS
         ),
@@ -807,9 +808,10 @@ def _row_to_config(row: tuple) -> GuildConfig:
         anti_bot_enabled,
         warn_limit,
         warn_action,
-        *_extra,
+        *extra,
     ) = row
-    default_embed_color = _extra[0] if _extra else config.DEFAULT_EMBED_COLOR
+    suggestion_channel_id = extra[0] if len(extra) >= 1 else 0
+    default_embed_color = extra[1] if len(extra) >= 2 else config.DEFAULT_EMBED_COLOR
     config_obj = GuildConfig(
         guild_id=int(guild_id),
         prefix=str(prefix),
@@ -987,6 +989,7 @@ def _row_to_config(row: tuple) -> GuildConfig:
         xp_message_batch_points=_coerce_int(xp_message_batch_points, 10),
         xp_message_cooldown_seconds=_coerce_int(xp_message_cooldown_seconds, 30),
         xp_voice_points_per_hour=_coerce_int(xp_voice_points_per_hour, 60),
+        suggestion_channel_id=_coerce_int(suggestion_channel_id, 0),
         voice_chat_cleanup_enabled=_coerce_bool(voice_chat_cleanup_enabled, False),
         voice_chat_cleanup_time=_normalize_hhmm(voice_chat_cleanup_time, "03:00"),
         slash_enabled_commands=_normalize_command_names(
@@ -1227,6 +1230,7 @@ def _fetch_config(guild_id: int) -> GuildConfig | None:
             xp_message_batch_points,
             xp_message_cooldown_seconds,
             xp_voice_points_per_hour,
+            suggestion_channel_id,
             voice_chat_cleanup_enabled,
             voice_chat_cleanup_time,
             slash_enabled_commands,
@@ -1563,6 +1567,9 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
     config_obj.xp_voice_points_per_hour = _clamp_int(
         config_obj.xp_voice_points_per_hour, 0, 10000
     )
+    config_obj.suggestion_channel_id = max(
+        0, _coerce_int(getattr(config_obj, "suggestion_channel_id", 0), 0)
+    )
     config_obj.voice_chat_cleanup_enabled = _coerce_bool(
         config_obj.voice_chat_cleanup_enabled, False
     )
@@ -1718,6 +1725,7 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             xp_message_batch_points = ?,
             xp_message_cooldown_seconds = ?,
             xp_voice_points_per_hour = ?,
+            suggestion_channel_id = ?,
             voice_chat_cleanup_enabled = ?,
             voice_chat_cleanup_time = ?,
             slash_enabled_commands = ?,
@@ -1851,6 +1859,7 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             int(config_obj.xp_message_batch_points),
             int(config_obj.xp_message_cooldown_seconds),
             int(config_obj.xp_voice_points_per_hour),
+            int(getattr(config_obj, "suggestion_channel_id", 0)),
             1 if config_obj.voice_chat_cleanup_enabled else 0,
             str(config_obj.voice_chat_cleanup_time or "03:00"),
             json.dumps(config_obj.slash_enabled_commands),

@@ -140,6 +140,92 @@
             </p>
           </div>
         </div>
+        <div class="subcard space-y-4">
+          <h4 class="text-base font-semibold text-white flex items-center gap-2">
+            <i data-lucide="trophy" class="w-4 h-4 text-amber-400"></i>
+            XP
+          </h4>
+          <p class="text-xs text-slate-400">
+            Configure ganho de XP por mensagem e por voz.
+          </p>
+
+          <div class="bg-slate-950/30 border border-slate-800 rounded-xl p-4 space-y-3">
+            <label class="flex items-center gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                name="xp_enabled"
+                {% if current.xp_enabled %}checked{% endif %}
+                class="rounded border-slate-700 text-amber-500 focus:ring-amber-500 bg-slate-950 w-5 h-5"
+              />
+              <div>
+                <span class="block text-sm font-medium text-slate-200">Ativar XP</span>
+                <span class="block text-xs text-muted-foreground">Liga o sistema de XP no servidor.</span>
+              </div>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400">XP por mensagem</label>
+              <input
+                type="number"
+                name="xp_message_points"
+                min="0"
+                max="1000"
+                value="{{ current.xp_message_points or 0 }}"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-amber-500 outline-none"
+              />
+            </div>
+
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400">Mensagens por lote</label>
+              <input
+                type="number"
+                name="xp_message_batch_size"
+                min="1"
+                max="1000"
+                value="{{ current.xp_message_batch_size or 1 }}"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-amber-500 outline-none"
+              />
+            </div>
+
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400">XP por lote</label>
+              <input
+                type="number"
+                name="xp_message_batch_points"
+                min="0"
+                max="1000"
+                value="{{ current.xp_message_batch_points or 0 }}"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-amber-500 outline-none"
+              />
+            </div>
+
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400">Cooldown mensagem (s)</label>
+              <input
+                type="number"
+                name="xp_message_cooldown_seconds"
+                min="0"
+                max="3600"
+                value="{{ current.xp_message_cooldown_seconds or 0 }}"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-amber-500 outline-none"
+              />
+            </div>
+
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-400">XP por hora na voz</label>
+              <input
+                type="number"
+                name="xp_voice_points_per_hour"
+                min="0"
+                max="10000"
+                value="{{ current.xp_voice_points_per_hour or 0 }}"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-amber-500 outline-none"
+              />
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
