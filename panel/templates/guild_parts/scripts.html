@@ -871,36 +871,84 @@
       "custom-embed-preview-image",
     );
 
+    const normalizeHexColor = (raw, fallback = "#5865F2") => {
+      let value = String(raw || "").trim();
+      if (!value) return fallback;
+      if (!value.startsWith("#")) value = `#${value}`;
+      if (/^#[0-9a-fA-F]{3}$/.test(value)) {
+        value = `#${value
+          .slice(1)
+          .split("")
+          .map((char) => `${char}${char}`)
+          .join("")}`;
+      }
+      return /^#[0-9a-fA-F]{6}$/.test(value) ? value : fallback;
+    };
+
     const defaultColorInput = document.getElementById("embed-modal-color");
+    const defaultColorTextInput = document.getElementById("embed-modal-color-text");
     const defaultColorSwatch = document.getElementById("embed-modal-color-swatch");
     const defaultColorLabel = document.getElementById("embed-modal-color-label");
     const defaultPreview = document.getElementById("embed-preview");
     const syncDefaultColorPreview = () => {
       if (!defaultColorInput) return;
-      const color = (defaultColorInput.value || "#5865F2").trim();
+      const color = normalizeHexColor(defaultColorInput.value || "#5865F2");
       if (defaultColorSwatch) defaultColorSwatch.style.backgroundColor = color;
       if (defaultColorLabel) defaultColorLabel.textContent = color.toLowerCase();
+      if (defaultColorTextInput) defaultColorTextInput.value = color.toLowerCase();
       if (defaultPreview) defaultPreview.style.borderLeftColor = color;
     };
     if (defaultColorInput) {
       defaultColorInput.addEventListener("input", syncDefaultColorPreview);
       syncDefaultColorPreview();
     }
+    if (defaultColorTextInput && defaultColorInput) {
+      defaultColorTextInput.addEventListener("input", () => {
+        const candidate = String(defaultColorTextInput.value || "").trim();
+        if (!candidate) return;
+        const normalized = normalizeHexColor(candidate, "");
+        if (/^#[0-9a-fA-F]{6}$/.test(normalized)) {
+          defaultColorInput.value = normalized;
+          syncDefaultColorPreview();
+        }
+      });
+      defaultColorTextInput.addEventListener("blur", () => {
+        defaultColorInput.value = normalizeHexColor(defaultColorTextInput.value, defaultColorInput.value || "#5865F2");
+        syncDefaultColorPreview();
+      });
+    }
 
     const customColorInput = document.getElementById("custom-embed-color");
+    const customColorTextInput = document.getElementById("custom-embed-color-text");
     const customColorSwatch = document.getElementById("custom-embed-color-swatch");
     const customColorLabel = document.getElementById("custom-embed-color-label");
     const customPreview = document.getElementById("custom-embed-preview");
     const syncCustomColorPreview = () => {
       if (!customColorInput) return;
-      const color = (customColorInput.value || "#5865F2").trim();
+      const color = normalizeHexColor(customColorInput.value || "#5865F2");
       if (customColorSwatch) customColorSwatch.style.backgroundColor = color;
       if (customColorLabel) customColorLabel.textContent = color.toLowerCase();
+      if (customColorTextInput) customColorTextInput.value = color.toLowerCase();
       if (customPreview) customPreview.style.borderLeftColor = color;
     };
     if (customColorInput) {
       customColorInput.addEventListener("input", syncCustomColorPreview);
       syncCustomColorPreview();
+    }
+    if (customColorTextInput && customColorInput) {
+      customColorTextInput.addEventListener("input", () => {
+        const candidate = String(customColorTextInput.value || "").trim();
+        if (!candidate) return;
+        const normalized = normalizeHexColor(candidate, "");
+        if (/^#[0-9a-fA-F]{6}$/.test(normalized)) {
+          customColorInput.value = normalized;
+          syncCustomColorPreview();
+        }
+      });
+      customColorTextInput.addEventListener("blur", () => {
+        customColorInput.value = normalizeHexColor(customColorTextInput.value, customColorInput.value || "#5865F2");
+        syncCustomColorPreview();
+      });
     }
 
     // --- Image Upload Logic ---
