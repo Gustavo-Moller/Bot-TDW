@@ -75,14 +75,13 @@
     <header
       class="md:hidden flex items-center justify-between p-4 border-b border-border bg-slate-950/80 backdrop-blur sticky top-0 z-50"
     >
-      <div class="flex items-center gap-2 font-bold text-lg">
+      <div class="w-full">
         <img
           src="/static/nectar-logo.png?v=20260214a"
           alt="Nectar"
-          class="w-8 h-8 rounded-lg object-cover"
+          class="h-10 w-full object-contain"
           onerror="this.style.display='none'"
         />
-        <span>Painel NÉCTAR</span>
       </div>
       <button
         id="menu-toggle"
@@ -108,20 +107,14 @@
       class="fixed inset-y-0 left-0 z-50 w-72 bg-slate-950/95 md:bg-transparent border-r border-border transform -translate-x-full md:translate-x-0 transition-transform duration-300 ease-in-out md:relative md:sticky md:top-0 md:h-screen md:self-start flex flex-col"
     >
       <div
-        class="p-6 hidden md:flex items-center gap-3 font-bold text-xl tracking-tight"
+        class="p-6 hidden md:flex items-center justify-center"
       >
         <img
           src="/static/nectar-logo.png?v=20260214a"
           alt="Nectar"
-          class="w-10 h-10 rounded-xl object-cover shadow-lg shadow-primary/20"
+          class="h-20 w-full object-contain"
           onerror="this.style.display='none'"
         />
-        <div>
-          <span class="block text-white">NÉCTAR</span>
-          <span class="block text-xs font-medium text-muted-foreground"
-            >Painel de Controle</span
-          >
-        </div>
       </div>
 
       <nav class="flex-1 px-4 py-4 space-y-1">
