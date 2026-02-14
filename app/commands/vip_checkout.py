@@ -127,11 +127,18 @@ class _VipCheckoutModal(discord.ui.Modal):
                 "source_thread_id": int(source_thread_id),
             },
         )
-        location_text = f"<#{source_thread_id}>" if source_thread_id else "no canal atual"
-        await interaction.followup.send(
-            f"Cobranca Pix criada para {role.mention}. Acompanhe em {location_text}.",
-            ephemeral=True,
-        )
+        if source_thread_id:
+            location_text = f"<#{source_thread_id}>"
+            direct_link = f"[Abrir cobranca]({message.jump_url})"
+            await interaction.followup.send(
+                f"Cobranca Pix criada para {role.mention}. Acompanhe em {location_text}. {direct_link}",
+                ephemeral=True,
+            )
+        else:
+            await interaction.followup.send(
+                f"Cobranca Pix criada para {role.mention}. Acompanhe no canal atual.",
+                ephemeral=True,
+            )
 
 
 class VipPlanSelect(discord.ui.Select):
