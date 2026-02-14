@@ -118,7 +118,7 @@ def list_tenant_guild_ids_sync(tenant_owner_id: int) -> list[int]:
 def _list_tenant_staff_ids(guild_id: int) -> list[int]:
     _ensure_tenancy_tables()
     rows = database.fetchall(
-        "SELECT discord_user_id FROM tenant_staff_access WHERE guild_id = ? ORDER BY discord_user_id ASC",
+        "SELECT DISTINCT discord_user_id FROM tenant_staff_access WHERE guild_id = ? ORDER BY discord_user_id ASC",
         (int(guild_id),),
     )
     return [int(row[0]) for row in rows if row and row[0]]
@@ -173,6 +173,34 @@ def grant_tenant_staff_sync(guild_id: int, discord_user_id: int) -> None:
 
 async def grant_tenant_staff(guild_id: int, discord_user_id: int) -> None:
     await asyncio.to_thread(_grant_tenant_staff, guild_id, discord_user_id)
+
+
+def _replace_tenant_staff(guild_id: int, discord_user_id: int) -> None:
+    _ensure_tenancy_tables()
+    guild_id_i = int(guild_id)
+    user_id_i = int(discord_user_id)
+    now = float(time.time())
+    database.execute(
+        "DELETE FROM tenant_staff_access WHERE guild_id = ? AND discord_user_id <> ?",
+        (guild_id_i, user_id_i),
+    )
+    database.execute(
+        """
+        INSERT INTO tenant_staff_access (guild_id, discord_user_id, updated_at)
+        VALUES (?, ?, ?)
+        ON CONFLICT(guild_id, discord_user_id) DO UPDATE SET
+            updated_at = excluded.updated_at
+        """,
+        (guild_id_i, user_id_i, now),
+    )
+
+
+def replace_tenant_staff_sync(guild_id: int, discord_user_id: int) -> None:
+    _replace_tenant_staff(guild_id, discord_user_id)
+
+
+async def replace_tenant_staff(guild_id: int, discord_user_id: int) -> None:
+    await asyncio.to_thread(_replace_tenant_staff, guild_id, discord_user_id)
 
 
 def _revoke_tenant_staff(guild_id: int, discord_user_id: int) -> None:

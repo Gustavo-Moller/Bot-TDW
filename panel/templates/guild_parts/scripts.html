@@ -424,7 +424,9 @@
         tenantOwnerNode.textContent = ownerId ? String(ownerId) : "nao definido";
       }
       if (!tenantStaffListNode) return;
-      const list = Array.isArray(staffIds) ? staffIds : [];
+      const list = Array.isArray(staffIds)
+        ? [...new Set(staffIds.map((id) => String(id || "").trim()).filter(Boolean))]
+        : [];
       if (!list.length) {
         tenantStaffListNode.innerHTML =
           '<p class="text-xs text-muted-foreground p-2" data-tenant-empty>Nenhuma staff delegada.</p>';
@@ -480,7 +482,7 @@
         },
         credentials: "same-origin",
         body: JSON.stringify({
-          discord_user_id: Number(discordUserId),
+          discord_user_id: String(discordUserId),
           csrf_token: csrfToken,
         }),
       });

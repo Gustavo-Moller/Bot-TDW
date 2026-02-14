@@ -307,13 +307,13 @@ async def list_tenant_staff_api(request: Request, guild_id: int):
     if not _can_manage_tenant_staff(request, int(guild_id)):
         return JSONResponse({"ok": False, "error": "Sem permissao."}, status_code=403)
     owner_id = int(get_tenant_owner_sync(int(guild_id)) or 0)
-    staff_ids = list_tenant_staff_ids_sync(int(guild_id))
+    staff_ids = sorted(set(list_tenant_staff_ids_sync(int(guild_id))))
     return JSONResponse(
         {
             "ok": True,
             "guild_id": int(guild_id),
-            "tenant_owner_id": owner_id,
-            "staff_discord_ids": staff_ids,
+            "tenant_owner_id": str(owner_id) if owner_id > 0 else "0",
+            "staff_discord_ids": [str(sid) for sid in staff_ids],
         }
     )
 
