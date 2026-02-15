@@ -9,6 +9,28 @@ import asyncio
 from db import database
 
 
+def _is_insta_comment_pk_sequence_conflict(exc: Exception) -> bool:
+    message = str(exc or "").lower()
+    if "duplicate key value violates unique constraint" not in message:
+        return False
+    if "insta_comments_pkey" not in message:
+        return False
+    return "key (id)=" in message
+
+
+def _resync_insta_comments_id_sequence() -> None:
+    # Corrige sequence de PK em Postgres quando o nextval fica atras de MAX(id).
+    database.execute(
+        """
+        SELECT setval(
+            pg_get_serial_sequence('insta_comments', 'id'),
+            COALESCE((SELECT MAX(id) FROM insta_comments), 0) + 1,
+            false
+        )
+        """
+    )
+
+
 # ============================================================================
 # Instagram Posts
 # ============================================================================
@@ -128,13 +150,18 @@ async def get_insta_comment_count(message_id: int) -> int:
 
 
 def _add_insta_comment(message_id: int, user_id: int, content: str, created_at: float):
-    database.execute(
-        """
-        INSERT INTO insta_comments (message_id, user_id, content, created_at)
-        VALUES (?, ?, ?, ?)
-        """,
-        (int(message_id), int(user_id), str(content), float(created_at)),
-    )
+    insert_sql = """
+    INSERT INTO insta_comments (message_id, user_id, content, created_at)
+    VALUES (?, ?, ?, ?)
+    """
+    insert_params = (int(message_id), int(user_id), str(content), float(created_at))
+    try:
+        database.execute(insert_sql, insert_params)
+    except Exception as exc:
+        if database.current_backend() != "postgres" or not _is_insta_comment_pk_sequence_conflict(exc):
+            raise
+        _resync_insta_comments_id_sequence()
+        database.execute(insert_sql, insert_params)
 
 
 async def add_insta_comment(message_id: int, user_id: int, content: str, created_at: float):
