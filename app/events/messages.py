@@ -796,20 +796,16 @@ async def _repost_insta_message(message: discord.Message, guild_config) -> bool:
     gender_block_reason = _insta_gender_channel_block_reason(message, guild_config)
     if gender_block_reason:
         await _log_insta_blocked(message, guild_config, gender_block_reason)
-        warning = (
-            f"{message.author.mention} {gender_block_reason}."
-        )
+        warning = f"{gender_block_reason}."
         try:
             mark_skip_delete(message.id)
             await message.delete()
         except (discord.Forbidden, discord.NotFound, discord.HTTPException):
             pass
         try:
-            warn_msg = await message.channel.send(
-                warning,
-                allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False),
+            await message.author.send(
+                f"Seu post foi bloqueado em {message.guild.name} ({message.channel.mention}): {warning}"
             )
-            await warn_msg.delete(delay=8)
         except (discord.Forbidden, discord.NotFound, discord.HTTPException):
             pass
         return True
