@@ -2,6 +2,7 @@ import io
 import re
 import time
 import logging
+import unicodedata
 from datetime import timedelta
 from urllib.parse import urlparse
 
@@ -31,6 +32,8 @@ _notifications_view_registered = False
 _SUPPORTED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
 _SUPPORTED_VIDEO_EXTENSIONS = {".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v"}
 logger = logging.getLogger("bot.events.messages")
+_GENDER_FEMALE_KEYS = ("mulher", "feminino", "female", "girl", "garota", "menina", "mina")
+_GENDER_MALE_KEYS = ("homem", "masculino", "male", "boy", "garoto", "menino", "macho")
 
 
 def _unique_urls(urls: list[str]) -> list[str]:
@@ -80,6 +83,56 @@ def _should_award_xp(message: discord.Message) -> bool:
     if not isinstance(message.author, discord.Member):
         return False
     return bool(message.content or message.attachments or message.embeds or message.stickers)
+
+
+def _normalize_match_text(value: object) -> str:
+    text = str(value or "").strip().lower()
+    if not text:
+        return ""
+    normalized = unicodedata.normalize("NFD", text)
+    return "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn")
+
+
+def _detect_gender_from_member_roles(member: discord.Member) -> str:
+    female_score = 0
+    male_score = 0
+    for role in list(getattr(member, "roles", []) or []):
+        role_name = _normalize_match_text(getattr(role, "name", ""))
+        if not role_name:
+            continue
+        for key in _GENDER_FEMALE_KEYS:
+            if key in role_name:
+                female_score += 1
+        for key in _GENDER_MALE_KEYS:
+            if key in role_name:
+                male_score += 1
+    if female_score > male_score and female_score > 0:
+        return "female"
+    if male_score > female_score and male_score > 0:
+        return "male"
+    return "unknown"
+
+
+def _insta_gender_channel_block_reason(message: discord.Message, guild_config) -> str | None:
+    if not isinstance(message.author, discord.Member):
+        return None
+    member_gender = _detect_gender_from_member_roles(message.author)
+    if member_gender == "unknown":
+        return None
+
+    channel_id = int(getattr(message.channel, "id", 0) or 0)
+    boys_channel_id = int(getattr(guild_config, "insta_boys_channel_id", 0) or 0)
+    girls_channel_id = int(getattr(guild_config, "insta_girls_channel_id", 0) or 0)
+    if boys_channel_id <= 0:
+        boys_channel_id = int(getattr(config, "DEFAULT_INSTA_BOYS_CHANNEL_ID", 0) or 0)
+    if girls_channel_id <= 0:
+        girls_channel_id = int(getattr(config, "DEFAULT_INSTA_GIRLS_CHANNEL_ID", 0) or 0)
+
+    if member_gender == "male" and channel_id == girls_channel_id:
+        return "quem tem tag boy deve postar apenas no insta-boy"
+    if member_gender == "female" and channel_id == boys_channel_id:
+        return "quem tem tag girl deve postar apenas no insta-girl"
+    return None
 
 
 def _build_urls(message: discord.Message) -> list[str]:
@@ -739,6 +792,27 @@ async def _repost_insta_message(message: discord.Message, guild_config) -> bool:
     if message.author.bot:
         return False
     print(f"[INSTA] repost: start msg_id={message.id} author_id={message.author.id}")
+
+    gender_block_reason = _insta_gender_channel_block_reason(message, guild_config)
+    if gender_block_reason:
+        await _log_insta_blocked(message, guild_config, gender_block_reason)
+        warning = (
+            f"{message.author.mention} {gender_block_reason}."
+        )
+        try:
+            mark_skip_delete(message.id)
+            await message.delete()
+        except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+            pass
+        try:
+            warn_msg = await message.channel.send(
+                warning,
+                allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False),
+            )
+            await warn_msg.delete(delay=8)
+        except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+            pass
+        return True
 
     attachments_data, block_reason = await _collect_valid_insta_attachments(message)
     if block_reason:
