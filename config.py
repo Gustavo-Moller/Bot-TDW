@@ -156,11 +156,11 @@ APP_RUN_MODE: str = _env_str("APP_RUN_MODE", "all").lower()
 DATABASE_URL: str = _env_str("DATABASE_URL", "")
 """URL de banco de dados. Ex: postgresql://user:pass@host:5432/dbname."""
 
-DB_ENABLE_POSTGRES_BETA: bool = _env_bool("DB_ENABLE_POSTGRES_BETA", False)
-"""Flag de migracao gradual. So habilita Postgres quando explicitamente ativada."""
+DB_ENABLE_POSTGRES_BETA: bool = _env_bool("DB_ENABLE_POSTGRES_BETA", True)
+"""Mantido por compatibilidade; runtime atual exige PostgreSQL."""
 
-DB_FORCE_SQLITE: bool = _env_bool("DB_FORCE_SQLITE", False)
-"""Se True, força backend SQLite mesmo com DATABASE_URL postgres."""
+DB_FORCE_SQLITE: bool = False
+"""Desativado no runtime atual (PostgreSQL obrigatorio)."""
 
 DB_POOL_SIZE: int = _env_int("DB_POOL_SIZE", 10)
 """Tamanho base do pool de conexoes para PostgreSQL."""

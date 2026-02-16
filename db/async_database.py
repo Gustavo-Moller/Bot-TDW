@@ -10,14 +10,13 @@ import asyncio
 from typing import Any
 
 import config
-from db import database
 from db.sql_placeholder import convert_qmark_to_named
 from utils.logger import get_logger
 
 try:
     from sqlalchemy import text
     from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
-except ImportError:  # pragma: no cover - opcional em runtime sqlite puro
+except ImportError:
     text = None
     AsyncEngine = None
     create_async_engine = None
@@ -50,9 +49,10 @@ async def _ensure_async_engine() -> AsyncEngine | None:
         return _async_engine
     database_url = str(getattr(config, "DATABASE_URL", "") or "").strip()
     if not _is_postgres_url(database_url):
-        return None
-    if not bool(getattr(config, "DB_ENABLE_POSTGRES_BETA", False)):
-        return None
+        raise RuntimeError(
+            "DATABASE_URL obrigatorio e deve ser PostgreSQL "
+            "(postgresql://... ou postgres://...)."
+        )
     if create_async_engine is None or text is None:
         raise RuntimeError(
             "Dependencias async de Postgres ausentes. Instale SQLAlchemy e asyncpg."
@@ -75,9 +75,6 @@ async def _ensure_async_engine() -> AsyncEngine | None:
 
 async def execute(query: str, params: tuple[Any, ...] = ()) -> None:
     engine = await _ensure_async_engine()
-    if engine is None:
-        await asyncio.to_thread(database.execute, query, params)
-        return
     sql, bind_params = convert_qmark_to_named(query, params)
     async with engine.begin() as conn:
         await conn.execute(text(sql), bind_params)
@@ -85,8 +82,6 @@ async def execute(query: str, params: tuple[Any, ...] = ()) -> None:
 
 async def fetchone(query: str, params: tuple[Any, ...] = ()) -> tuple[Any, ...] | None:
     engine = await _ensure_async_engine()
-    if engine is None:
-        return await asyncio.to_thread(database.fetchone, query, params)
     sql, bind_params = convert_qmark_to_named(query, params)
     async with engine.connect() as conn:
         result = await conn.execute(text(sql), bind_params)
@@ -96,8 +91,6 @@ async def fetchone(query: str, params: tuple[Any, ...] = ()) -> tuple[Any, ...] 
 
 async def fetchall(query: str, params: tuple[Any, ...] = ()) -> list[tuple[Any, ...]]:
     engine = await _ensure_async_engine()
-    if engine is None:
-        return await asyncio.to_thread(database.fetchall, query, params)
     sql, bind_params = convert_qmark_to_named(query, params)
     async with engine.connect() as conn:
         result = await conn.execute(text(sql), bind_params)
