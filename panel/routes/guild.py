@@ -1478,7 +1478,6 @@ async def _run_post_save_actions(
 
     support_form_channel_id = int(form_data.get("support_form_channel_id") or 0)
     manual_send_support_form = bool(form.get("send_support_form"))
-    auto_send_support_form = _should_auto_send_support_form(previous_config, form_data)
     if manual_send_support_form:
         err = await _send_support_form_message(guild, support_form_channel_id, config_obj)
         if err:
@@ -1486,26 +1485,13 @@ async def _run_post_save_actions(
 
     verification_channel_id = int(form_data.get("insta_verification_form_channel_id") or 0)
     manual_send_insta_verification = bool(form.get("send_insta_verification"))
-    auto_send_insta_verification = _should_auto_send_insta_verification_form(
-        previous_config, form_data
-    )
     if manual_send_insta_verification:
         err = await _send_insta_verification_message(guild, verification_channel_id, config_obj)
         if err:
             return err
 
-    # Auto re-send only on regular save flow, never when a manual re-send button was used.
-    if not manual_send_support_form and not manual_send_insta_verification:
-        if auto_send_support_form and support_form_channel_id > 0:
-            err = await _send_support_form_message(guild, support_form_channel_id, config_obj)
-            if err:
-                return err
-        if auto_send_insta_verification and verification_channel_id > 0:
-            err = await _send_insta_verification_message(
-                guild, verification_channel_id, config_obj
-            )
-            if err:
-                return err
+    # Nao reenviar automaticamente no salvamento geral.
+    # Reenvio deve ocorrer apenas por acao explicita (botoes de reenvio/correcao).
     return None
 
 

@@ -206,7 +206,7 @@ def test_run_post_save_actions_manual_verification_does_not_trigger_support(monk
     assert calls == ["verification"]
 
 
-def test_run_post_save_actions_regular_save_can_auto_send_both(monkeypatch):
+def test_run_post_save_actions_regular_save_does_not_auto_send(monkeypatch):
     calls = []
 
     async def _fake_send_support(*_args, **_kwargs):
@@ -241,7 +241,7 @@ def test_run_post_save_actions_regular_save_can_auto_send_both(monkeypatch):
         )
     )
     assert err is None
-    assert calls == ["support", "verification"]
+    assert calls == []
 
 
 def test_send_insta_verification_message_uses_accented_title(monkeypatch):
