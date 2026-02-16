@@ -233,7 +233,7 @@ async def _send_message_snapshot(channel: discord.abc.Messageable, snapshot: dic
     await channel.send(**kwargs)
 
 
-async def ensure_static_purchase_panel(guild: discord.Guild) -> None:
+async def ensure_static_purchase_panel(guild: discord.Guild, *, force_refresh: bool = False) -> None:
     settings = await repositories.get_vip_payment_settings(guild.id)
     if not bool(settings.get("mp_enabled")):
         return
@@ -271,6 +271,10 @@ async def ensure_static_purchase_panel(guild: discord.Guild) -> None:
             target_message = message
             target_index = index
             break
+
+    if target_message is not None and not force_refresh:
+        # Watcher periodico: se ja existe painel, nao reenviar para evitar churn.
+        return
 
     if target_message is not None and target_index >= 0:
         tail_messages: list[discord.Message] = []

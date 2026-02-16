@@ -74,7 +74,7 @@
                     </div>
                 </div>
                 
-                <div class="vip-settings-list space-y-4">
+                <div id="vip-settings-list" class="vip-settings-list space-y-4">
                    {% if current.vip_role_ids and (current.vip_role_ids | length) > 0 %}
                      {% for role in roles if role.id in (current.vip_role_ids or []) %}
                        {% set role_key = role.id | string %}
@@ -211,10 +211,10 @@
                     </div>
                 </div>
 
-                <div class="space-y-3">
+                <div id="vip-price-section" class="space-y-3">
                     <p class="text-xs uppercase tracking-wider text-slate-400">Preço por cargo VIP (BRL)</p>
                     {% if current.vip_role_ids and (current.vip_role_ids | length) > 0 %}
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div id="vip-price-list" class="grid grid-cols-1 md:grid-cols-2 gap-3">
                         {% for role in roles if role.id in (current.vip_role_ids or []) %}
                         {% set role_key = role.id | string %}
                         <div class="rounded-lg border border-slate-800 bg-slate-900/40 p-3">
@@ -231,7 +231,7 @@
                         {% endfor %}
                     </div>
                     {% else %}
-                    <div class="py-4 text-center text-sm text-muted-foreground bg-slate-900/10 rounded-xl border border-dashed border-slate-800">
+                    <div id="vip-price-empty" class="py-4 text-center text-sm text-muted-foreground bg-slate-900/10 rounded-xl border border-dashed border-slate-800">
                         Selecione cargos VIP para definir os preços.
                     </div>
                     {% endif %}
@@ -474,11 +474,20 @@
         let currentPage = {{ vip_members_page or 1 }};
         let currentPages = {{ vip_members_pages or 1 }};
         let vipRowsLoaded = !!tbody.querySelector("button[data-vip-manage='1']");
-        const vipRoleOptions = [
-            {% for role in roles if role.id in (current.vip_role_ids or []) %}
+        const allVipRoles = [
+            {% for role in roles %}
             { id: {{ role.id }}, name: {{ role.name | tojson }} },
             {% endfor %}
         ];
+        const vipSettingsDefaults = {{ (current.vip_settings or {}) | tojson }};
+        const vipPriceDefaults = {{ (vip_payment_settings or {}).get('vip_price_map', {}) | tojson }};
+        const vipCategories = [
+            { id: 0, name: "Não definido" },
+            {% for category in categories %}
+            { id: {{ category.id }}, name: {{ category.name | tojson }} },
+            {% endfor %}
+        ];
+        let vipRoleOptions = [];
 
         const escapeHtml = (value) => String(value ?? "")
             .replaceAll("&", "&amp;")
@@ -490,6 +499,131 @@
         const setLoading = (state, message = "") => {
             if (loadingBadge) loadingBadge.classList.toggle("hidden", !state);
             if (feedback && message) feedback.textContent = message;
+        };
+
+        const parseIntSafe = (value, fallback = 0) => {
+            const n = Number.parseInt(String(value ?? "").trim(), 10);
+            return Number.isFinite(n) ? n : fallback;
+        };
+
+        const selectedVipRoleIds = () => {
+            const ids = [];
+            document.querySelectorAll("input[name='vip_role_ids']:checked").forEach((node) => {
+                ids.push(parseIntSafe(node.value, 0));
+            });
+            return ids.filter((id) => id > 0);
+        };
+
+        const captureVipDrafts = () => {
+            const draft = {};
+            const selected = new Set(selectedVipRoleIds().map((id) => String(id)));
+            selected.forEach((roleId) => {
+                const cfg = {};
+                const callSel = document.querySelector(`[name='vip_call_category_${roleId}']`);
+                const limitInput = document.querySelector(`[name='vip_shawty_limit_${roleId}']`);
+                const allowCheck = document.querySelector(`[name='vip_allow_shawty_${roleId}']`);
+                const priceInput = document.querySelector(`[name='vip_price_${roleId}']`);
+                if (callSel) cfg.call_category_id = parseIntSafe(callSel.value, 0);
+                if (limitInput) cfg.shawty_limit = parseIntSafe(limitInput.value, 0);
+                if (allowCheck) cfg.allow_shawty = !!allowCheck.checked;
+                if (priceInput) cfg.price = String(priceInput.value ?? "");
+                draft[roleId] = cfg;
+            });
+            return draft;
+        };
+
+        const renderVipDependentSections = () => {
+            const settingsList = document.getElementById("vip-settings-list");
+            const priceSection = document.getElementById("vip-price-section");
+            if (!settingsList || !priceSection) return;
+
+            const selectedIds = selectedVipRoleIds();
+            const selectedSet = new Set(selectedIds.map((id) => String(id)));
+            vipRoleOptions = allVipRoles.filter((role) => selectedSet.has(String(role.id)));
+
+            const drafts = captureVipDrafts();
+            const selectedRoles = allVipRoles.filter((role) => selectedSet.has(String(role.id)));
+
+            if (!selectedRoles.length) {
+                settingsList.innerHTML = `
+                    <div class="py-8 text-center text-muted-foreground bg-slate-900/10 rounded-xl border border-dashed border-slate-800">
+                        Selecione cargos VIP acima para configurar individualmente.
+                    </div>
+                `;
+                priceSection.innerHTML = `
+                    <p class="text-xs uppercase tracking-wider text-slate-400">Preço por cargo VIP (BRL)</p>
+                    <div id="vip-price-empty" class="py-4 text-center text-sm text-muted-foreground bg-slate-900/10 rounded-xl border border-dashed border-slate-800">
+                        Selecione cargos VIP para definir os preços.
+                    </div>
+                `;
+                return;
+            }
+
+            settingsList.innerHTML = selectedRoles.map((role) => {
+                const roleKey = String(role.id);
+                const defaults = (vipSettingsDefaults && vipSettingsDefaults[roleKey]) || {};
+                const draft = drafts[roleKey] || {};
+                const callCategoryId = parseIntSafe(draft.call_category_id ?? defaults.call_category_id, 0);
+                const shawtyLimit = parseIntSafe(draft.shawty_limit ?? defaults.shawty_limit, 0);
+                const allowShawty = Boolean(draft.allow_shawty ?? defaults.allow_shawty);
+                const categoryOptions = vipCategories.map((category) => {
+                    const selected = parseIntSafe(category.id, 0) === callCategoryId ? "selected" : "";
+                    return `<option value="${escapeHtml(category.id)}" ${selected}>${escapeHtml(category.name)}</option>`;
+                }).join("");
+
+                return `
+                    <div class="vip-setting-row bg-slate-950/30 border border-slate-800 rounded-xl p-4 space-y-4">
+                        <div class="vip-setting-title font-bold text-white flex items-center gap-2">
+                            <div class="w-2 h-2 rounded-full bg-yellow-500"></div>
+                            ${escapeHtml(role.name)}
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div>
+                                <label class="text-xs font-medium text-slate-400 block mb-1.5">Categoria da call</label>
+                                <select name="vip_call_category_${escapeHtml(role.id)}" class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-primary outline-none">
+                                    ${categoryOptions}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-xs font-medium text-slate-400 block mb-1.5">Limite Shawty</label>
+                                <input type="number" name="vip_shawty_limit_${escapeHtml(role.id)}" min="0" max="50" value="${escapeHtml(shawtyLimit)}" class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-primary outline-none" />
+                            </div>
+                            <div class="flex items-end pb-2">
+                                <label class="flex items-center gap-2 cursor-pointer select-none">
+                                    <input type="checkbox" name="vip_allow_shawty_${escapeHtml(role.id)}" ${allowShawty ? "checked" : ""} class="rounded border-slate-700 text-primary focus:ring-primary bg-slate-950 w-4 h-4" />
+                                    <span class="text-sm text-slate-300">Permite Shawty</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join("");
+
+            const priceGrid = selectedRoles.map((role) => {
+                const roleKey = String(role.id);
+                const draft = drafts[roleKey] || {};
+                const defaultValue = String((vipPriceDefaults && vipPriceDefaults[roleKey]) || "");
+                const value = String(draft.price ?? defaultValue);
+                return `
+                    <div class="rounded-lg border border-slate-800 bg-slate-900/40 p-3">
+                        <label class="text-sm text-slate-300 block mb-1.5">${escapeHtml(role.name)}</label>
+                        <input
+                            type="text"
+                            inputmode="decimal"
+                            name="vip_price_${escapeHtml(role.id)}"
+                            value="${escapeHtml(value)}"
+                            placeholder="Ex.: 49,90"
+                            class="w-full bg-slate-950 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-primary outline-none"
+                        />
+                    </div>
+                `;
+            }).join("");
+            priceSection.innerHTML = `
+                <p class="text-xs uppercase tracking-wider text-slate-400">Preço por cargo VIP (BRL)</p>
+                <div id="vip-price-list" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    ${priceGrid}
+                </div>
+            `;
         };
 
         const parseEpochSeconds = (rawValue) => {
@@ -665,6 +799,13 @@
             if (currentPage >= currentPages) return;
             await fetchRows(currentPage + 1);
         });
+
+        document.querySelectorAll("input[name='vip_role_ids']").forEach((checkbox) => {
+            checkbox.addEventListener("change", () => {
+                renderVipDependentSections();
+            });
+        });
+        renderVipDependentSections();
 
         const postVipAction = async (url, formData) => {
             const response = await fetch(url, {

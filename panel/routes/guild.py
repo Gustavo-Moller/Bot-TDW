@@ -3005,7 +3005,7 @@ async def guild_vip_purchase_publish(request: Request, guild_id: int):
 
     from app.commands.vip_checkout import ensure_static_purchase_panel
 
-    _, err = await run_in_bot_loop_safe(ensure_static_purchase_panel(guild))
+    _, err = await run_in_bot_loop_safe(ensure_static_purchase_panel(guild, force_refresh=True))
     if err:
         return JSONResponse({"ok": False, "error": str(err)}, status_code=400)
     return JSONResponse({"ok": True, "message": "Painel publicado/atualizado."})
