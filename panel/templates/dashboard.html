@@ -126,7 +126,7 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce }}">
   (function () {
     const csrfToken = {{ (csrf_token or "") | tojson }};
     const buttons = document.querySelectorAll("[data-remove-bot]");
@@ -165,3 +165,4 @@
   })();
 </script>
 {% endblock %}
+

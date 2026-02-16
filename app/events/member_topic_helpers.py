@@ -1,7 +1,11 @@
+import logging
+
 import discord
 
 import config
 from app.bot_instance import bot
+
+logger = logging.getLogger("bot.events.member_topic")
 
 
 def _validate_emoji_map(mapping: dict) -> bool:
@@ -30,7 +34,7 @@ def format_member_count(count: int, guild_config) -> str:
     mapping = _resolve_emoji_mapping(guild_config)
     if not _validate_emoji_map(mapping):
         if config.DEBUG:
-            print("Mapa de emojis invalido; usando numeros simples no assunto.")
+            logger.warning("member_topic.invalid_emoji_map_fallback")
         return text
     parts = []
     for ch in text:

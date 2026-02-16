@@ -93,6 +93,18 @@ async def test_build_deploy_checks_happy_path(monkeypatch) -> None:
     monkeypatch.setattr(onboarding_route.config, "MP_ENV", "prod")
     monkeypatch.setattr(
         onboarding_route,
+        "resolve_vip_payment_gateway",
+        lambda _gid: _async_return(
+            {
+                "access_token": "tok_test",
+                "webhook_secret": "sec_test",
+                "webhook_url": "https://example.com/webhook",
+                "source": "guild",
+            }
+        ),
+    )
+    monkeypatch.setattr(
+        onboarding_route,
         "get_vip_payment_settings",
         lambda _gid: _async_return({"mp_enabled": True, "vip_purchase_channel_id": 10}),
     )

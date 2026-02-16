@@ -14,7 +14,11 @@ def test_webhook_mercadopago_updates_tracked_payment(monkeypatch):
             return type("Guild", (), {"id": guild_id})()
 
     monkeypatch.setattr(payments_route, "bot", _FakeBot())
-    monkeypatch.setattr(payments_route.vip_checkout, "webhook_signature_valid", lambda *_: True)
+    monkeypatch.setattr(
+        payments_route.vip_checkout,
+        "webhook_signature_valid",
+        lambda *_args, **_kwargs: True,
+    )
     monkeypatch.setattr(
         payments_route.mercadopago,
         "extract_payment_from_webhook",
@@ -59,7 +63,11 @@ def test_webhook_mercadopago_rejects_invalid_signature(monkeypatch):
     app = FastAPI()
     app.include_router(payments_route.router)
     client = TestClient(app)
-    monkeypatch.setattr(payments_route.vip_checkout, "webhook_signature_valid", lambda *_: False)
+    monkeypatch.setattr(
+        payments_route.vip_checkout,
+        "webhook_signature_valid",
+        lambda *_args, **_kwargs: False,
+    )
 
     response = client.post("/webhooks/mercadopago", json={"type": "payment", "data": {"id": "123"}})
     assert response.status_code == 401
@@ -76,4 +84,3 @@ async def _close_and_return(coro, value):
     except Exception:
         pass
     return value
-

@@ -1,4 +1,4 @@
-{% extends "base.html" %} {% block title %}Configurar {{ guild.name }} - Painel
+﻿{% extends "base.html" %} {% block title %}Configurar {{ guild.name }} - Painel
 NÉCTAR{% endblock %} {% block content %}
 <style>
   .tab-pane {
@@ -96,7 +96,6 @@ NÉCTAR{% endblock %} {% block content %}
                 href="#{{ id }}"
                 class="panel-link flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-white hover:bg-slate-800/50 transition-all group"
                 data-target="{{ id }}"
-                onclick="closeGuildMobileMenu()"
               >
                 <i
                   data-lucide="{{ icon }}"
@@ -253,7 +252,7 @@ NÉCTAR{% endblock %} {% block content %}
 
 <!-- Data for JS -->
 {% if guild %}
-<script type="application/json" id="all-roles-data">
+<script nonce="{{ csp_nonce }}" type="application/json" id="all-roles-data">
   [
   {% for role in roles %}
   {"id": "{{ role.id }}", "name": {{ role.name | tojson }}, "lower": {{ role.name | lower | tojson }}, "position": {{ role.position }}}{% if not loop.last %},{% endif %}
@@ -261,7 +260,7 @@ NÉCTAR{% endblock %} {% block content %}
   ]
 </script>
 {% endif %} 
-<script>
+<script nonce="{{ csp_nonce }}">
     const guildMenuToggle = document.getElementById('guild-menu-toggle');
     const guildNavContent = document.getElementById('guild-nav-content');
     const guildMenuIcon = document.getElementById('guild-menu-icon');
@@ -281,5 +280,12 @@ NÉCTAR{% endblock %} {% block content %}
              if (guildMenuIcon) guildMenuIcon.classList.remove('rotate-180');
         }
     }
+
+    document.querySelectorAll(".panel-link").forEach((link) => {
+      link.addEventListener("click", () => {
+        closeGuildMobileMenu();
+      });
+    });
 </script>
 {% include 'guild_parts/scripts.html' %} {% endblock %}
+

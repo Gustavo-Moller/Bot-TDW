@@ -126,7 +126,7 @@ def _resolve_invite_guild_id(request: Request) -> int:
     return 0
 
 
-def _invite_redirect_html(*, invite_url: str, return_url: str) -> str:
+def _invite_redirect_html(*, invite_url: str, return_url: str, csp_nonce: str = "") -> str:
     html = """<!doctype html>
 <html lang="pt-BR">
   <head>
@@ -290,7 +290,7 @@ def _invite_redirect_html(*, invite_url: str, return_url: str) -> str:
       <a class="manual-link" href="__INVITE_URL__" target="_blank" rel="noopener">Abrir link manual no Discord</a>
       <div id="inviteStatus" class="status">Tentando abrir a janela de autorizacao...</div>
     </div>
-    <script>
+    <script nonce="__NONCE__">
       (function () {
         var invite = __INVITE_JSON__;
         var returnUrl = __RETURN_JSON__;
@@ -335,6 +335,7 @@ def _invite_redirect_html(*, invite_url: str, return_url: str) -> str:
         .replace("__RETURN_URL__", return_url)
         .replace("__INVITE_JSON__", json.dumps(invite_url))
         .replace("__RETURN_JSON__", json.dumps(return_url))
+        .replace("__NONCE__", csp_nonce)
     )
 
 @router.get("/invite/bot", response_class=HTMLResponse)
@@ -349,10 +350,17 @@ async def invite_bot_generic(request: Request):
             _invite_redirect_html(
                 invite_url=invite_url,
                 return_url=f"/onboarding/{guild_id}?step=1",
+                csp_nonce=str(getattr(request.state, "csp_nonce", "") or ""),
             )
         )
     invite_url = _build_bot_invite_url(request, None)
-    return HTMLResponse(_invite_redirect_html(invite_url=invite_url, return_url="/dashboard"))
+    return HTMLResponse(
+        _invite_redirect_html(
+            invite_url=invite_url,
+            return_url="/dashboard",
+            csp_nonce=str(getattr(request.state, "csp_nonce", "") or ""),
+        )
+    )
 
 
 @router.get("/invite/bot/{guild_id}", response_class=HTMLResponse)
@@ -365,6 +373,7 @@ async def invite_bot_for_guild(request: Request, guild_id: int):
         _invite_redirect_html(
             invite_url=invite_url,
             return_url=f"/onboarding/{int(guild_id)}?step=1",
+            csp_nonce=str(getattr(request.state, "csp_nonce", "") or ""),
         )
     )
 
@@ -391,6 +400,7 @@ async def login_discord(request: Request):
     web_url = "https://discord.com/oauth2/authorize?" + urllib.parse.urlencode(params)
     if str(request.query_params.get("app") or "") == "1":
         app_url = "discord://oauth2/authorize?" + urllib.parse.urlencode(params)
+        csp_nonce = str(getattr(request.state, "csp_nonce", "") or "")
         html = f"""<!doctype html>
 <html lang="pt-BR">
   <head>
@@ -400,7 +410,7 @@ async def login_discord(request: Request):
   </head>
   <body>
     <p>Redirecionando para o Discord...</p>
-    <script>
+    <script nonce="{csp_nonce}">
       (function () {{
         var web = {json.dumps(web_url)};
         var app = {json.dumps(app_url)};

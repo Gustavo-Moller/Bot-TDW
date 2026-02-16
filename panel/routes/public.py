@@ -1,5 +1,6 @@
 import logging
 import sqlite3
+import math
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Request
@@ -64,7 +65,8 @@ async def _status_checks() -> dict:
 
 @router.get("/status", response_class=HTMLResponse)
 async def status_page(request: Request):
-    latency_ms = round(bot.latency * 1000) if bot.latency else 0
+    raw_latency = float(getattr(bot, "latency", 0.0) or 0.0)
+    latency_ms = round(raw_latency * 1000) if math.isfinite(raw_latency) and raw_latency > 0 else 0
     guild_count = len(bot.guilds)
     member_count = sum(int(getattr(g, "member_count", 0) or 0) for g in bot.guilds)
 

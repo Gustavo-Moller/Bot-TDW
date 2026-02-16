@@ -96,8 +96,9 @@
               type="submit"
               name="cancel_giveaway_id"
               value="{{ giveaway.id }}"
+              data-giveaway-cancel="true"
+              data-giveaway-id="{{ giveaway.id }}"
               class="inline-flex items-center gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 hover:border-rose-400/50 transition-colors"
-              onclick="document.querySelector('input[name=active_section]').value='sec-modulos'; return confirm('Desativar o sorteio #{{ giveaway.id }}?');"
             >
               <i data-lucide="pause-circle" class="w-4 h-4"></i>
               Desativar
@@ -115,7 +116,7 @@
     </div>
   </div>
 </div>
-<script>
+<script nonce="{{ csp_nonce }}">
   (function () {
     const button = document.getElementById("btn-refresh-giveaways");
     const content = document.getElementById("active-giveaways-content");
@@ -166,8 +167,9 @@
                   type="submit"
                   name="cancel_giveaway_id"
                   value="${escapeHtml(g.id)}"
+                  data-giveaway-cancel="true"
+                  data-giveaway-id="${escapeHtml(g.id)}"
                   class="inline-flex items-center gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 hover:border-rose-400/50 transition-colors"
-                  onclick="document.querySelector('input[name=active_section]').value='sec-modulos'; return confirm('Desativar o sorteio #${escapeHtml(g.id)}?');"
                 >
                   <i data-lucide="pause-circle" class="w-4 h-4"></i>
                   Desativar
@@ -213,5 +215,23 @@
     button.addEventListener("click", function () {
       refreshGiveaways();
     });
+
+    document.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const cancelBtn = target.closest('button[data-giveaway-cancel="true"]');
+      if (!cancelBtn) return;
+      const activeSection = document.querySelector('input[name="active_section"]');
+      if (activeSection instanceof HTMLInputElement) {
+        activeSection.value = "sec-modulos";
+      }
+      const giveawayId = String(cancelBtn.getAttribute("data-giveaway-id") || "").trim();
+      const confirmed = window.confirm(`Desativar o sorteio #${giveawayId}?`);
+      if (!confirmed) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    });
   })();
 </script>
+

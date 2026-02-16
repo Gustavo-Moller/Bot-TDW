@@ -81,7 +81,7 @@ app.include_router(public.router)
 
 def start_panel():
     if not config.PANEL_SECRET:
-        print("PANEL_SECRET nao definido; painel desativado.")
+        logging.getLogger("panel.app").warning("PANEL_SECRET nao definido; painel desativado.")
         return None
 
     import uvicorn

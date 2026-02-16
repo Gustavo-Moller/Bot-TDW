@@ -10,10 +10,13 @@ from discord import app_commands
 import json
 import io
 import asyncio
+import logging
 from typing import Dict, List, Any, Optional
 
 from app.bot_instance import bot
 from app.utils import command_logger, safe_defer
+
+logger = logging.getLogger("bot.commands.server_template")
 
 # --- Serialization Logic ---
 
@@ -169,7 +172,7 @@ async def apply_guild_template(guild: discord.Guild, data: Dict[str, Any], statu
             await status_msg.edit(content=f"🔄 Criando cargos... ({i+1}/{total_roles})")
             await asyncio.sleep(0.5)
         except Exception as e:
-            print(f"Failed to create role {role_data['name']}: {e}")
+            logger.warning("template.apply.create_role_failed name=%s error=%s", role_data["name"], e)
 
     # 2. Create Categories
     category_map = {} # Old ID -> New Category Object
@@ -186,7 +189,7 @@ async def apply_guild_template(guild: discord.Guild, data: Dict[str, Any], statu
             await status_msg.edit(content=f"🔄 Criando categorias... ({i+1}/{total_cats})")
             await asyncio.sleep(1)
         except Exception as e:
-            print(f"Failed to create category {cat_data['name']}: {e}")
+            logger.warning("template.apply.create_category_failed name=%s error=%s", cat_data["name"], e)
 
     # 3. Create Channels
     total_chans = len(data["channels"])
@@ -218,7 +221,7 @@ async def apply_guild_template(guild: discord.Guild, data: Dict[str, Any], statu
             await status_msg.edit(content=f"🔄 Criando canais... ({i+1}/{total_chans})")
             await asyncio.sleep(1.5) # Channels have strict rate limits
         except Exception as e:
-            print(f"Failed to create channel {chan_data['name']}: {e}")
+            logger.warning("template.apply.create_channel_failed name=%s error=%s", chan_data["name"], e)
             
     await status_msg.edit(content="✅ Template aplicado com sucesso!")
 

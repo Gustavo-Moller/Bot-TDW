@@ -363,6 +363,9 @@ async def on_ready():
     from app.commands.giveaways import GiveawayView, start_giveaway_watcher
 
     bot.add_view(GiveawayView())
+    from app.commands.vip_checkout import register_vip_purchase_view
+
+    register_vip_purchase_view()
     await warm_invites_cache(bot.guilds)
     from app.events.recruitment import setup_recruitment_events
     setup_recruitment_events()
@@ -382,20 +385,24 @@ async def on_ready():
                     try:
                         await bot.tree.sync()
                     except discord.HTTPException as exc:
-                        print(f"Falha ao limpar comandos globais: {exc}")
+                        logger.warning("slash.clear_global.failed error=%s", exc)
                 guild_obj = discord.Object(id=config.GUILD_ID)
                 bot.tree.copy_global_to(guild=guild_obj)
                 synced = await bot.tree.sync(guild=guild_obj)
             else:
                 synced = await bot.tree.sync()
         except discord.HTTPException as exc:
-            print(f"Falha ao sincronizar comandos: {exc}")
+            logger.warning("slash.sync.failed error=%s", exc)
         else:
             _synced = True
             if config.DEBUG:
                 command_names = sorted(cmd.name for cmd in synced)
                 scope = f"guild={config.GUILD_ID}" if config.GUILD_ID else "global"
-                print(f"Comandos registrados ({scope}): {', '.join(command_names) or 'nenhum'}")
+                logger.info(
+                    "slash.commands.registered scope=%s commands=%s",
+                    scope,
+                    ", ".join(command_names) or "nenhum",
+                )
     for guild in bot.guilds:
         guild_config = await get_guild_config(guild.id)
         await update_member_topic(guild, guild_config=guild_config)
@@ -419,4 +426,4 @@ async def on_ready():
         bot.loop.create_task(_vip_webhook_retry_watcher())
         _vip_webhook_retry_task_started = True
     start_giveaway_watcher()
-    print(f"Logado como {bot.user}")
+    logger.info("bot.ready user=%s", bot.user)

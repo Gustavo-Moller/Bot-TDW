@@ -451,7 +451,7 @@
     </div>
 </div>
 
-<script>
+<script nonce="{{ csp_nonce }}">
     document.addEventListener("DOMContentLoaded", () => {
         const btn = document.getElementById("vip-members-search-btn");
         const syncBtn = document.getElementById("vip-members-sync-btn");
@@ -476,15 +476,15 @@
         let vipRowsLoaded = !!tbody.querySelector("button[data-vip-manage='1']");
         const allVipRoles = [
             {% for role in roles %}
-            { id: {{ role.id }}, name: {{ role.name | tojson }} },
+            { id: "{{ role.id }}", name: {{ role.name | tojson }} },
             {% endfor %}
         ];
         const vipSettingsDefaults = {{ (current.vip_settings or {}) | tojson }};
         const vipPriceDefaults = {{ (vip_payment_settings or {}).get('vip_price_map', {}) | tojson }};
         const vipCategories = [
-            { id: 0, name: "Não definido" },
+            { id: "0", name: "Não definido" },
             {% for category in categories %}
-            { id: {{ category.id }}, name: {{ category.name | tojson }} },
+            { id: "{{ category.id }}", name: {{ category.name | tojson }} },
             {% endfor %}
         ];
         let vipRoleOptions = [];
@@ -506,24 +506,31 @@
             return Number.isFinite(n) ? n : fallback;
         };
 
+        const normalizeSnowflake = (value, fallback = "0") => {
+            const raw = String(value ?? "").trim();
+            if (!raw || !/^\d+$/.test(raw)) return String(fallback);
+            return raw;
+        };
+
         const selectedVipRoleIds = () => {
             const ids = [];
             document.querySelectorAll("input[name='vip_role_ids']:checked").forEach((node) => {
-                ids.push(parseIntSafe(node.value, 0));
+                const roleId = normalizeSnowflake(node.value, "0");
+                if (roleId !== "0") ids.push(roleId);
             });
-            return ids.filter((id) => id > 0);
+            return ids;
         };
 
         const captureVipDrafts = () => {
             const draft = {};
-            const selected = new Set(selectedVipRoleIds().map((id) => String(id)));
+            const selected = new Set(selectedVipRoleIds());
             selected.forEach((roleId) => {
                 const cfg = {};
                 const callSel = document.querySelector(`[name='vip_call_category_${roleId}']`);
                 const limitInput = document.querySelector(`[name='vip_shawty_limit_${roleId}']`);
                 const allowCheck = document.querySelector(`[name='vip_allow_shawty_${roleId}']`);
                 const priceInput = document.querySelector(`[name='vip_price_${roleId}']`);
-                if (callSel) cfg.call_category_id = parseIntSafe(callSel.value, 0);
+                if (callSel) cfg.call_category_id = normalizeSnowflake(callSel.value, "0");
                 if (limitInput) cfg.shawty_limit = parseIntSafe(limitInput.value, 0);
                 if (allowCheck) cfg.allow_shawty = !!allowCheck.checked;
                 if (priceInput) cfg.price = String(priceInput.value ?? "");
@@ -538,7 +545,7 @@
             if (!settingsList || !priceSection) return;
 
             const selectedIds = selectedVipRoleIds();
-            const selectedSet = new Set(selectedIds.map((id) => String(id)));
+            const selectedSet = new Set(selectedIds);
             vipRoleOptions = allVipRoles.filter((role) => selectedSet.has(String(role.id)));
 
             const drafts = captureVipDrafts();
@@ -563,11 +570,11 @@
                 const roleKey = String(role.id);
                 const defaults = (vipSettingsDefaults && vipSettingsDefaults[roleKey]) || {};
                 const draft = drafts[roleKey] || {};
-                const callCategoryId = parseIntSafe(draft.call_category_id ?? defaults.call_category_id, 0);
+                const callCategoryId = normalizeSnowflake(draft.call_category_id ?? defaults.call_category_id, "0");
                 const shawtyLimit = parseIntSafe(draft.shawty_limit ?? defaults.shawty_limit, 0);
                 const allowShawty = Boolean(draft.allow_shawty ?? defaults.allow_shawty);
                 const categoryOptions = vipCategories.map((category) => {
-                    const selected = parseIntSafe(category.id, 0) === callCategoryId ? "selected" : "";
+                    const selected = normalizeSnowflake(category.id, "0") === callCategoryId ? "selected" : "";
                     return `<option value="${escapeHtml(category.id)}" ${selected}>${escapeHtml(category.name)}</option>`;
                 }).join("");
 
@@ -1128,5 +1135,6 @@
         });
     });
 </script>
+
 
 

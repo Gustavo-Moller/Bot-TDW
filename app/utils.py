@@ -545,7 +545,6 @@ def command_logger(command_name: str):
 
 
 def _log_command(interaction: discord.Interaction, command_name: str, elapsed_ms: float, exc: Exception | None):
-    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     user = f"{interaction.user} ({interaction.user.id})" if interaction.user else "unknown"
     guild = str(interaction.guild.id) if interaction.guild else "DM"
     if exc is None:
@@ -553,7 +552,14 @@ def _log_command(interaction: discord.Interaction, command_name: str, elapsed_ms
     else:
         log_message = getattr(exc, "log_message", "")
         status = f"error={log_message}" if log_message else f"error={type(exc).__name__}"
-    print(f"[{ts}] CMD {command_name} {status} user={user} guild={guild} ms={elapsed_ms:.1f}")
+    logger.info(
+        "cmd.exec name=%s status=%s user=%s guild=%s elapsed_ms=%.1f",
+        command_name,
+        status,
+        user,
+        guild,
+        elapsed_ms,
+    )
     if interaction.guild:
         asyncio.create_task(_safe_log_command_channel(interaction, command_name, exc))
 

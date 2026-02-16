@@ -235,3 +235,53 @@ def test_create_pix_payment_formats_expiration(monkeypatch):
     expiration = str(payload.get("date_of_expiration") or "")
     assert expiration == "2026-02-08T17:35:49.000+00:00"
     assert str(captured["extra_headers"].get("X-Idempotency-Key") or "").startswith("vip-")
+
+
+def test_close_payment_context_does_not_send_public_message_when_thread_missing(monkeypatch):
+    sent = {"count": 0}
+
+    class _FakeTextChannel:
+        async def send(self, *_args, **_kwargs):
+            sent["count"] += 1
+
+    class _FakeGuildNoThread:
+        def get_channel(self, channel_id):
+            if int(channel_id) == 222:
+                return _FakeTextChannel()
+            return None
+
+        async def fetch_channel(self, _channel_id):
+            return None
+
+    row = {"source_thread_id": 111, "source_channel_id": 222}
+    asyncio.run(vip_checkout.close_payment_context(_FakeGuildNoThread(), row, reason="cancelled"))
+    assert sent["count"] == 0
+
+
+def test_close_payment_context_fetches_and_deletes_thread_on_cancelled(monkeypatch):
+    class _FakeThread:
+        def __init__(self):
+            self.deleted = False
+            self.archived = False
+
+        async def delete(self, **_kwargs):
+            self.deleted = True
+
+        async def edit(self, **_kwargs):
+            self.archived = True
+
+    fake_thread = _FakeThread()
+
+    class _FakeGuildFetchesThread:
+        def get_channel(self, _channel_id):
+            return None
+
+        async def fetch_channel(self, _channel_id):
+            return fake_thread
+
+    monkeypatch.setattr(vip_checkout.discord, "Thread", _FakeThread)
+
+    row = {"source_thread_id": 333, "source_channel_id": 0}
+    asyncio.run(vip_checkout.close_payment_context(_FakeGuildFetchesThread(), row, reason="cancelled"))
+    assert fake_thread.deleted is True
+    assert fake_thread.archived is False

@@ -1,4 +1,4 @@
-<div id="sec-overview" class="tab-content hidden animate-in fade-in duration-300">
+﻿<div id="sec-overview" class="tab-content hidden animate-in fade-in duration-300">
   <div class="mb-6">
     <h2 class="text-2xl font-bold text-white mb-2">Visao Geral</h2>
     <p class="text-muted-foreground">Metricas em tempo real para acompanhar o servidor.</p>
@@ -74,7 +74,7 @@
   </div>
 </div>
 
-<script>
+<script nonce="{{ csp_nonce }}">
 document.addEventListener("DOMContentLoaded", () => {
     const guildId = "{{ guild.id }}";
     const ctxGrowth = document.getElementById("chart-growth");
@@ -237,3 +237,4 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 });
 </script>
+

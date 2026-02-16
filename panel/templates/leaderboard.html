@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="pt-BR" class="dark">
   <head>
     <meta charset="UTF-8" />
@@ -6,8 +6,8 @@
     <title>Ranking - {{ guild.name }}</title>
 
     <!-- Tailwind CSS (CDN) -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
+    <script nonce="{{ csp_nonce }}" src="https://cdn.tailwindcss.com"></script>
+    <script nonce="{{ csp_nonce }}">
       tailwind.config = {
         darkMode: "class",
         theme: {
@@ -32,7 +32,7 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <script nonce="{{ csp_nonce }}" src="https://unpkg.com/lucide@latest"></script>
     <style>
       .rank-1 { color: #fbbf24; text-shadow: 0 0 10px rgba(251, 191, 36, 0.5); }
       .rank-2 { color: #94a3b8; text-shadow: 0 0 10px rgba(148, 163, 184, 0.5); }
@@ -129,14 +129,15 @@
       <!-- Footer -->
       <div class="mt-8 text-center pb-8">
         <p class="text-xs text-slate-600">
-            Top 50 • Atualizado em tempo real
+            Top 50 â€¢ Atualizado em tempo real
         </p>
       </div>
 
     </div>
 
-    <script>
+    <script nonce="{{ csp_nonce }}">
       lucide.createIcons();
     </script>
   </body>
 </html>
+

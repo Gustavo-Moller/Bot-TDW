@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="pt-BR" class="dark">
   <head>
     <meta charset="UTF-8" />
@@ -7,8 +7,8 @@
     <title>Status do Bot - NÉCTAR</title>
 
     <!-- Tailwind CSS (CDN) -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
+    <script nonce="{{ csp_nonce }}" src="https://cdn.tailwindcss.com"></script>
+    <script nonce="{{ csp_nonce }}">
       tailwind.config = {
         darkMode: "class",
         theme: {
@@ -33,7 +33,7 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <script nonce="{{ csp_nonce }}" src="https://unpkg.com/lucide@latest"></script>
   </head>
   <body class="bg-background text-slate-200 font-sans antialiased min-h-screen flex flex-col items-center justify-center p-4">
     
@@ -131,8 +131,9 @@
 
     </div>
 
-    <script>
+    <script nonce="{{ csp_nonce }}">
       lucide.createIcons();
     </script>
   </body>
 </html>
+

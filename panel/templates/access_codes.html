@@ -1,4 +1,4 @@
-{% extends "base.html" %} {% block title %}Acessos - Painel NÉCTAR{% endblock %}
+﻿{% extends "base.html" %} {% block title %}Acessos - Painel N?CTAR{% endblock %}
 {% block content %}
 <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
   <!-- Header -->
@@ -270,7 +270,7 @@
   </form>
 </dialog>
 
-<script>
+<script nonce="{{ csp_nonce }}">
   document.addEventListener("DOMContentLoaded", () => {
     const form = document.getElementById("clear-logs-form");
     const dialog = document.getElementById("clear-logs-dialog");
@@ -297,3 +297,4 @@
   });
 </script>
 {% endblock %}
+

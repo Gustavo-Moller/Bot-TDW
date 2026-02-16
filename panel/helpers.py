@@ -336,6 +336,7 @@ def template_context(request, **extra):
     context = {
         "request": request,
         "config": config,
+        "csp_nonce": str(getattr(getattr(request, "state", object()), "csp_nonce", "") or ""),
         "is_portal_admin": _resolve_is_portal_admin(request),
         "user": {
             "id": user_id,

@@ -1,11 +1,11 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="pt-BR" class="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{% block title %}Painel NÉCTAR{% endblock %}</title>
 
-    <script>
+    <script nonce="{{ csp_nonce }}">
       (function () {
         try {
           var isDesktop = window.matchMedia("(min-width: 768px)").matches;
@@ -29,7 +29,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
       media="print"
-      onload="this.media='all'"
+      data-font-preload="true"
     />
     <noscript>
       <link
@@ -64,14 +64,17 @@
     
 
     <!-- Lucide Icons -->
-    <script defer src="https://unpkg.com/lucide@latest"></script>
+    <script nonce="{{ csp_nonce }}" defer src="https://unpkg.com/lucide@latest"></script>
 
     {% block head %}{% endblock %}
   </head>
   <body
     class="h-screen overflow-hidden flex flex-col md:flex-row bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-slate-950 to-black"
   >
+    {% set is_authenticated = request.session.get("auth") %}
+    {% set show_panel_shell = is_authenticated %}
     <!-- Mobile Header -->
+    {% if show_panel_shell %}
     <header
       class="md:hidden flex items-center justify-between p-4 border-b border-border bg-slate-950/80 backdrop-blur sticky top-0 z-50"
     >
@@ -80,7 +83,7 @@
           src="/static/nectar-logo.png?v=20260214a"
           alt="Nectar"
           class="h-14 w-full object-contain scale-[1.8] origin-left"
-          onerror="this.style.display='none'"
+          data-hide-on-error="true"
         />
       </div>
       <button
@@ -113,7 +116,7 @@
           src="/static/nectar-logo.png?v=20260214a"
           alt="Nectar"
           class="h-20 w-full object-contain scale-[2.15] origin-left"
-          onerror="this.style.display='none'"
+          data-hide-on-error="true"
         />
       </div>
 
@@ -186,10 +189,12 @@
       </div>
       {% endif %}
     </aside>
+    {% endif %}
 
     <!-- Main Content -->
     <main class="flex-1 flex flex-col min-w-0 overflow-hidden">
       <div class="flex-1 overflow-y-auto {% if request.url.path.startswith('/guild/') or request.url.path.startswith('/dashboard') or request.url.path.startswith('/access') %}p-2 md:p-3 lg:p-4{% else %}p-4 md:p-8{% endif %} custom-scrollbar">
+        {% if show_panel_shell %}
         <div class="hidden md:flex items-center justify-start pb-2 mb-3 border-b border-border/70">
           <button
             id="desktop-sidebar-toggle"
@@ -202,6 +207,7 @@
             <i data-lucide="panel-left-close" class="w-4 h-4"></i>
           </button>
         </div>
+        {% endif %}
         <div
           class="{% if request.url.path.startswith('/guild/') or request.url.path.startswith('/dashboard') or request.url.path.startswith('/access') %}w-full max-w-none mx-0{% else %}max-w-6xl mx-auto w-full{% endif %} animate-in fade-in slide-in-from-bottom-4 duration-500"
         >
@@ -210,7 +216,7 @@
       </div>
     </main>
 
-    <script>
+    <script nonce="{{ csp_nonce }}">
       // Initialize lucide icons once the deferred library is actually available.
       const initIconsWhenReady = (attempt = 0) => {
         if (window.lucide && typeof window.lucide.createIcons === "function") {
@@ -295,7 +301,20 @@
         localStorage.setItem(desktopSidebarStorageKey, next ? "1" : "0");
         applyDesktopSidebarState(next);
       });
+
+      document.querySelectorAll('link[data-font-preload="true"]').forEach((link) => {
+        link.addEventListener("load", () => {
+          link.media = "all";
+        });
+      });
+
+      document.querySelectorAll("img[data-hide-on-error]").forEach((img) => {
+        img.addEventListener("error", () => {
+          img.style.display = "none";
+        });
+      });
     </script>
     {% block scripts %}{% endblock %}
   </body>
 </html>
+

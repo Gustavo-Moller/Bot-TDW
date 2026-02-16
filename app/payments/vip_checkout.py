@@ -4,6 +4,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import discord
+import config
 
 from app.discord_helpers import LOGS_VIP, LOG_PREFIX, ensure_log_channel
 from app.payments import mercadopago
@@ -345,18 +346,17 @@ async def update_payment_status(local_payment_id: int, status: str, *, mp_paymen
 
 async def close_payment_context(guild: discord.Guild, row: dict, *, reason: str) -> None:
     thread_id = int(row.get("source_thread_id") or 0)
-    channel_id = int(row.get("source_channel_id") or 0)
-    message = f"Pedido VIP encerrado: {payment_status_label_pt(reason)}."
     target = None
     if thread_id:
         target = guild.get_channel(thread_id)
-        if isinstance(target, discord.Thread):
+        if target is None:
             try:
-                await target.send(message)
-            except (discord.Forbidden, discord.NotFound, discord.HTTPException):
-                pass
+                target = await guild.fetch_channel(thread_id)
+            except (discord.Forbidden, discord.NotFound, discord.HTTPException, Exception):
+                target = None
+        if isinstance(target, discord.Thread):
             close_reason = str(reason or "").strip().lower()
-            if close_reason in {"cancelled", "expired"}:
+            if close_reason in {"cancelled", "expired", "rejected"}:
                 try:
                     await target.delete(reason=f"VIP checkout encerrado: {close_reason}")
                 except (discord.Forbidden, discord.NotFound, discord.HTTPException):
@@ -367,13 +367,6 @@ async def close_payment_context(guild: discord.Guild, row: dict, *, reason: str)
                 except (discord.Forbidden, discord.NotFound, discord.HTTPException):
                     pass
             return
-    if channel_id:
-        target = guild.get_channel(channel_id)
-    if target and hasattr(target, "send"):
-        try:
-            await target.send(message)
-        except (discord.Forbidden, discord.NotFound, discord.HTTPException):
-            pass
 
 
 async def _grant_or_reconcile_vip(guild: discord.Guild, row: dict) -> tuple[bool, str]:

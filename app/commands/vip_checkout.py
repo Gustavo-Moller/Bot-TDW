@@ -129,9 +129,15 @@ class _VipCheckoutModal(discord.ui.Modal):
         )
         if source_thread_id:
             location_text = f"<#{source_thread_id}>"
-            direct_link = f"[Abrir cobranca]({message.jump_url})"
+            try:
+                if isinstance(target_channel, discord.Thread):
+                    await target_channel.send(
+                        f"{interaction.user.mention} cobranca criada. Continue por aqui."
+                    )
+            except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+                pass
             await interaction.followup.send(
-                f"Cobranca Pix criada para {role.mention}. Acompanhe em {location_text}. {direct_link}",
+                f"Cobranca Pix criada para {role.mention}. Acompanhe em {location_text}.\n{message.jump_url}",
                 ephemeral=True,
             )
         else:
@@ -160,6 +166,51 @@ class VipPlanView(discord.ui.View):
     def __init__(self, options: list[discord.SelectOption], *, timeout: float | None = 180):
         super().__init__(timeout=timeout)
         self.add_item(VipPlanSelect(options))
+
+
+class _VipPlanPersistentSelect(discord.ui.Select):
+    """Persistent fallback handler for the static VIP purchase panel after bot restart."""
+
+    def __init__(self):
+        super().__init__(
+            placeholder="Selecione o tipo de VIP",
+            min_values=1,
+            max_values=1,
+            # Discord renders the options from the message component; this option
+            # only satisfies local component construction for persistent routing.
+            options=[discord.SelectOption(label="Carregando planos...", value="0")],
+            custom_id="vip_purchase_plan_select",
+        )
+
+    async def callback(self, interaction: discord.Interaction):
+        try:
+            role_id = int((self.values or ["0"])[0])
+        except (TypeError, ValueError):
+            role_id = 0
+        if role_id <= 0:
+            await interaction.response.send_message(
+                "Nao consegui identificar o plano selecionado. Tente novamente.",
+                ephemeral=True,
+            )
+            return
+        await interaction.response.send_modal(_VipCheckoutModal(role_id))
+
+
+class _VipPlanPersistentView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+        self.add_item(_VipPlanPersistentSelect())
+
+
+_vip_purchase_view_registered = False
+
+
+def register_vip_purchase_view() -> None:
+    global _vip_purchase_view_registered
+    if _vip_purchase_view_registered:
+        return
+    bot.add_view(_VipPlanPersistentView())
+    _vip_purchase_view_registered = True
 
 
 def _build_purchase_panel_embed() -> discord.Embed:
@@ -359,7 +410,7 @@ class VipPaymentActionsView(discord.ui.View):
         if not result.get("ok"):
             await interaction.followup.send(str(result.get("error") or "Falha ao cancelar cobrança."), ephemeral=True)
             return
-        await interaction.followup.send("Cobrança cancelada.", ephemeral=True)
+        await interaction.followup.send("Cobranca cancelada e topico encerrado.", ephemeral=True)
 
 
 @bot.tree.command(name="comprarvip", description="Comprar VIP via Pix (Mercado Pago)")

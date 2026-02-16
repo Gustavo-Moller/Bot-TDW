@@ -74,12 +74,6 @@
           id="default_embed_color_picker"
           value="{{ current.default_embed_color or '#5865f2' }}"
           class="w-10 h-10 rounded-lg border border-slate-800 bg-slate-950 cursor-pointer"
-          oninput="
-            document.getElementById('default_embed_color_text').value =
-              this.value;
-            document.querySelector('input[name=default_embed_color]').value =
-              this.value;
-          "
         />
         <input
           type="text"
@@ -88,16 +82,27 @@
           maxlength="7"
           placeholder="#5865f2"
           class="w-28 bg-slate-950 border border-slate-800 rounded-lg py-2 px-3 text-white font-mono text-sm focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all placeholder:text-slate-700"
-          oninput="
-            if (/^#[0-9a-fA-F]{6}$/.test(this.value)) {
-              document.getElementById('default_embed_color_picker').value =
-                this.value;
-              document.querySelector('input[name=default_embed_color]').value =
-                this.value;
-            }
-          "
         />
       </div>
     </div>
   </div>
 </div>
+<script nonce="{{ csp_nonce }}">
+  (function () {
+    const colorPicker = document.getElementById("default_embed_color_picker");
+    const colorText = document.getElementById("default_embed_color_text");
+    const hiddenColor = document.querySelector('input[name="default_embed_color"]');
+    if (!colorPicker || !colorText || !hiddenColor) return;
+
+    colorPicker.addEventListener("input", () => {
+      colorText.value = colorPicker.value;
+      hiddenColor.value = colorPicker.value;
+    });
+
+    colorText.addEventListener("input", () => {
+      if (!/^#[0-9a-fA-F]{6}$/.test(colorText.value)) return;
+      colorPicker.value = colorText.value;
+      hiddenColor.value = colorText.value;
+    });
+  })();
+</script>

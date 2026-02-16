@@ -2,6 +2,7 @@ import json
 import logging
 import time
 import uuid
+import secrets
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -46,7 +47,9 @@ def install_http_layer(app: FastAPI) -> None:
     @app.middleware("http")
     async def request_context_middleware(request: Request, call_next):
         rid = str(request.headers.get("x-request-id") or "").strip() or str(uuid.uuid4())
+        csp_nonce = secrets.token_urlsafe(16)
         request.state.request_id = rid
+        request.state.csp_nonce = csp_nonce
         started = time.perf_counter()
         status_code = 500
         try:
@@ -81,12 +84,18 @@ def install_http_layer(app: FastAPI) -> None:
             response.headers["Cache-Control"] = "public, max-age=3600"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
-            "script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://unpkg.com https://cdn.jsdelivr.net; "
+            "base-uri 'self'; "
+            "object-src 'none'; "
+            "frame-ancestors 'self'; "
+            "form-action 'self'; "
+            f"script-src 'self' 'nonce-{csp_nonce}' https://cdn.tailwindcss.com https://unpkg.com https://cdn.jsdelivr.net; "
+            "script-src-attr 'none'; "
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
             "font-src 'self' https://fonts.gstatic.com data:; "
             "img-src 'self' data: https:; "
             "connect-src 'self' https:; "
-            "frame-ancestors 'self';"
+            "frame-src 'self'; "
+            "manifest-src 'self';"
         )
         if str(request.url.scheme).lower() == "https":
             response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"

@@ -266,7 +266,7 @@ def test_send_insta_verification_message_uses_accented_title(monkeypatch):
     assert captured["title"] == "Verificação"
 
 
-def test_send_embed_to_channel_upsert_edits_latest_and_deletes_duplicates(monkeypatch):
+def test_send_embed_to_channel_upsert_deletes_matches_and_sends_new(monkeypatch):
     class _Component:
         def __init__(self, custom_id):
             self.custom_id = custom_id
@@ -343,9 +343,9 @@ def test_send_embed_to_channel_upsert_edits_latest_and_deletes_duplicates(monkey
         )
     )
     assert err is None
-    assert channel._msgs[0].edited is True
+    assert channel._msgs[0].deleted is True
     assert channel._msgs[1].deleted is True
-    assert channel.sent == 0
+    assert channel.sent == 1
 
 
 def test_send_embed_to_channel_upsert_sends_new_when_not_found(monkeypatch):
@@ -501,9 +501,9 @@ def test_send_embed_to_channel_upsert_matches_by_author_title_when_custom_id_mis
         )
     )
     assert err is None
-    assert channel._msgs[0].edited is True
+    assert channel._msgs[0].deleted is True
     assert channel._msgs[1].deleted is True
-    assert channel.sent == 0
+    assert channel.sent == 1
 
 
 def test_send_embed_to_channel_title_mode_without_components(monkeypatch):
@@ -579,9 +579,9 @@ def test_send_embed_to_channel_title_mode_without_components(monkeypatch):
         )
     )
     assert err is None
-    assert channel._msgs[0].edited is True
+    assert channel._msgs[0].deleted is True
     assert channel._msgs[1].deleted is True
-    assert channel.sent == 0
+    assert channel.sent == 1
 
 
 def test_build_publish_sync_status_reports_synced_and_duplicates(monkeypatch):
