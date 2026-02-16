@@ -2011,7 +2011,7 @@ async def _send_embed_to_channel(
                 }
             return {"embed": embed, "view": view}
 
-        # Upsert mode: edit the most recent matching form message and delete old duplicates.
+        # Upsert mode: always re-send to avoid Discord "(editado)" marker.
         upsert_enabled = bool(upsert_custom_id) or (
             bool(upsert_title)
             and str(upsert_match_mode or "").strip().lower() == "title"
@@ -2028,18 +2028,13 @@ async def _send_embed_to_channel(
                 ):
                     continue
                 matches.append(message)
-            if matches:
-                primary = matches[0]
+            for matched in matches:
                 try:
-                    await primary.edit(**_build_send_kwargs())
+                    await matched.delete()
                 except (discord.NotFound, discord.Forbidden, discord.HTTPException):
-                    await channel.send(**_build_send_kwargs())
-                for duplicate in matches[1:]:
-                    try:
-                        await duplicate.delete()
-                    except (discord.NotFound, discord.Forbidden, discord.HTTPException):
-                        pass
-                return
+                    pass
+            await channel.send(**_build_send_kwargs())
+            return
 
         # Default: send new message.
         if image_url:
@@ -3424,13 +3419,12 @@ async def custom_embed_send(request: Request, guild_id: int, embed_id: int):
         if sent_message_id > 0 and sent_channel_id == int(channel.id):
             try:
                 previous = await channel.fetch_message(sent_message_id)
-                await previous.edit(embed=embed)
-                message = previous
-                action = "updated"
+                await previous.delete()
+                action = "resent"
             except (discord.NotFound, discord.Forbidden, discord.HTTPException):
                 message = None
-        if message is None:
-            message = await channel.send(embed=embed)
+        message = await channel.send(embed=embed)
+        if action != "resent":
             action = "sent"
         return {"action": action, "message_id": int(message.id), "channel_id": int(channel.id)}
 

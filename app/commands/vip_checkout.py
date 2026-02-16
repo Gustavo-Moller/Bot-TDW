@@ -184,6 +184,55 @@ def _build_purchase_panel_embed() -> discord.Embed:
     return embed
 
 
+def _message_has_vip_panel_select(message: discord.Message) -> bool:
+    for row in (message.components or []):
+        for component in (getattr(row, "children", None) or []):
+            if getattr(component, "custom_id", "") == "vip_purchase_plan_select":
+                return True
+    return False
+
+
+def _message_has_components(message: discord.Message) -> bool:
+    for row in (message.components or []):
+        if getattr(row, "children", None):
+            return True
+    return False
+
+
+async def _snapshot_sendable_message(message: discord.Message) -> dict | None:
+    embeds = [discord.Embed.from_dict(embed.to_dict()) for embed in (message.embeds or [])]
+    files_payload: list[tuple[str, bytes, bool]] = []
+    for att in (message.attachments or []):
+        try:
+            data = await att.read()
+        except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+            return None
+        if not data:
+            return None
+        files_payload.append((att.filename or "arquivo", data, bool(att.is_spoiler())))
+    content = str(message.content or "").strip()
+    if not content and not embeds and not files_payload:
+        return None
+    return {"content": content, "embeds": embeds, "files_payload": files_payload}
+
+
+async def _send_message_snapshot(channel: discord.abc.Messageable, snapshot: dict) -> None:
+    payload_files = [
+        discord.File(io.BytesIO(data), filename=name, spoiler=spoiler)
+        for name, data, spoiler in snapshot.get("files_payload", [])
+    ]
+    kwargs: dict = {}
+    content = str(snapshot.get("content") or "").strip()
+    embeds = list(snapshot.get("embeds") or [])
+    if content:
+        kwargs["content"] = content
+    if embeds:
+        kwargs["embeds"] = embeds
+    if payload_files:
+        kwargs["files"] = payload_files
+    await channel.send(**kwargs)
+
+
 async def ensure_static_purchase_panel(guild: discord.Guild) -> None:
     settings = await repositories.get_vip_payment_settings(guild.id)
     if not bool(settings.get("mp_enabled")):
@@ -206,29 +255,52 @@ async def ensure_static_purchase_panel(guild: discord.Guild) -> None:
     embed = _build_purchase_panel_embed()
     view = VipPlanView(options, timeout=None)
     target_message: discord.Message | None = None
+    tail_snapshots: list[dict] = []
+    messages: list[discord.Message] = []
     try:
-        async for message in channel.history(limit=50):
-            if message.author.id != bot.user.id:
-                continue
-            has_panel_select = False
-            for row in (message.components or []):
-                for component in (getattr(row, "children", None) or []):
-                    if getattr(component, "custom_id", "") == "vip_purchase_plan_select":
-                        has_panel_select = True
-                        break
-                if has_panel_select:
-                    break
-            if has_panel_select:
-                target_message = message
-                break
+        async for message in channel.history(limit=100):
+            messages.append(message)
     except (discord.Forbidden, discord.HTTPException):
         return
+    ordered = list(reversed(messages))
+    target_index = -1
+    for index, message in enumerate(ordered):
+        if message.author.id != bot.user.id:
+            continue
+        if _message_has_vip_panel_select(message):
+            target_message = message
+            target_index = index
+            break
+
+    if target_message is not None and target_index >= 0:
+        tail_messages: list[discord.Message] = []
+        for message in ordered[target_index + 1 :]:
+            # So move o bloco contiguo de mensagens do proprio bot logo abaixo.
+            if message.author.id != bot.user.id:
+                break
+            # Evita clonar mensagens com componentes desconhecidos.
+            if _message_has_components(message):
+                break
+            snapshot = await _snapshot_sendable_message(message)
+            if snapshot is None:
+                break
+            tail_messages.append(message)
+            tail_snapshots.append(snapshot)
+        for message in tail_messages:
+            try:
+                await message.delete()
+            except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+                pass
 
     try:
         if target_message is not None:
-            await target_message.edit(embed=embed, view=view)
-        else:
-            await channel.send(embed=embed, view=view)
+            try:
+                await target_message.delete()
+            except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+                pass
+        await channel.send(embed=embed, view=view)
+        for snapshot in tail_snapshots:
+            await _send_message_snapshot(channel, snapshot)
     except (discord.Forbidden, discord.HTTPException):
         return
 
