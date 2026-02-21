@@ -71,7 +71,16 @@ async def _log_vip_reconcile(
     errors: list[str],
     guild_config,
 ) -> None:
-    channel = await ensure_log_channel(guild, LOGS_VIP, guild_config=guild_config)
+    channel_id = int(getattr(guild_config, "vip_renewal_log_channel_id", 0) or 0)
+    channel = guild.get_channel(channel_id) if channel_id > 0 else None
+    if channel is None and channel_id > 0:
+        try:
+            fetched = await guild.fetch_channel(channel_id)
+        except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+            fetched = None
+        channel = fetched
+    if channel is None:
+        channel = await ensure_log_channel(guild, LOGS_VIP, guild_config=guild_config)
     if not channel:
         return
     embed = discord.Embed(

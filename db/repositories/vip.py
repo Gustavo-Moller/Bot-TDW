@@ -378,6 +378,26 @@ async def list_expired_active_vip_members(now_ts: float):
     return await asyncio.to_thread(_list_expired_active_vip_members, now_ts)
 
 
+def _list_active_vip_members_expiring_between(start_ts: float, end_ts: float):
+    rows = database.fetchall(
+        """
+        SELECT guild_id, user_id, vip_role_id, source, created_at, updated_at, expires_at, active
+        FROM vip_members
+        WHERE active = 1
+          AND expires_at IS NOT NULL
+          AND expires_at > ?
+          AND expires_at <= ?
+        ORDER BY expires_at ASC
+        """,
+        (float(start_ts), float(end_ts)),
+    )
+    return [_serialize_vip_member_row(row) for row in rows]
+
+
+async def list_active_vip_members_expiring_between(start_ts: float, end_ts: float):
+    return await asyncio.to_thread(_list_active_vip_members_expiring_between, start_ts, end_ts)
+
+
 def _backfill_active_vip_expirations(guild_id: int, base_now: float | None = None) -> int:
     now = float(base_now if base_now is not None else time.time())
     expires_at = now + float(VIP_DEFAULT_DURATION_SECONDS)

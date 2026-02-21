@@ -839,6 +839,8 @@ GUILD_CHANNEL_FIELD_NAMES = [
     "insta_boys_channel_id",
     "insta_girls_channel_id",
     "member_topic_channel_id",
+    "vip_expiry_log_channel_id",
+    "vip_renewal_log_channel_id",
 ]
 
 GUILD_ROLE_FIELD_NAMES = [
@@ -863,6 +865,7 @@ GUILD_INT_FIELD_SPECS = [
     ("clear_purge_batch_delay_seconds", 0, 30),
     ("call_time_delete_seconds", 0, 86400),
     ("top_call_delete_seconds", 0, 86400),
+    ("vip_expiry_notice_window_seconds", 60, 86400),
     ("member_topic_cooldown_seconds", 0, 3600),
     ("anti_spam_message_limit", 2, 50),
     ("anti_spam_window_seconds", 2, 120),
@@ -1364,6 +1367,7 @@ def _build_guild_form_data(
     support_types: list[str],
     vip_role_ids: list[int],
     vip_settings: dict[str, dict[str, object]],
+    vip_expiry_notice_days: list[int],
     anti_bot_enabled: bool,
     warn_limit: int,
     warn_action: str,
@@ -1400,6 +1404,7 @@ def _build_guild_form_data(
         "vip_role_ids": vip_role_ids,
         "vip_settings": vip_settings,
         "vip_call_limit": int(getattr(config_obj, "vip_call_limit", 1) or 1),
+        "vip_expiry_notice_days": vip_expiry_notice_days,
         "anti_bot_enabled": anti_bot_enabled,
         "warn_limit": warn_limit,
         "warn_action": warn_action,
@@ -3644,6 +3649,26 @@ async def guild_config_update(request: Request, guild_id: int):
         current_vip_settings=getattr(config_obj, "vip_settings", {}) or {},
         errors=errors,
     )
+    vip_notice_daily_mode = bool(form.get("vip_expiry_notice_daily_mode"))
+    raw_vip_notice_days = str(form.get("vip_expiry_notice_days") or "").strip()
+    if vip_notice_daily_mode or not raw_vip_notice_days:
+        vip_expiry_notice_days = []
+    else:
+        parsed_days: list[int] = []
+        for token in raw_vip_notice_days.replace(" ", "").split(","):
+            if not token:
+                continue
+            if not token.isdigit():
+                errors.append("vip_expiry_notice_days: use apenas numeros separados por virgula.")
+                parsed_days = []
+                break
+            day_value = int(token)
+            if day_value < 1 or day_value > 365:
+                errors.append("vip_expiry_notice_days: cada dia deve estar entre 1 e 365.")
+                parsed_days = []
+                break
+            parsed_days.append(day_value)
+        vip_expiry_notice_days = sorted({int(day) for day in parsed_days}, reverse=True)[:10]
     mp_enabled = bool(form.get("mp_enabled"))
     vip_purchase_channel_id = _parse_channel_field(guild, form, "vip_purchase_channel_id", errors)
     vip_purchase_log_channel_id = _parse_category_fields(
@@ -3751,6 +3776,7 @@ async def guild_config_update(request: Request, guild_id: int):
         support_types=support_types,
         vip_role_ids=vip_role_ids,
         vip_settings=vip_settings,
+        vip_expiry_notice_days=vip_expiry_notice_days,
         security_payload=security_payload,
         anti_bot_enabled=anti_bot_enabled,
         warn_limit=warn_limit,

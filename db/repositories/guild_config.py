@@ -106,6 +106,26 @@ def init_guild_config_table() -> None:
         ("vip_settings", "TEXT NOT NULL", config.DEFAULT_VIP_SETTINGS),
         ("shawty_role_id", "INTEGER NOT NULL", config.DEFAULT_SHAWTY_ROLE_ID),
         ("vip_call_limit", "INTEGER NOT NULL", config.DEFAULT_VIP_CALL_LIMIT),
+        (
+            "vip_expiry_log_channel_id",
+            "INTEGER NOT NULL",
+            config.DEFAULT_VIP_EXPIRY_LOG_CHANNEL_ID,
+        ),
+        (
+            "vip_renewal_log_channel_id",
+            "INTEGER NOT NULL",
+            config.DEFAULT_VIP_RENEWAL_LOG_CHANNEL_ID,
+        ),
+        (
+            "vip_expiry_notice_days",
+            "TEXT NOT NULL",
+            config.DEFAULT_VIP_EXPIRY_NOTICE_DAYS,
+        ),
+        (
+            "vip_expiry_notice_window_seconds",
+            "INTEGER NOT NULL",
+            config.DEFAULT_VIP_EXPIRY_NOTICE_WINDOW_SECONDS,
+        ),
         ("rules_embed_text", "TEXT NOT NULL", config.DEFAULT_RULES_EMBED_TEXT),
         ("rules_embed_image_url", "TEXT NOT NULL", config.DEFAULT_RULES_EMBED_IMAGE_URL),
         ("booster_embed_text", "TEXT NOT NULL", config.DEFAULT_BOOSTER_EMBED_TEXT),
@@ -473,6 +493,19 @@ def _build_default_config(guild_id: int) -> GuildConfig:
         vip_settings=_deserialize_json_dict(config.DEFAULT_VIP_SETTINGS, {}),
         shawty_role_id=_coerce_int(config.DEFAULT_SHAWTY_ROLE_ID, 0),
         vip_call_limit=_coerce_int(config.DEFAULT_VIP_CALL_LIMIT, 1),
+        vip_expiry_log_channel_id=_coerce_int(
+            config.DEFAULT_VIP_EXPIRY_LOG_CHANNEL_ID,
+            0,
+        ),
+        vip_renewal_log_channel_id=_coerce_int(
+            config.DEFAULT_VIP_RENEWAL_LOG_CHANNEL_ID,
+            0,
+        ),
+        vip_expiry_notice_days=_normalize_ids(config.DEFAULT_VIP_EXPIRY_NOTICE_DAYS),
+        vip_expiry_notice_window_seconds=_coerce_int(
+            config.DEFAULT_VIP_EXPIRY_NOTICE_WINDOW_SECONDS,
+            3600,
+        ),
         rules_embed_text=str(config.DEFAULT_RULES_EMBED_TEXT or "").strip(),
         rules_embed_image_url=str(config.DEFAULT_RULES_EMBED_IMAGE_URL or "").strip(),
         booster_embed_text=str(config.DEFAULT_BOOSTER_EMBED_TEXT or "").strip(),
@@ -693,6 +726,10 @@ def _row_to_config(row: tuple) -> GuildConfig:
         vip_settings,
         shawty_role_id,
         vip_call_limit,
+        vip_expiry_log_channel_id,
+        vip_renewal_log_channel_id,
+        vip_expiry_notice_days,
+        vip_expiry_notice_window_seconds,
         rules_embed_text,
         rules_embed_image_url,
         booster_embed_text,
@@ -829,6 +866,15 @@ def _row_to_config(row: tuple) -> GuildConfig:
         vip_settings=_deserialize_json_dict(vip_settings, {}),
         shawty_role_id=_coerce_int(shawty_role_id, 0),
         vip_call_limit=_coerce_int(vip_call_limit, 1),
+        vip_expiry_log_channel_id=_coerce_int(vip_expiry_log_channel_id, 0),
+        vip_renewal_log_channel_id=_coerce_int(vip_renewal_log_channel_id, 0),
+        vip_expiry_notice_days=_normalize_ids(
+            _deserialize_json_list(vip_expiry_notice_days, [7, 3, 1])
+        ),
+        vip_expiry_notice_window_seconds=_coerce_int(
+            vip_expiry_notice_window_seconds,
+            3600,
+        ),
         rules_embed_text=str(rules_embed_text or "").strip(),
         rules_embed_image_url=str(rules_embed_image_url or "").strip(),
         booster_embed_text=str(booster_embed_text or "").strip(),
@@ -1122,6 +1168,10 @@ def _fetch_config(guild_id: int) -> GuildConfig | None:
             vip_settings,
             shawty_role_id,
             vip_call_limit,
+            vip_expiry_log_channel_id,
+            vip_renewal_log_channel_id,
+            vip_expiry_notice_days,
+            vip_expiry_notice_window_seconds,
             rules_embed_text,
             rules_embed_image_url,
             booster_embed_text,
@@ -1342,6 +1392,23 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
         config_obj.vip_settings = _deserialize_json_dict(config_obj.vip_settings, {})
     config_obj.shawty_role_id = max(0, _coerce_int(config_obj.shawty_role_id, 0))
     config_obj.vip_call_limit = _clamp_int(config_obj.vip_call_limit, 1, 5)
+    config_obj.vip_expiry_log_channel_id = max(
+        0,
+        _coerce_int(config_obj.vip_expiry_log_channel_id, 0),
+    )
+    config_obj.vip_renewal_log_channel_id = max(
+        0,
+        _coerce_int(config_obj.vip_renewal_log_channel_id, 0),
+    )
+    config_obj.vip_expiry_notice_days = sorted(
+        {max(1, int(day)) for day in _normalize_ids(config_obj.vip_expiry_notice_days)},
+        reverse=True,
+    )[:10]
+    config_obj.vip_expiry_notice_window_seconds = _clamp_int(
+        config_obj.vip_expiry_notice_window_seconds,
+        60,
+        86400,
+    )
     config_obj.rules_embed_text = str(config_obj.rules_embed_text or "").strip()
     config_obj.rules_embed_image_url = str(config_obj.rules_embed_image_url or "").strip()
     config_obj.booster_embed_text = str(config_obj.booster_embed_text or "").strip()
@@ -1617,6 +1684,10 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             vip_settings = ?,
             shawty_role_id = ?,
             vip_call_limit = ?,
+            vip_expiry_log_channel_id = ?,
+            vip_renewal_log_channel_id = ?,
+            vip_expiry_notice_days = ?,
+            vip_expiry_notice_window_seconds = ?,
             rules_embed_text = ?,
             rules_embed_image_url = ?,
             booster_embed_text = ?,
@@ -1751,6 +1822,10 @@ def _update_config_sync(guild_id: int, updates: dict) -> GuildConfig:
             json.dumps(config_obj.vip_settings),
             int(config_obj.shawty_role_id),
             int(config_obj.vip_call_limit),
+            int(config_obj.vip_expiry_log_channel_id),
+            int(config_obj.vip_renewal_log_channel_id),
+            json.dumps(config_obj.vip_expiry_notice_days),
+            int(config_obj.vip_expiry_notice_window_seconds),
             str(config_obj.rules_embed_text or ""),
             str(config_obj.rules_embed_image_url or ""),
             str(config_obj.booster_embed_text or ""),

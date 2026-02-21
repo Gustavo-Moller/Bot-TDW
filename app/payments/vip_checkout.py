@@ -99,6 +99,48 @@ async def _resolve_log_channel(guild: discord.Guild) -> discord.abc.Messageable 
     return await ensure_log_channel(guild, LOGS_VIP, guild_config=cfg)
 
 
+async def _resolve_vip_renewal_log_channel(guild: discord.Guild, guild_config=None) -> discord.abc.Messageable | None:
+    cfg = guild_config or await get_guild_config(guild.id)
+    channel_id = int(getattr(cfg, "vip_renewal_log_channel_id", 0) or 0)
+    if channel_id > 0:
+        channel = guild.get_channel(channel_id)
+        if channel is None:
+            try:
+                channel = await guild.fetch_channel(channel_id)
+            except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+                channel = None
+        if isinstance(channel, discord.abc.Messageable):
+            return channel
+    return await ensure_log_channel(guild, LOGS_VIP, guild_config=cfg)
+
+
+async def _log_vip_renewal_event(
+    guild: discord.Guild,
+    *,
+    user_id: int,
+    vip_role_id: int,
+    detail: str,
+    source: str,
+) -> None:
+    cfg = await get_guild_config(guild.id)
+    channel = await _resolve_vip_renewal_log_channel(guild, guild_config=cfg)
+    if not channel:
+        return
+    embed = discord.Embed(
+        title="VIP renovado/ativado",
+        color=discord.Color.green(),
+        timestamp=discord.utils.utcnow(),
+    )
+    embed.add_field(name="Usuario", value=f"<@{int(user_id)}> ({int(user_id)})", inline=False)
+    embed.add_field(name="Cargo VIP", value=f"<@&{int(vip_role_id)}>" if int(vip_role_id) > 0 else "-", inline=True)
+    embed.add_field(name="Origem", value=str(source or "-")[:100], inline=True)
+    embed.add_field(name="Detalhe", value=str(detail or "-")[:1000], inline=False)
+    try:
+        await channel.send(embed=embed)
+    except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+        return
+
+
 async def log_vip_payment_event(
     guild: discord.Guild,
     *,
@@ -436,6 +478,14 @@ async def apply_status_effects(guild: discord.Guild, row: dict, *, new_status: s
     mp_payment_id = str(updated.get("mp_payment_id") or "")
     if status == "approved":
         ok, detail = await _grant_or_reconcile_vip(guild, updated)
+        if ok:
+            await _log_vip_renewal_event(
+                guild,
+                user_id=user_id,
+                vip_role_id=vip_role_id,
+                detail=detail,
+                source=source,
+            )
         await log_vip_payment_event(
             guild,
             title="Pagamento VIP aprovado",

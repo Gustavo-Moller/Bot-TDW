@@ -462,6 +462,17 @@ SHAWTY_ROLE_ID: int = _env_int("SHAWTY_ROLE_ID", 0)
 VIP_CALL_LIMIT: int = _env_int("VIP_CALL_LIMIT", 1)
 VIP_EXPIRATION_WATCH_INTERVAL_SECONDS: int = _env_int("VIP_EXPIRATION_WATCH_INTERVAL_SECONDS", 300)
 """Limite de calls simultaneas para VIP."""
+VIP_EXPIRY_LOG_CHANNEL_ID: int = _env_int("VIP_EXPIRY_LOG_CHANNEL_ID", 0)
+"""Canal dedicado para logs de contagem regressiva de expiracao VIP."""
+VIP_RENEWAL_LOG_CHANNEL_ID: int = _env_int("VIP_RENEWAL_LOG_CHANNEL_ID", 0)
+"""Canal dedicado para logs de renovacao/ativacao VIP."""
+VIP_EXPIRY_NOTICE_DAYS: list[int] = sorted(
+    {max(1, int(day)) for day in _env_csv_ints("VIP_EXPIRY_NOTICE_DAYS")},
+    reverse=True,
+) or [7, 3, 1]
+"""Dias para avisos de contagem regressiva do VIP (ex.: 7,3,1)."""
+VIP_EXPIRY_NOTICE_WINDOW_SECONDS: int = _env_int("VIP_EXPIRY_NOTICE_WINDOW_SECONDS", 3600)
+"""Janela em segundos para disparar cada aviso sem perder o ponto exato."""
 
 MP_ACCESS_TOKEN: str = _env_str("MP_ACCESS_TOKEN", "")
 MP_WEBHOOK_SECRET: str = _env_str("MP_WEBHOOK_SECRET", "")
@@ -779,6 +790,22 @@ DEFAULT_EMBED_COLOR: str = _env_str("DEFAULT_EMBED_COLOR", "#5865f2")
 DEFAULT_VIP_ROLE_IDS: list[int] = _env_csv_ints("DEFAULT_VIP_ROLE_IDS")
 DEFAULT_SHAWTY_ROLE_ID: int = _env_int("DEFAULT_SHAWTY_ROLE_ID", SHAWTY_ROLE_ID)
 DEFAULT_VIP_CALL_LIMIT: int = _env_int("DEFAULT_VIP_CALL_LIMIT", VIP_CALL_LIMIT)
+DEFAULT_VIP_EXPIRY_LOG_CHANNEL_ID: int = _env_int(
+    "DEFAULT_VIP_EXPIRY_LOG_CHANNEL_ID",
+    VIP_EXPIRY_LOG_CHANNEL_ID,
+)
+DEFAULT_VIP_RENEWAL_LOG_CHANNEL_ID: int = _env_int(
+    "DEFAULT_VIP_RENEWAL_LOG_CHANNEL_ID",
+    VIP_RENEWAL_LOG_CHANNEL_ID,
+)
+DEFAULT_VIP_EXPIRY_NOTICE_DAYS: list[int] = sorted(
+    {max(1, int(day)) for day in _env_csv_ints("DEFAULT_VIP_EXPIRY_NOTICE_DAYS")},
+    reverse=True,
+) or list(VIP_EXPIRY_NOTICE_DAYS)
+DEFAULT_VIP_EXPIRY_NOTICE_WINDOW_SECONDS: int = _env_int(
+    "DEFAULT_VIP_EXPIRY_NOTICE_WINDOW_SECONDS",
+    VIP_EXPIRY_NOTICE_WINDOW_SECONDS,
+)
 DEFAULT_VIP_SETTINGS: dict = {}
 
 # Anti-Bot defaults
