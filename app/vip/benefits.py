@@ -1,6 +1,6 @@
 import discord
 
-from app.discord_helpers import LOGS_VIP, ensure_log_channel
+from app.discord_helpers import LOGS_VIP, LOGS_VIP_RENEWAL, ensure_log_channel
 from db import repositories
 from db.repositories import get_guild_config
 from utils.text import truncate_text
@@ -80,7 +80,7 @@ async def _log_vip_reconcile(
             fetched = None
         channel = fetched
     if channel is None:
-        channel = await ensure_log_channel(guild, LOGS_VIP, guild_config=guild_config)
+        channel = await ensure_log_channel(guild, LOGS_VIP_RENEWAL, guild_config=guild_config)
     if not channel:
         return
     embed = discord.Embed(

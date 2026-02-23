@@ -10,7 +10,7 @@ import discord
 import config
 from db import repositories
 from app.bot_instance import bot
-from app.discord_helpers import LOGS_VIP, ensure_log_channel, ensure_punishment_role
+from app.discord_helpers import LOGS_VIP_EXPIRY, ensure_log_channel, ensure_punishment_role
 from app.events.member_topic import update_member_topic
 from app.events.member_helpers import warm_invites_cache
 from app.vip import revoke_vip_benefits
@@ -363,7 +363,7 @@ async def _resolve_vip_expiry_log_channel(guild: discord.Guild, guild_config):
             channel = fetched
         if isinstance(channel, discord.abc.Messageable):
             return channel
-    return await ensure_log_channel(guild, LOGS_VIP, guild_config=guild_config)
+    return await ensure_log_channel(guild, LOGS_VIP_EXPIRY, guild_config=guild_config)
 
 
 async def _send_vip_countdown_log(guild: discord.Guild, guild_config, row: dict, days_left: int) -> None:

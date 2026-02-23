@@ -6,7 +6,7 @@ from typing import Any
 import discord
 import config
 
-from app.discord_helpers import LOGS_VIP, LOG_PREFIX, ensure_log_channel
+from app.discord_helpers import LOGS_VIP, LOGS_VIP_RENEWAL, LOG_PREFIX, ensure_log_channel
 from app.payments import mercadopago
 from app.vip import reconcile_vip_benefits, revoke_vip_benefits
 from db import repositories
@@ -96,7 +96,7 @@ async def _resolve_log_channel(guild: discord.Guild) -> discord.abc.Messageable 
                 except (discord.Forbidden, discord.HTTPException):
                     pass
     cfg = await get_guild_config(guild.id)
-    return await ensure_log_channel(guild, LOGS_VIP, guild_config=cfg)
+    return await ensure_log_channel(guild, LOGS_VIP_RENEWAL, guild_config=cfg)
 
 
 async def _resolve_vip_renewal_log_channel(guild: discord.Guild, guild_config=None) -> discord.abc.Messageable | None:

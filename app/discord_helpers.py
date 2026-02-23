@@ -42,6 +42,8 @@ LOGS_BOT_ADD = f"{LOG_PREFIX}bot-add"
 LOGS_INSTA = f"{LOG_PREFIX}log-insta"
 LOGS_MUTE = f"{LOG_PREFIX}mute"
 LOGS_VIP = f"{LOG_PREFIX}log-vip"
+LOGS_VIP_EXPIRY = f"{LOG_PREFIX}log-vip-expiracao"
+LOGS_VIP_RENEWAL = f"{LOG_PREFIX}log-vip-renovacao"
 LOGS_WARN = f"{LOG_PREFIX}warn"
 LOGS_SUGESTOES = f"{LOG_PREFIX}sugestoes"
 
@@ -67,6 +69,8 @@ LEGACY_LOG_NAMES = {
     LOGS_INSTA: ["log-insta"],
     LOGS_MUTE: ["mute"],
     LOGS_VIP: ["log-vip", "logs-vip", "vip"],
+    LOGS_VIP_EXPIRY: ["log-vip-expiracao", "log-vip-expiração", "vip-expiracao", "vip-expiração"],
+    LOGS_VIP_RENEWAL: ["log-vip-renovacao", "log-vip-renovação", "vip-renovacao", "vip-renovação"],
     LOGS_WARN: ["warn", "logs-warn", "avisos"],
     LOGS_SUGESTOES: ["sugestoes", "sugestoes-log", "suggestions"],
 }
