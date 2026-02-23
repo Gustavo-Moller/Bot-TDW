@@ -10,7 +10,7 @@ import discord
 import config
 from db import repositories
 from app.bot_instance import bot
-from app.discord_helpers import LOGS_VIP_EXPIRY, ensure_log_channel, ensure_punishment_role
+from app.discord_helpers import LOGS_VIP_EXPIRY, LOGS_VIP_RENEWAL, ensure_log_channel, ensure_punishment_role
 from app.events.member_topic import update_member_topic
 from app.events.member_helpers import warm_invites_cache
 from app.vip import revoke_vip_benefits
@@ -18,7 +18,7 @@ from app.voice.cleanup import cleanup_voice_chat
 from app.voice.time import seed_voice_sessions
 from app.utils import set_voice_mute
 from app.payments import vip_checkout
-from db.repositories import get_guild_config
+from db.repositories import get_guild_config, update_guild_config
 
 _synced = False
 _mute_task_started = False
@@ -389,6 +389,38 @@ async def _send_vip_countdown_log(guild: discord.Guild, guild_config, row: dict,
         return
 
 
+async def _ensure_vip_log_channels_for_guild(guild: discord.Guild, guild_config):
+    updates: dict[str, int] = {}
+
+    expiry_id = int(getattr(guild_config, "vip_expiry_log_channel_id", 0) or 0)
+    expiry_channel = guild.get_channel(expiry_id) if expiry_id > 0 else None
+    if expiry_id > 0 and expiry_channel is None:
+        try:
+            expiry_channel = await guild.fetch_channel(expiry_id)
+        except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+            expiry_channel = None
+    if expiry_channel is None:
+        channel = await ensure_log_channel(guild, LOGS_VIP_EXPIRY, guild_config=guild_config)
+        if channel is not None:
+            updates["vip_expiry_log_channel_id"] = int(channel.id)
+
+    renewal_id = int(getattr(guild_config, "vip_renewal_log_channel_id", 0) or 0)
+    renewal_channel = guild.get_channel(renewal_id) if renewal_id > 0 else None
+    if renewal_id > 0 and renewal_channel is None:
+        try:
+            renewal_channel = await guild.fetch_channel(renewal_id)
+        except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+            renewal_channel = None
+    if renewal_channel is None:
+        channel = await ensure_log_channel(guild, LOGS_VIP_RENEWAL, guild_config=guild_config)
+        if channel is not None:
+            updates["vip_renewal_log_channel_id"] = int(channel.id)
+
+    if updates:
+        guild_config = await update_guild_config(guild.id, updates)
+    return guild_config
+
+
 async def _process_vip_expiration_countdown_once(now_ts: float | None = None):
     now = float(now_ts if now_ts is not None else time.time())
     watch_interval = max(10, int(getattr(config, "VIP_EXPIRATION_WATCH_INTERVAL_SECONDS", 300) or 300))
@@ -520,6 +552,7 @@ async def on_ready():
                 )
     for guild in bot.guilds:
         guild_config = await get_guild_config(guild.id)
+        guild_config = await _ensure_vip_log_channels_for_guild(guild, guild_config)
         await update_member_topic(guild, guild_config=guild_config)
     await seed_voice_sessions(list(bot.guilds))
     if not _mute_task_started:

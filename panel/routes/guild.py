@@ -19,6 +19,7 @@ from app.events.messages import NotificationsRoleView
 from app.commands.support_tickets import SupportTicketView
 from app.commands.insta_verification import InstaVerificationView
 from app.vip import revoke_vip_benefits, reconcile_vip_benefits
+from app.discord_helpers import LOGS_VIP_EXPIRY, LOGS_VIP_RENEWAL, ensure_log_channel
 
 from db.repositories import (
     get_custom_embed,
@@ -1449,6 +1450,38 @@ def _should_auto_send_insta_verification_form(previous_config, updates: dict[str
     return False
 
 
+async def _ensure_vip_log_channels_now(guild: discord.Guild, config_obj):
+    updates: dict[str, int] = {}
+
+    expiry_id = int(getattr(config_obj, "vip_expiry_log_channel_id", 0) or 0)
+    expiry_channel = guild.get_channel(expiry_id) if expiry_id > 0 else None
+    if expiry_id > 0 and expiry_channel is None:
+        try:
+            expiry_channel = await guild.fetch_channel(expiry_id)
+        except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+            expiry_channel = None
+    if expiry_channel is None:
+        channel = await ensure_log_channel(guild, LOGS_VIP_EXPIRY, guild_config=config_obj)
+        if channel is not None:
+            updates["vip_expiry_log_channel_id"] = int(channel.id)
+
+    renewal_id = int(getattr(config_obj, "vip_renewal_log_channel_id", 0) or 0)
+    renewal_channel = guild.get_channel(renewal_id) if renewal_id > 0 else None
+    if renewal_id > 0 and renewal_channel is None:
+        try:
+            renewal_channel = await guild.fetch_channel(renewal_id)
+        except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+            renewal_channel = None
+    if renewal_channel is None:
+        channel = await ensure_log_channel(guild, LOGS_VIP_RENEWAL, guild_config=config_obj)
+        if channel is not None:
+            updates["vip_renewal_log_channel_id"] = int(channel.id)
+
+    if updates:
+        return await update_guild_config(guild.id, updates)
+    return config_obj
+
+
 async def _run_post_save_actions(
     *,
     form,
@@ -1457,6 +1490,12 @@ async def _run_post_save_actions(
     previous_config,
     config_obj,
 ) -> str | None:
+    try:
+        await _ensure_vip_log_channels_now(guild, config_obj)
+    except Exception:
+        # Nao bloqueia o salvamento caso falhe criacao automatica dos canais.
+        pass
+
     if form.get("send_rules"):
         rules_channel_id = int(form_data.get("rules_channel_id") or 0)
         err = await _send_rules_embed(guild, rules_channel_id, config_obj)

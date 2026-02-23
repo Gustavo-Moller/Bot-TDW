@@ -164,7 +164,7 @@
                             </div>
                             <div>
                                 <label class="text-xs font-medium text-slate-400 block mb-1.5">Janela do aviso</label>
-                                <div class="relative">
+                                <div class="flex items-center rounded-lg border border-slate-800 bg-slate-900">
                                     <input
                                         id="vip-expiry-window-input"
                                         type="number"
@@ -173,9 +173,9 @@
                                         max="86400"
                                         step="60"
                                         value="{{ vip_notice_window }}"
-                                        class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 pl-3 pr-16 text-sm text-white focus:ring-2 focus:ring-primary outline-none"
+                                        class="w-full bg-transparent border-0 rounded-l-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-primary outline-none"
                                     />
-                                    <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">segundos</span>
+                                    <span class="px-3 text-xs text-slate-400 border-l border-slate-800 select-none">segundos</span>
                                 </div>
                                 <p id="vip-notice-window-human" class="text-[11px] text-slate-500 mt-1">-</p>
                             </div>
@@ -195,7 +195,7 @@
                     <div>
                         <label class="text-xs font-medium text-slate-400 block mb-1.5">Canal de log da expiração VIP</label>
                         <select name="vip_expiry_log_channel_id" class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-primary outline-none">
-                            <option value="0" {% if vip_expiry_log_channel == 0 %}selected{% endif %}>Não definido (usa log-vip)</option>
+                            <option value="0" {% if vip_expiry_log_channel == 0 %}selected{% endif %}>Não definido (cria log-vip-expiracao)</option>
                             {% for channel in channels %}
                             <option value="{{ channel.id }}" {% if vip_expiry_log_channel == channel.id %}selected{% endif %}># {{ channel.name }}</option>
                             {% endfor %}
@@ -205,7 +205,7 @@
                     <div>
                         <label class="text-xs font-medium text-slate-400 block mb-1.5">Canal de log de renovação VIP</label>
                         <select name="vip_renewal_log_channel_id" class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-primary outline-none">
-                            <option value="0" {% if vip_renewal_log_channel == 0 %}selected{% endif %}>Não definido (usa log-vip)</option>
+                            <option value="0" {% if vip_renewal_log_channel == 0 %}selected{% endif %}>Não definido (cria log-vip-renovacao)</option>
                             {% for channel in channels %}
                             <option value="{{ channel.id }}" {% if vip_renewal_log_channel == channel.id %}selected{% endif %}># {{ channel.name }}</option>
                             {% endfor %}
