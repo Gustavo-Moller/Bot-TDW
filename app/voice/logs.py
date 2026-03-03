@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import discord
 
 from app.discord_helpers import (
@@ -15,6 +16,44 @@ from app.voice.log_helpers import (
 )
 from db.repositories import get_guild_config
 from utils.audit import can_view_audit_log
+
+logger = logging.getLogger("bot.voice.logs")
+
+
+async def _send_voice_embed_with_retry(
+    channel: discord.abc.GuildChannel,
+    *,
+    embed: discord.Embed,
+    retries: int = 3,
+) -> None:
+    attempt = 0
+    backoff_seconds = 0.8
+    while attempt < retries:
+        try:
+            await channel.send(embed=embed)
+            return
+        except discord.DiscordServerError:
+            attempt += 1
+            if attempt >= retries:
+                logger.warning("voice.log.send_failed server_error attempts=%s", attempt)
+                return
+            await asyncio.sleep(backoff_seconds)
+            backoff_seconds *= 2
+        except discord.HTTPException as exc:
+            status = int(getattr(exc, "status", 0) or 0)
+            if status >= 500:
+                attempt += 1
+                if attempt >= retries:
+                    logger.warning("voice.log.send_failed http_status=%s attempts=%s", status, attempt)
+                    return
+                await asyncio.sleep(backoff_seconds)
+                backoff_seconds *= 2
+                continue
+            # Erro 4xx nao recuperavel: nao derruba evento.
+            logger.debug("voice.log.send_skipped http_status=%s", status)
+            return
+        except (discord.Forbidden, discord.NotFound):
+            return
 
 
 async def _maybe_voice_moderator(
@@ -80,7 +119,7 @@ async def _maybe_send_voice_log(
         before_cat,
         after_cat,
     )
-    await channel.send(embed=embed)
+    await _send_voice_embed_with_retry(channel, embed=embed)
 
 
 async def log_voice_update(
