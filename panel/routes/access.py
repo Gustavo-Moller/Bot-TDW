@@ -22,6 +22,7 @@ from panel.dependencies import (
     _is_root_super_admin,
     is_guild_visible_for_request,
 )
+from panel.spa import has_spa_build, spa_index_response
 from db.repositories.tenancy import (
     get_tenant_owner_sync,
     grant_tenant_staff_sync,
@@ -83,6 +84,13 @@ def _can_manage_tenant_staff(request: Request, guild_id: int) -> bool:
 
 @router.get("/access", response_class=HTMLResponse)
 async def access_dashboard(request: Request):
+    if has_spa_build():
+        redirect = require_login(request)
+        if redirect:
+            return redirect
+        if not _is_portal_admin(request):
+            return RedirectResponse("/servers", status_code=HTTP_303_SEE_OTHER)
+        return spa_index_response()
     started_at = time.perf_counter()
     redirect = require_login(request)
     if redirect:

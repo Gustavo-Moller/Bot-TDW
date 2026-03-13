@@ -21,7 +21,7 @@ from app.events.member_topic import update_member_topic
 from app.events.member_helpers import (
     record_invite_create,
     record_invite_delete,
-    resolve_inviter,
+    resolve_inviter_details,
 )
 from app.vip import revoke_vip_benefits
 from app.utils import account_age_days, format_roles, get_inviter_text, get_welcome_channel, user_tag
@@ -126,7 +126,7 @@ def _welcome_message(member: discord.Member, guild_config) -> str:
 
 
 def _build_member_counter_embed(
-    title: str, color: discord.Color, member: discord.Member, inviter: discord.User | None
+    title: str, color: discord.Color, member: discord.Member, inviter: discord.User | str | None
 ) -> discord.Embed:
     created_str = member.created_at.strftime("%d/%m/%Y")
     created_days = account_age_days(member)
@@ -172,7 +172,7 @@ async def _send_member_counter_log(
     title: str,
     color: discord.Color,
     member: discord.Member,
-    inviter: discord.User | None,
+    inviter: discord.User | str | None,
     counter: dict,
 ) -> None:
     channel_logs = await ensure_log_channel(guild, log_id, guild_config=guild_config)
@@ -203,6 +203,8 @@ async def _send_boost_log(
 
 
 def _moderator_text(moderator: discord.User | None) -> str:
+    if isinstance(moderator, str):
+        return moderator
     return get_inviter_text(moderator) if moderator else "Desconhecido"
 
 
@@ -368,10 +370,12 @@ async def on_member_join(member: discord.Member):
             except discord.Forbidden:
                 pass
 
-    inviter = None
+    inviter_user: discord.User | None = None
+    inviter_display: discord.User | str | None = None
     if module_enabled(guild_config, "logs") and member.guild.me:
         invites_cooldown = int(getattr(guild_config, "invites_fetch_cooldown_seconds", 0) or 0)
-        inviter = await resolve_inviter(member, invites_cooldown)
+        inviter_user, invite_source_label = await resolve_inviter_details(member, invites_cooldown)
+        inviter_display = invite_source_label or inviter_user
 
     joins = 1
     fakes = 1 if created_days < 7 else 0
@@ -385,7 +389,7 @@ async def on_member_join(member: discord.Member):
         "Entrou no servidor",
         discord.Color.green(),
         member,
-        inviter,
+        inviter_display,
         counter,
     )
     if member.bot:
@@ -395,7 +399,7 @@ async def on_member_join(member: discord.Member):
                 "Bot adicionado",
                 discord.Color.blue(),
                 member,
-                inviter,
+                inviter_user,
             )
             await channel_bot.send(embed=embed)
 

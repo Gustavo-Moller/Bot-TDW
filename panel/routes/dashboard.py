@@ -19,6 +19,7 @@ from panel.dependencies import (
     is_guild_visible_for_request,
     run_in_bot_loop_safe,
 )
+from panel.spa import has_spa_build
 
 router = APIRouter()
 logger = logging.getLogger("panel.dashboard")
@@ -129,11 +130,14 @@ async def _build_guild_card_with_status(guild) -> dict:
 
 @router.get("/", response_class=HTMLResponse)
 async def root(request: Request):
-    return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
+    target = "/servers" if has_spa_build() else "/dashboard"
+    return RedirectResponse(target, status_code=HTTP_303_SEE_OTHER)
 
 
 @router.get("/dashboard", response_class=HTMLResponse)
 async def dashboard(request: Request):
+    if has_spa_build():
+        return RedirectResponse("/servers", status_code=HTTP_303_SEE_OTHER)
     started_at = time.perf_counter()
     redirect = require_login(request)
     if redirect:

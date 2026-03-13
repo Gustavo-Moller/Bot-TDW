@@ -32,6 +32,7 @@ from panel.dependencies import (
     templates,
     template_context,
 )
+from panel.spa import has_spa_build, react_server_path
 
 router = APIRouter()
 
@@ -343,7 +344,9 @@ async def onboarding_submit(request: Request, guild_id: int, step: int):
                 config_obj,
             )
         return RedirectResponse(
-            f"/guild/{guild.id}?saved=1&tab=sec-suporte",
+            react_server_path(guild.id, "sec-suporte")
+            if has_spa_build()
+            else f"/guild/{guild.id}?saved=1&tab=sec-suporte",
             status_code=HTTP_303_SEE_OTHER,
         )
 
