@@ -67,7 +67,6 @@ from panel.dependencies import (
     run_in_bot_loop_safe,
     DATA_DIR,
 )
-from panel.spa import has_spa_build, react_server_path
 from panel.helpers import (
     MODULE_OPTIONS,
     ALLOWED_MODULES,
@@ -2590,9 +2589,6 @@ def _render_guild_page(
 
 @router.get("/guild/{guild_id}", response_class=HTMLResponse)
 async def guild_view(request: Request, guild_id: int):
-    if has_spa_build():
-        target = react_server_path(guild_id, str(request.query_params.get("tab") or ""))
-        return RedirectResponse(target, status_code=HTTP_303_SEE_OTHER)
     started_at = time.perf_counter()
     redirect = require_login(request)
     if redirect:
@@ -3888,11 +3884,9 @@ async def guild_config_update(request: Request, guild_id: int):
     
     final_tab = _infer_redirect_tab(active_section, form, updates)
 
-    target = (
-        react_server_path(guild.id, final_tab)
-        if has_spa_build()
-        else f"/guild/{guild.id}?saved=1&tab={final_tab}"
+    return RedirectResponse(
+        f"/guild/{guild.id}?saved=1&tab={final_tab}",
+        status_code=HTTP_303_SEE_OTHER,
     )
-    return RedirectResponse(target, status_code=HTTP_303_SEE_OTHER)
 
 

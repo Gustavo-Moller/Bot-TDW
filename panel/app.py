@@ -12,8 +12,7 @@ from starlette.middleware.sessions import SessionMiddleware
 import config
 from panel.dependencies import DATA_DIR
 from panel.http import install_http_layer
-from panel.routes import access, auth, dashboard, guild, onboarding, payments, public, spa
-from panel.spa import get_spa_assets_dir
+from panel.routes import access, auth, dashboard, guild, onboarding, payments, public
 
 # Logging setup
 logging.getLogger("multipart").setLevel(logging.ERROR)
@@ -69,12 +68,8 @@ os.makedirs(UPLOADS_DIR, exist_ok=True)
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.mount("/uploads", StaticFiles(directory=UPLOADS_DIR), name="uploads")
-_spa_assets_dir = get_spa_assets_dir()
-if _spa_assets_dir is not None:
-    app.mount("/assets", StaticFiles(directory=str(_spa_assets_dir)), name="spa-assets")
 
 # Routers
-app.include_router(spa.router)
 app.include_router(auth.router)
 app.include_router(dashboard.router)
 app.include_router(guild.router)

@@ -29,12 +29,8 @@ def main() -> None:
 
     repo_root = Path(__file__).resolve().parents[1]
     tools_dir = repo_root / "tools"
-    react_sync_script = tools_dir / "sync_react_panel.py"
     sync_script = tools_dir / "sync_vertra_upload.py"
     build_script = tools_dir / "build_vertra_zip.py"
-
-    react_sync_cmd = [sys.executable, str(react_sync_script)]
-    _run(react_sync_cmd, repo_root)
 
     sync_cmd = [sys.executable, str(sync_script)]
     if args.clean:

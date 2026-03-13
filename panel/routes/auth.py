@@ -23,7 +23,6 @@ from panel.dependencies import (
     _is_lifetime_discord,
     _build_public_base,
 )
-from panel.spa import has_spa_build, spa_index_response
 
 router = APIRouter()
 logger = logging.getLogger("panel.auth")
@@ -51,8 +50,7 @@ def _save_oauth_session(request: Request, provider: str, user: dict) -> None:
 
 
 def _post_login_redirect(request: Request):
-    target = "/servers" if has_spa_build() else "/dashboard"
-    return RedirectResponse(target, status_code=HTTP_303_SEE_OTHER)
+    return RedirectResponse("/dashboard", status_code=HTTP_303_SEE_OTHER)
     # Se quiser redirecionar para o painel Novo, descomente a linha abaixo e comente a linha acima.
     # return RedirectResponse("https://painel.vertraweb.app/servers", status_code=HTTP_303_SEE_OTHER)
 
@@ -77,8 +75,6 @@ def _discord_oauth_config_error() -> str | None:
 
 @router.get("/login", response_class=HTMLResponse)
 async def login_form(request: Request):
-    if has_spa_build():
-        return spa_index_response()
     return _render_login(request, None)
 
 

@@ -8,15 +8,13 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
 
 ## Painel web atual
 
-- O backend principal continua em `panel/` (FastAPI).
-- O frontend principal agora e o React em `../painel-discord`.
-- O build do React e copiado para `panel/static/react_app/` e servido pelo proprio backend Python.
-- Rotas principais do painel SPA:
+- O painel principal do projeto esta em `panel/` (FastAPI + templates HTML do proprio `Bot`).
+- Rotas principais:
   - `/login`
-  - `/servers`
+  - `/dashboard`
   - `/access`
-  - `/server/{guild_id}/{section}`
-- Rotas antigas como `/dashboard` e `/guild/{guild_id}` continuam existindo como ponte para o frontend novo quando o build SPA estiver presente.
+  - `/guild/{guild_id}`
+- O frontend em `../painel-discord` pode continuar sendo usado separadamente, mas nao e o fluxo principal do backend.
 
 ## Recursos principais
 
@@ -43,13 +41,10 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
 1. Instale dependencias: `python -m pip install -r requirements.txt`
 2. Copie `.env.example` para `.env` e preencha `DISCORD_TOKEN` e `PANEL_SECRET`.
 3. (Opcional Mercado Pago) preencha `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `MP_WEBHOOK_URL` e `MP_ENV`.
-4. (Opcional, recomendado para o painel novo) sincronize o frontend React:
-   - `python tools/sync_react_panel.py`
-   - Isso gera o build em `../painel-discord/dist` e copia para `panel/static/react_app/`.
-5. Rode a aplicacao:
+4. Rode a aplicacao:
    - `python main.py` (bot + painel)
-6. Abra o painel em `http://PANEL_HOST:PANEL_PORT/login` e configure canais/cargos por guild.
-7. Em producao, mantenha `DEBUG=false` e `PANEL_TRUST_PROXY_HEADERS=false` (ative apenas se proxy confiavel estiver configurado).
+5. Abra o painel em `http://PANEL_HOST:PANEL_PORT/login` e configure canais/cargos por guild.
+6. Em producao, mantenha `DEBUG=false` e `PANEL_TRUST_PROXY_HEADERS=false` (ative apenas se proxy confiavel estiver configurado).
 
 ### Alternar ambiente (.env)
 
@@ -75,13 +70,11 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
 - Configure no `.env`: `VERTRA_APP_ID` e `VERTRA_API_KEY`.
 - Comando unico (sync + build + deploy): `python tools/vertra_release.py --clean --root`
 - Separado:
-  - React panel: `python tools/sync_react_panel.py`
   - Sync: `python tools/sync_vertra_upload.py --clean --root`
   - Build: `python tools/build_vertra_zip.py`
   - Deploy: `python tools/vertra_deploy.py --no-build`
 - O `tools/vertra_deploy.py` carrega o `.env` automaticamente.
 - `vertra_upload/` e `vertra_upload.zip` sao gerados e nao devem ir para o git.
-- O `tools/vertra_release.py` ja chama `tools/sync_react_panel.py` antes de gerar o upload.
 
 ### Startup robusto no Vertra (sem erro de aspas/caminho)
 
@@ -155,8 +148,7 @@ Bot focado em moderacao e auditoria do servidor, com logs detalhados e automacoe
 
 - `config.py`: configuracao geral e defaults para novas guilds.
 - `db/`: banco SQLite e repositorios de configuracao por guild.
-- `panel/`: backend do painel web (FastAPI), APIs e arquivos estaticos do React embutido.
-- `panel/static/react_app/`: build publicado do frontend React.
+- `panel/`: painel web (FastAPI) com login e formulario por guild.
 - `data/`: banco SQLite e arquivos locais (ignorado pelo git).
 - `tools/`: scripts de deploy para a Vertra.
 - `vertra_upload/`: pasta gerada para upload (ignorada pelo git).
