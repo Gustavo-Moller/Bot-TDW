@@ -122,6 +122,18 @@ class GuildConfig:
     vip_call_limit: int = 1
     """Limite de calls simultÃ¢neas para VIP."""
 
+    vip_expiry_log_channel_id: int = 0
+    """Canal dedicado para logs de expiraÃ§Ã£o VIP."""
+
+    vip_renewal_log_channel_id: int = 0
+    """Canal dedicado para logs de renovaÃ§Ã£o/ativaÃ§Ã£o VIP."""
+
+    vip_expiry_notice_days: list[int] = field(default_factory=lambda: [7, 3, 1])
+    """Dias para avisos de expiraÃ§Ã£o VIP (ex.: 7, 3, 1)."""
+
+    vip_expiry_notice_window_seconds: int = 3600
+    """Janela para disparo de aviso de expiraÃ§Ã£o VIP."""
+
     # ========================================================================
     # AdministraÃ§Ã£o & PermissÃµes
     # ========================================================================

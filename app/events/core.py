@@ -1,4 +1,5 @@
 import asyncio
+import math
 import time
 import logging
 from datetime import datetime
@@ -9,7 +10,7 @@ import discord
 import config
 from db import repositories
 from app.bot_instance import bot
-from app.discord_helpers import ensure_punishment_role
+from app.discord_helpers import LOGS_VIP_EXPIRY, LOGS_VIP_RENEWAL, ensure_log_channel, ensure_punishment_role
 from app.events.member_topic import update_member_topic
 from app.events.member_helpers import warm_invites_cache
 from app.vip import revoke_vip_benefits
@@ -17,7 +18,7 @@ from app.voice.cleanup import cleanup_voice_chat
 from app.voice.time import seed_voice_sessions
 from app.utils import set_voice_mute
 from app.payments import vip_checkout
-from db.repositories import get_guild_config
+from db.repositories import get_guild_config, update_guild_config
 
 _synced = False
 _mute_task_started = False
@@ -27,6 +28,8 @@ _vip_expiry_task_started = False
 _vip_payment_expiry_task_started = False
 _vip_purchase_panel_task_started = False
 _vip_webhook_retry_task_started = False
+_vip_expiry_notice_sent: dict[tuple[int, int, int], float] = {}
+_VIP_EXPIRY_NOTICE_MAX_DAYS = 365
 _CASTIGO_ROLE_FALLBACK = "Castigo"
 _MUTED_ROLE_FALLBACK = "mutadokkkj"
 _voice_chat_last_run: dict[int, str] = {}
@@ -171,6 +174,7 @@ async def _voice_chat_cleanup_watcher():
 async def _vip_expiration_watcher():
     await bot.wait_until_ready()
     while not bot.is_closed():
+        await _process_vip_expiration_countdown_once()
         await _process_expired_vips_once()
         await asyncio.sleep(max(10, int(getattr(config, "VIP_EXPIRATION_WATCH_INTERVAL_SECONDS", 300) or 300)))
 
@@ -314,6 +318,149 @@ async def _process_expired_vips_once(now_ts: float | None = None):
                 exc_info=True,
             )
             continue
+        # Evita manter avisos antigos na memoria depois de expirar.
+        for cache_key in list(_vip_expiry_notice_sent.keys()):
+            if cache_key[0] == guild_id and cache_key[1] == user_id:
+                _vip_expiry_notice_sent.pop(cache_key, None)
+
+
+def _vip_notice_days(guild_config=None) -> list[int]:
+    raw = getattr(guild_config, "vip_expiry_notice_days", None)
+    if raw is None:
+        raw = getattr(config, "VIP_EXPIRY_NOTICE_DAYS", [7, 3, 1]) or [7, 3, 1]
+    cleaned: set[int] = set()
+    for day in (raw or []):
+        try:
+            day_int = int(day)
+        except (TypeError, ValueError):
+            continue
+        if day_int <= 0:
+            continue
+        cleaned.add(min(day_int, _VIP_EXPIRY_NOTICE_MAX_DAYS))
+    return sorted(cleaned, reverse=True)
+
+
+def _vip_notice_window_seconds(guild_config=None) -> int:
+    raw = getattr(guild_config, "vip_expiry_notice_window_seconds", None)
+    if raw is None:
+        raw = getattr(config, "VIP_EXPIRY_NOTICE_WINDOW_SECONDS", 3600) or 3600
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        value = 3600
+    return max(60, min(value, 86400))
+
+
+async def _resolve_vip_expiry_log_channel(guild: discord.Guild, guild_config):
+    channel_id = int(getattr(guild_config, "vip_expiry_log_channel_id", 0) or 0)
+    if channel_id > 0:
+        channel = guild.get_channel(channel_id)
+        if channel is None:
+            try:
+                fetched = await guild.fetch_channel(channel_id)
+            except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+                fetched = None
+            channel = fetched
+        if isinstance(channel, discord.abc.Messageable):
+            return channel
+    return await ensure_log_channel(guild, LOGS_VIP_EXPIRY, guild_config=guild_config)
+
+
+async def _send_vip_countdown_log(guild: discord.Guild, guild_config, row: dict, days_left: int) -> None:
+    channel = await _resolve_vip_expiry_log_channel(guild, guild_config)
+    if not channel:
+        return
+    user_id = int(row.get("user_id") or 0)
+    role_id = int(row.get("vip_role_id") or 0)
+    expires_at = float(row.get("expires_at") or 0.0)
+    role_label = f"<@&{role_id}>" if role_id > 0 else "Nao definido"
+    embed = discord.Embed(
+        title="VIP perto de expirar",
+        color=discord.Color.gold(),
+        timestamp=discord.utils.utcnow(),
+        description=f"O VIP de <@{user_id}> expira em {days_left} dia(s).",
+    )
+    embed.add_field(name="Usuario", value=f"<@{user_id}> ({user_id})", inline=False)
+    embed.add_field(name="Cargo VIP", value=role_label, inline=True)
+    embed.add_field(name="Expira", value=f"<t:{int(expires_at)}:F>\n<t:{int(expires_at)}:R>", inline=True)
+    try:
+        await channel.send(embed=embed)
+    except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+        return
+
+
+async def _ensure_vip_log_channels_for_guild(guild: discord.Guild, guild_config):
+    updates: dict[str, int] = {}
+
+    expiry_id = int(getattr(guild_config, "vip_expiry_log_channel_id", 0) or 0)
+    expiry_channel = guild.get_channel(expiry_id) if expiry_id > 0 else None
+    if expiry_id > 0 and expiry_channel is None:
+        try:
+            expiry_channel = await guild.fetch_channel(expiry_id)
+        except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+            expiry_channel = None
+    if expiry_channel is None:
+        channel = await ensure_log_channel(guild, LOGS_VIP_EXPIRY, guild_config=guild_config)
+        if channel is not None:
+            updates["vip_expiry_log_channel_id"] = int(channel.id)
+
+    renewal_id = int(getattr(guild_config, "vip_renewal_log_channel_id", 0) or 0)
+    renewal_channel = guild.get_channel(renewal_id) if renewal_id > 0 else None
+    if renewal_id > 0 and renewal_channel is None:
+        try:
+            renewal_channel = await guild.fetch_channel(renewal_id)
+        except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+            renewal_channel = None
+    if renewal_channel is None:
+        channel = await ensure_log_channel(guild, LOGS_VIP_RENEWAL, guild_config=guild_config)
+        if channel is not None:
+            updates["vip_renewal_log_channel_id"] = int(channel.id)
+
+    if updates:
+        guild_config = await update_guild_config(guild.id, updates)
+    return guild_config
+
+
+async def _process_vip_expiration_countdown_once(now_ts: float | None = None):
+    now = float(now_ts if now_ts is not None else time.time())
+    watch_interval = max(10, int(getattr(config, "VIP_EXPIRATION_WATCH_INTERVAL_SECONDS", 300) or 300))
+    # Busca um intervalo amplo e filtra por regra de cada guild.
+    base_window = max(60, int(getattr(config, "VIP_EXPIRY_NOTICE_WINDOW_SECONDS", 3600) or 3600))
+    window_seconds = max(base_window, watch_interval * 2)
+    max_day = _VIP_EXPIRY_NOTICE_MAX_DAYS
+    expiring_rows = await repositories.list_active_vip_members_expiring_between(
+        now,
+        now + (max_day * 86400) + window_seconds,
+    )
+    if not expiring_rows:
+        return
+
+    for row in expiring_rows:
+        guild_id = int(row.get("guild_id") or 0)
+        user_id = int(row.get("user_id") or 0)
+        expires_at = float(row.get("expires_at") or 0.0)
+        if guild_id <= 0 or user_id <= 0 or expires_at <= now:
+            continue
+        guild = bot.get_guild(guild_id)
+        if guild is None:
+            continue
+        remaining = expires_at - now
+        guild_config = await get_guild_config(guild_id)
+        notice_days = _vip_notice_days(guild_config)
+        if not notice_days:
+            daily_max = max(1, min(_VIP_EXPIRY_NOTICE_MAX_DAYS, int(math.ceil(remaining / 86400.0))))
+            notice_days = list(range(daily_max, 0, -1))
+        notice_window = max(window_seconds, _vip_notice_window_seconds(guild_config))
+        for day in notice_days:
+            threshold = int(day) * 86400
+            if remaining > threshold or remaining <= (threshold - notice_window):
+                continue
+            key = (guild_id, user_id, int(day))
+            last_notified_for_expiry = _vip_expiry_notice_sent.get(key)
+            if last_notified_for_expiry is not None and abs(last_notified_for_expiry - expires_at) < 1:
+                continue
+            await _send_vip_countdown_log(guild, guild_config, row, int(day))
+            _vip_expiry_notice_sent[key] = expires_at
 
 
 async def _resolve_enabled_slash_commands() -> set[str]:
@@ -405,6 +552,7 @@ async def on_ready():
                 )
     for guild in bot.guilds:
         guild_config = await get_guild_config(guild.id)
+        guild_config = await _ensure_vip_log_channels_for_guild(guild, guild_config)
         await update_member_topic(guild, guild_config=guild_config)
     await seed_voice_sessions(list(bot.guilds))
     if not _mute_task_started:

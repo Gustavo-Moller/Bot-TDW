@@ -127,6 +127,11 @@
                 {% set payment_channel = payment.get('vip_purchase_channel_id', 0) %}
                 {% set payment_log_channel = payment.get('vip_purchase_log_channel_id', 0) %}
                 {% set payment_expire = payment.get('vip_pix_expire_minutes', 15) %}
+                {% set vip_expiry_log_channel = current.vip_expiry_log_channel_id or 0 %}
+                {% set vip_renewal_log_channel = current.vip_renewal_log_channel_id or 0 %}
+                {% set vip_notice_days = ((current.vip_expiry_notice_days if current.vip_expiry_notice_days is not none else [7, 3, 1]) | join(',')) %}
+                {% set vip_notice_daily = (current.vip_expiry_notice_days is not none) and ((current.vip_expiry_notice_days | length) == 0) %}
+                {% set vip_notice_window = current.vip_expiry_notice_window_seconds or 3600 %}
                 {% set price_map = payment.get('vip_price_map', {}) %}
                 {% set mp_token_configured = payment.get('mp_access_token_configured', False) %}
                 {% set mp_secret_configured = payment.get('mp_webhook_secret_configured', False) %}
@@ -139,6 +144,73 @@
                     <div>
                         <label class="text-xs font-medium text-slate-400 block mb-1.5">Expiração Pix (minutos)</label>
                         <input type="number" name="vip_pix_expire_minutes" min="5" max="120" value="{{ payment_expire }}" class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-primary outline-none" />
+                    </div>
+                    <div class="md:col-span-2 rounded-xl bg-slate-900/30 p-4 space-y-3">
+                        <div>
+                            <p class="text-sm font-semibold text-white">Notificações de expiração VIP</p>
+                            <p class="text-xs text-slate-400">Configure a frequência e a janela de tolerância dos avisos.</p>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="text-xs font-medium text-slate-400 block mb-1.5">Avisos de expiração VIP (dias)</label>
+                                <input
+                                    type="text"
+                                    name="vip_expiry_notice_days"
+                                    value="{{ vip_notice_days }}"
+                                    placeholder="7,3,1"
+                                    class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-primary outline-none"
+                                />
+                                <p class="text-[11px] text-slate-500 mt-1">Use números separados por vírgula (ex.: 15,7,3,1).</p>
+                            </div>
+                            <div>
+                                <label class="text-xs font-medium text-slate-400 block mb-1.5">Janela do aviso</label>
+                                <div class="flex items-center rounded-lg border border-slate-800 bg-slate-900">
+                                    <input
+                                        id="vip-expiry-window-input"
+                                        type="number"
+                                        name="vip_expiry_notice_window_seconds"
+                                        min="60"
+                                        max="86400"
+                                        step="60"
+                                        value="{{ vip_notice_window }}"
+                                        class="w-full bg-transparent border-0 rounded-l-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-primary outline-none"
+                                    />
+                                    <span class="px-3 text-xs text-slate-400 border-l border-slate-800 select-none">segundos</span>
+                                </div>
+                                <p id="vip-notice-window-human" class="text-[11px] text-slate-500 mt-1">-</p>
+                            </div>
+                            <div class="md:col-span-2">
+                                <label class="flex items-center gap-2 cursor-pointer select-none">
+                                    <input
+                                        type="checkbox"
+                                        name="vip_expiry_notice_daily_mode"
+                                        {% if vip_notice_daily %}checked{% endif %}
+                                        class="rounded border-slate-700 text-amber-500 focus:ring-amber-500 bg-slate-950 w-4 h-4"
+                                    />
+                                    <span class="text-sm text-slate-300">Avisar diariamente até expirar (ignora lista de dias)</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="text-xs font-medium text-slate-400 block mb-1.5">Canal de log da expiração VIP</label>
+                        <select name="vip_expiry_log_channel_id" class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-primary outline-none">
+                            <option value="0" {% if vip_expiry_log_channel == 0 %}selected{% endif %}>Não definido (cria log-vip-expiracao)</option>
+                            {% for channel in channels %}
+                            <option value="{{ channel.id }}" {% if vip_expiry_log_channel == channel.id %}selected{% endif %}># {{ channel.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <p class="text-[11px] text-slate-500 mt-1">Se definido, os avisos de expiração vão somente para este canal.</p>
+                    </div>
+                    <div>
+                        <label class="text-xs font-medium text-slate-400 block mb-1.5">Canal de log de renovação VIP</label>
+                        <select name="vip_renewal_log_channel_id" class="w-full bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-3 text-sm text-white focus:ring-2 focus:ring-primary outline-none">
+                            <option value="0" {% if vip_renewal_log_channel == 0 %}selected{% endif %}>Não definido (cria log-vip-renovacao)</option>
+                            {% for channel in channels %}
+                            <option value="{{ channel.id }}" {% if vip_renewal_log_channel == channel.id %}selected{% endif %}># {{ channel.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <p class="text-[11px] text-slate-500 mt-1">Se definido, ativações/renovações VIP vão somente para este canal.</p>
                     </div>
                     <div>
                         <label class="text-xs font-medium text-slate-400 block mb-1.5">Canal de compra</label>
@@ -469,6 +541,44 @@
         const statInactive = document.getElementById("vip-stat-inactive");
         const loadingBadge = document.getElementById("vip-members-loading");
         const feedback = document.getElementById("vip-members-feedback");
+        const vipNoticeDaysInput = document.querySelector("input[name='vip_expiry_notice_days']");
+        const vipNoticeDailyModeInput = document.querySelector("input[name='vip_expiry_notice_daily_mode']");
+        const vipNoticeWindowInput = document.getElementById("vip-expiry-window-input");
+        const vipNoticeWindowHuman = document.getElementById("vip-notice-window-human");
+
+        const formatWindowHuman = (secondsRaw) => {
+            const total = Number.parseInt(String(secondsRaw ?? "").trim(), 10);
+            if (!Number.isFinite(total) || total <= 0) return "Faixa de tolerância para disparar os avisos.";
+            const days = Math.floor(total / 86400);
+            const hours = Math.floor((total % 86400) / 3600);
+            const minutes = Math.floor((total % 3600) / 60);
+            const parts = [];
+            if (days > 0) parts.push(`${days}d`);
+            if (hours > 0) parts.push(`${hours}h`);
+            if (minutes > 0) parts.push(`${minutes}min`);
+            if (!parts.length) parts.push(`${total}s`);
+            return `Equivale a ${parts.join(" ")} de tolerância.`;
+        };
+
+        const syncVipNoticeUi = () => {
+            const dailyMode = !!(vipNoticeDailyModeInput && vipNoticeDailyModeInput.checked);
+            if (vipNoticeDaysInput) {
+                vipNoticeDaysInput.disabled = dailyMode;
+                vipNoticeDaysInput.classList.toggle("opacity-60", dailyMode);
+            }
+            if (vipNoticeWindowHuman && vipNoticeWindowInput) {
+                vipNoticeWindowHuman.textContent = formatWindowHuman(vipNoticeWindowInput.value);
+            }
+        };
+
+        if (vipNoticeDailyModeInput) {
+            vipNoticeDailyModeInput.addEventListener("change", syncVipNoticeUi);
+        }
+        if (vipNoticeWindowInput) {
+            vipNoticeWindowInput.addEventListener("input", syncVipNoticeUi);
+        }
+        syncVipNoticeUi();
+
         if (!btn || !qInput || !statusSelect || !tbody || !total || !page || !prev || !next) return;
 
         let currentPage = {{ vip_members_page or 1 }};
