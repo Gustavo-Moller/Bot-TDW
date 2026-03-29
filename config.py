@@ -174,7 +174,7 @@ DB_POOL_TIMEOUT_SECONDS: int = _env_int("DB_POOL_TIMEOUT_SECONDS", 30)
 DB_POOL_RECYCLE_SECONDS: int = _env_int("DB_POOL_RECYCLE_SECONDS", 1800)
 """Tempo para reciclar conexoes do pool e evitar sessoes stale."""
 
-GUILD_ID: int = 1407363296327237702
+GUILD_ID: int = _env_int("GUILD_ID", 0)
 """Guild ID para sync rÃ¡pido de comandos (sync de guild)."""
 
 CLEAR_GLOBAL_COMMANDS: bool = False

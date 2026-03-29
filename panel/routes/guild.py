@@ -1160,7 +1160,11 @@ def _parse_member_topic_digit_emoji_ids(
     guild_emoji_ids: set[int],
     current_map: dict[str, str] | None,
     errors: list[str],
+    validate_select_fields: bool = True,
 ) -> dict[str, str]:
+    if not validate_select_fields:
+        return dict(current_map or {})
+
     member_topic_digit_emoji_ids: dict[str, str] = {}
     has_digit_select_fields = False
     for digit in range(10):
@@ -3568,6 +3572,7 @@ async def guild_config_update(request: Request, guild_id: int):
         guild_emoji_ids=guild_emoji_ids,
         current_map=getattr(config_obj, "member_topic_digit_emoji_ids", {}) or {},
         errors=errors,
+        validate_select_fields=active_section == "sec-avancado",
     )
 
     bool_flags = _parse_boolean_fields(

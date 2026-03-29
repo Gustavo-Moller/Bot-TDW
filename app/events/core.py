@@ -533,9 +533,16 @@ async def on_ready():
                         await bot.tree.sync()
                     except discord.HTTPException as exc:
                         logger.warning("slash.clear_global.failed error=%s", exc)
-                guild_obj = discord.Object(id=config.GUILD_ID)
-                bot.tree.copy_global_to(guild=guild_obj)
-                synced = await bot.tree.sync(guild=guild_obj)
+                guild_obj = bot.get_guild(int(config.GUILD_ID))
+                if guild_obj is None:
+                    logger.warning(
+                        "slash.sync.skipped guild_id=%s reason=bot_missing_access",
+                        int(config.GUILD_ID),
+                    )
+                    synced = []
+                else:
+                    bot.tree.copy_global_to(guild=guild_obj)
+                    synced = await bot.tree.sync(guild=guild_obj)
             else:
                 synced = await bot.tree.sync()
         except discord.HTTPException as exc:

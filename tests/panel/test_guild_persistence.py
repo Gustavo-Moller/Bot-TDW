@@ -238,6 +238,59 @@ def test_guild_post_preserves_member_topic_fields_when_missing_from_form(monkeyp
     assert saved.member_topic_digit_emoji_ids == {"1": "1461018856536408075"}
 
 
+def test_guild_post_ignores_invalid_member_topic_emoji_fields_outside_advanced(monkeypatch):
+    migrations.init_db()
+    guild_id = 999000556
+    fake_guild = _FakeGuild(id=guild_id)
+
+    asyncio.run(
+        update_guild_config(
+            guild_id,
+            {
+                "member_topic_template": "MEMBROS : {count}",
+                "member_topic_use_emoji": True,
+                "member_topic_digit_emoji_ids": {"1": "1461018856536408075"},
+            },
+        )
+    )
+
+    monkeypatch.setattr(guild_route, "require_login", lambda request: None)
+    monkeypatch.setattr(
+        guild_route, "_get_guild_or_error", lambda request, _gid: (fake_guild, None)
+    )
+    monkeypatch.setattr(guild_route, "list_commands", lambda: [])
+
+    app = FastAPI()
+    app.add_middleware(SessionMiddleware, secret_key="test-secret")
+    app.include_router(guild_route.router)
+
+    @app.get("/seed")
+    async def seed(request: Request):
+        request.session["auth"] = True
+        request.session["csrf_token"] = "csrf-test"
+        return JSONResponse({"ok": True})
+
+    client = TestClient(app)
+    assert client.get("/seed").status_code == 200
+    response = client.post(
+        f"/guild/{guild_id}",
+        data={
+            "csrf_token": "csrf-test",
+            "active_section": "sec-vip",
+            "member_topic_digit_emoji_0": "999999999999999999",
+            "member_topic_digit_emoji_1": "888888888888888888",
+        },
+        headers={"x-requested-with": "fetch", "accept": "application/json"},
+    )
+    assert response.status_code == 200
+    assert response.json()["ok"] is True
+
+    saved = asyncio.run(get_guild_config(guild_id))
+    assert saved.member_topic_template == "MEMBROS : {count}"
+    assert saved.member_topic_use_emoji is True
+    assert saved.member_topic_digit_emoji_ids == {"1": "1461018856536408075"}
+
+
 def test_default_embed_color_persists(monkeypatch):
     migrations.init_db()
     guild_id = 999000999
