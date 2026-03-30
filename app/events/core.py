@@ -19,6 +19,7 @@ from app.voice.time import seed_voice_sessions
 from app.utils import set_voice_mute
 from app.payments import vip_checkout
 from db.repositories import get_guild_config, update_guild_config
+from utils.logger import get_logger
 
 _synced = False
 _mute_task_started = False
@@ -33,7 +34,7 @@ _VIP_EXPIRY_NOTICE_MAX_DAYS = 365
 _CASTIGO_ROLE_FALLBACK = "Castigo"
 _MUTED_ROLE_FALLBACK = "mutadokkkj"
 _voice_chat_last_run: dict[int, str] = {}
-logger = logging.getLogger("bot.events.core")
+logger = get_logger(__name__)
 _ensure_static_purchase_panel_fn = None
 
 
@@ -493,92 +494,119 @@ async def _resolve_enabled_slash_commands() -> set[str]:
 @bot.event
 async def on_ready():
     global _synced, _mute_task_started, _cleanup_task_started, _vip_expiry_task_started, _vip_payment_expiry_task_started, _vip_purchase_panel_task_started, _vip_webhook_retry_task_started
-    _install_loop_exception_handler()
-    from app.events.messages import register_insta_view, register_notifications_view
+    try:
+        logger.info(
+            "bot.on_ready.start user=%s guilds=%s",
+            bot.user,
+            ", ".join(str(int(g.id)) for g in bot.guilds) or "nenhuma",
+        )
+        _install_loop_exception_handler()
+        from app.events.messages import register_insta_view, register_notifications_view
 
-    register_insta_view()
-    register_notifications_view()
-    from app.commands.support_tickets import register_support_view
+        register_insta_view()
+        register_notifications_view()
+        from app.commands.support_tickets import register_support_view
 
-    register_support_view()
-    from app.commands.insta_verification import register_insta_verification_view
+        register_support_view()
+        from app.commands.insta_verification import register_insta_verification_view
 
-    register_insta_verification_view()
-    from app.commands.suggestions import SuggestionVoteView
+        register_insta_verification_view()
+        from app.commands.suggestions import SuggestionVoteView
 
-    bot.add_view(SuggestionVoteView())
-    from app.commands.giveaways import GiveawayView, start_giveaway_watcher
+        bot.add_view(SuggestionVoteView())
+        from app.commands.giveaways import GiveawayView, start_giveaway_watcher
 
-    bot.add_view(GiveawayView())
-    from app.commands.vip_checkout import register_vip_purchase_view
+        bot.add_view(GiveawayView())
+        from app.commands.vip_checkout import register_vip_purchase_view
 
-    register_vip_purchase_view()
-    await warm_invites_cache(bot.guilds)
-    from app.events.recruitment import setup_recruitment_events
-    setup_recruitment_events()
+        register_vip_purchase_view()
+        await warm_invites_cache(bot.guilds)
+        from app.events.recruitment import setup_recruitment_events
+        setup_recruitment_events()
 
-    if not _synced:
-        from app.events.command_access import apply_command_visibility
+        if not _synced:
+            from app.events.command_access import apply_command_visibility
 
-        enabled_slash = await _resolve_enabled_slash_commands()
-        for command in list(bot.tree.get_commands()):
-            if command.name.lower() not in enabled_slash:
-                bot.tree.remove_command(command.name)
-        apply_command_visibility()
-        try:
-            if config.GUILD_ID:
-                if config.CLEAR_GLOBAL_COMMANDS:
-                    bot.tree.clear_commands(guild=None)
-                    try:
-                        await bot.tree.sync()
-                    except discord.HTTPException as exc:
-                        logger.warning("slash.clear_global.failed error=%s", exc)
-                guild_obj = bot.get_guild(int(config.GUILD_ID))
-                if guild_obj is None:
-                    logger.warning(
-                        "slash.sync.skipped guild_id=%s reason=bot_missing_access",
-                        int(config.GUILD_ID),
-                    )
-                    synced = []
+            enabled_slash = await _resolve_enabled_slash_commands()
+            logger.info(
+                "slash.sync.prepare enabled=%s guild_target=%s connected_guilds=%s",
+                ", ".join(sorted(enabled_slash)) or "nenhum",
+                int(config.GUILD_ID) if config.GUILD_ID else 0,
+                ", ".join(str(int(g.id)) for g in bot.guilds) or "nenhuma",
+            )
+            for command in list(bot.tree.get_commands()):
+                if command.name.lower() not in enabled_slash:
+                    bot.tree.remove_command(command.name)
+            apply_command_visibility()
+            loaded_commands = sorted(command.name for command in bot.tree.get_commands())
+            logger.info(
+                "slash.sync.tree_loaded commands=%s",
+                ", ".join(loaded_commands) or "nenhum",
+            )
+            try:
+                if config.GUILD_ID:
+                    if config.CLEAR_GLOBAL_COMMANDS:
+                        bot.tree.clear_commands(guild=None)
+                        try:
+                            await bot.tree.sync()
+                        except discord.HTTPException as exc:
+                            logger.warning("slash.clear_global.failed error=%s", exc)
+                    guild_obj = bot.get_guild(int(config.GUILD_ID))
+                    if guild_obj is None:
+                        logger.warning(
+                            "slash.sync.skipped guild_id=%s reason=bot_missing_access",
+                            int(config.GUILD_ID),
+                        )
+                        synced = []
+                    else:
+                        bot.tree.clear_commands(guild=guild_obj)
+                        bot.tree.copy_global_to(guild=guild_obj)
+                        synced = await bot.tree.sync(guild=guild_obj)
                 else:
-                    bot.tree.copy_global_to(guild=guild_obj)
-                    synced = await bot.tree.sync(guild=guild_obj)
+                    synced = await bot.tree.sync()
+            except discord.HTTPException as exc:
+                logger.warning("slash.sync.failed error=%s", exc)
             else:
-                synced = await bot.tree.sync()
-        except discord.HTTPException as exc:
-            logger.warning("slash.sync.failed error=%s", exc)
-        else:
-            _synced = True
-            if config.DEBUG:
                 command_names = sorted(cmd.name for cmd in synced)
                 scope = f"guild={config.GUILD_ID}" if config.GUILD_ID else "global"
-                logger.info(
-                    "slash.commands.registered scope=%s commands=%s",
-                    scope,
-                    ", ".join(command_names) or "nenhum",
-                )
-    for guild in bot.guilds:
-        guild_config = await get_guild_config(guild.id)
-        guild_config = await _ensure_vip_log_channels_for_guild(guild, guild_config)
-        await update_member_topic(guild, guild_config=guild_config)
-    await seed_voice_sessions(list(bot.guilds))
-    if not _mute_task_started:
-        bot.loop.create_task(_mute_watcher())
-        _mute_task_started = True
-    if not _cleanup_task_started:
-        bot.loop.create_task(_voice_chat_cleanup_watcher())
-        _cleanup_task_started = True
-    if not _vip_expiry_task_started:
-        bot.loop.create_task(_vip_expiration_watcher())
-        _vip_expiry_task_started = True
-    if not _vip_payment_expiry_task_started:
-        bot.loop.create_task(_vip_payment_expiration_watcher())
-        _vip_payment_expiry_task_started = True
-    if not _vip_purchase_panel_task_started:
-        bot.loop.create_task(_vip_purchase_panel_watcher())
-        _vip_purchase_panel_task_started = True
-    if not _vip_webhook_retry_task_started:
-        bot.loop.create_task(_vip_webhook_retry_watcher())
-        _vip_webhook_retry_task_started = True
-    start_giveaway_watcher()
-    logger.info("bot.ready user=%s", bot.user)
+                if synced:
+                    _synced = True
+                    logger.info(
+                        "slash.commands.registered scope=%s commands=%s",
+                        scope,
+                        ", ".join(command_names),
+                    )
+                else:
+                    logger.warning(
+                        "slash.sync.completed_without_commands scope=%s tree_loaded=%s",
+                        scope,
+                        ", ".join(loaded_commands) or "nenhum",
+                    )
+        for guild in bot.guilds:
+            guild_config = await get_guild_config(guild.id)
+            guild_config = await _ensure_vip_log_channels_for_guild(guild, guild_config)
+            await update_member_topic(guild, guild_config=guild_config)
+        await seed_voice_sessions(list(bot.guilds))
+        if not _mute_task_started:
+            bot.loop.create_task(_mute_watcher())
+            _mute_task_started = True
+        if not _cleanup_task_started:
+            bot.loop.create_task(_voice_chat_cleanup_watcher())
+            _cleanup_task_started = True
+        if not _vip_expiry_task_started:
+            bot.loop.create_task(_vip_expiration_watcher())
+            _vip_expiry_task_started = True
+        if not _vip_payment_expiry_task_started:
+            bot.loop.create_task(_vip_payment_expiration_watcher())
+            _vip_payment_expiry_task_started = True
+        if not _vip_purchase_panel_task_started:
+            bot.loop.create_task(_vip_purchase_panel_watcher())
+            _vip_purchase_panel_task_started = True
+        if not _vip_webhook_retry_task_started:
+            bot.loop.create_task(_vip_webhook_retry_watcher())
+            _vip_webhook_retry_task_started = True
+        start_giveaway_watcher()
+        logger.info("bot.ready user=%s", bot.user)
+    except Exception:
+        logger.exception("bot.on_ready.failed")
+        raise
